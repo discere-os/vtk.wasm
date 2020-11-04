@@ -86,7 +86,7 @@ public:
    * Use SetSize() instead.
    */
   void SetXCoordinates(vtkDataArray* XCoordinates) override;
-  vtkDataArray* GetXCoordinates() override;
+  vtkDataArray* GetXCoordinates() VTK_FUTURE_CONST override;
   ///@}
 
   ///@{
@@ -96,7 +96,7 @@ public:
    * Use SetSize() instead.
    */
   void SetYCoordinates(vtkDataArray* YCoordinates) override;
-  vtkDataArray* GetYCoordinates() override;
+  vtkDataArray* GetYCoordinates() VTK_FUTURE_CONST override;
   ///@}
 
   ///@{
@@ -106,7 +106,7 @@ public:
    * Use SetSize() instead.
    */
   void SetZCoordinates(vtkDataArray* ZCoordinates) override;
-  vtkDataArray* GetZCoordinates() override;
+  vtkDataArray* GetZCoordinates() VTK_FUTURE_CONST override;
   ///@}
 
   ///@{
@@ -173,9 +173,9 @@ protected:
   /**
    * Keep track of whether coordinates have been explicitly computed
    */
-  bool ComputedXCoordinates;
-  bool ComputedYCoordinates;
-  bool ComputedZCoordinates;
+  mutable bool ComputedXCoordinates;
+  mutable bool ComputedYCoordinates;
+  mutable bool ComputedZCoordinates;
   ///@}
 
   unsigned int FindDichotomic(double value, unsigned char dim, double tol) const

@@ -688,11 +688,12 @@ struct InsertNextCellPoints
   vtkIdType operator()(CellStateT& state, const vtkIdType npts, const PointTypeIter pts)
   {
     using ValueType = typename CellStateT::ValueType;
-    using AccessorType = typename CellStateT::AccessorType;
+    using OffsetsAccessorType = typename CellStateT::OffsetsAccessorType;
+    using ConnectivityAccessorType = typename CellStateT::ConnectivityAccessorType;
     auto* conn = state.GetConnectivity();
     auto* offsets = state.GetOffsets();
-    AccessorType connAccessor(conn);
-    AccessorType offsetsAccessor(offsets);
+    ConnectivityAccessorType connAccessor(conn);
+    OffsetsAccessorType offsetsAccessor(offsets);
 
     const vtkIdType cellId = offsets->GetNumberOfValues() - 1;
 
@@ -1870,8 +1871,8 @@ void vtkUnstructuredGrid::RemoveGhostCells()
   vtkNew<vtkCellArray> newCells;
   this->Connectivity->IsStorage64Bit() ? newCells->Use64BitStorage() : newCells->Use32BitStorage();
 
-  using Dispatcher = vtkArrayDispatch::Dispatch3ByArray<vtkCellArray::StorageArrayList,
-    vtkCellArray::StorageArrayList, vtkCellArray::StorageArrayList>;
+  using Dispatcher = vtkArrayDispatch::Dispatch3ByArray<vtkCellArray::StorageConnectivityArrays,
+    vtkCellArray::StorageConnectivityArrays, vtkCellArray::StorageConnectivityArrays>;
   ::RemoveGhostCellsWorker worker;
 
   if (!Dispatcher::Execute(this->Connectivity->GetOffsetsArray(), FacesOffset.Get(),

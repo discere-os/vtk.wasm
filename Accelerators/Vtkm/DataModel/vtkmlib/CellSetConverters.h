@@ -15,7 +15,6 @@
 VTK_ABI_NAMESPACE_BEGIN
 class vtkCellArray;
 class vtkUnsignedCharArray;
-class vtkIdTypeArray;
 VTK_ABI_NAMESPACE_END
 
 namespace tovtkm
@@ -23,11 +22,11 @@ namespace tovtkm
 VTK_ABI_NAMESPACE_BEGIN
 VTKACCELERATORSVTKMDATAMODEL_EXPORT
 viskores::cont::UnknownCellSet ConvertSingleType(
-  vtkCellArray* cells, int cellType, vtkIdType numberOfPoints);
+  vtkCellArray* cells, int cellType, vtkIdType numberOfPoints, bool fallbackToVTK = true);
 
 VTKACCELERATORSVTKMDATAMODEL_EXPORT
-viskores::cont::UnknownCellSet Convert(
-  vtkUnsignedCharArray* types, vtkCellArray* cells, vtkIdType numberOfPoints);
+viskores::cont::UnknownCellSet Convert(vtkUnsignedCharArray* types, vtkCellArray* cells,
+  vtkIdType numberOfPoints, bool fallbackToVTK = true);
 VTK_ABI_NAMESPACE_END
 }
 

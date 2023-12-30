@@ -108,7 +108,7 @@ bool CopyConnectivity(vtkUnstructuredGrid* input, vtkUnstructuredGrid* output,
   outConnectivity->SetNumberOfTuples(inConnectivity->GetNumberOfTuples());
 
   RemapPointIdsWorker worker;
-  using SupportedArrays = vtkCellArray::StorageArrayList;
+  using SupportedArrays = vtkCellArray::StorageConnectivityArrays;
   using Dispatch = vtkArrayDispatch::DispatchByArray<SupportedArrays>;
   if (!Dispatch::Execute(inConnectivity, worker, outConnectivity, pointMap, filter))
   {
@@ -124,7 +124,7 @@ bool CopyConnectivity(vtkUnstructuredGrid* input, vtkUnstructuredGrid* output,
     outFacesConnectivity->SetNumberOfComponents(inFacesConnectivity->GetNumberOfComponents());
     outFacesConnectivity->SetNumberOfTuples(inFacesConnectivity->GetNumberOfTuples());
 
-    using SupportedFacesArrays = vtkCellArray::StorageArrayList;
+    using SupportedFacesArrays = vtkCellArray::StorageConnectivityArrays;
     using DispatchFaces = vtkArrayDispatch::DispatchByArray<SupportedFacesArrays>;
 
     if (!DispatchFaces::Execute(

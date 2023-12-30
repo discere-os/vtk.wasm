@@ -7,12 +7,10 @@
 #include "vtkCellArrayIterator.h"
 #include "vtkDataArrayRange.h"
 #include "vtkIdTypeArray.h"
-#include "vtkIntArray.h"
-#include "vtkLongArray.h"
-#include "vtkLongLongArray.h"
 #include "vtkObjectFactory.h"
 #include "vtkSMPThreadLocal.h"
 #include "vtkSMPTools.h"
+#include "vtkSmartPointer.h"
 
 #include <algorithm>
 #include <array>
@@ -53,7 +51,7 @@ struct LocationToCellIdFunctor
     const vtkIdType cellId = std::distance(offsets.begin(), it);
 
     if (it == offsets.end() - 1 /* no match found */ ||
-      (*it + cellId) != location /* `location` not at cell head */)
+      static_cast<vtkIdType>(*it + cellId) != location /* `location` not at cell head */)
     { // Location invalid.
       return -1;
     }
@@ -152,7 +150,7 @@ struct InitializeImpl
   void operator()(CellStateT& cells) const
   {
     using ValueType = typename CellStateT::ValueType;
-    using AccessorType = typename CellStateT::AccessorType;
+    using AccessorType = typename CellStateT::OffsetsAccessorType;
     cells.GetConnectivity()->Initialize();
     cells.GetOffsets()->Initialize();
     AccessorType accessor(cells.GetOffsets());
@@ -296,7 +294,8 @@ struct IsHomogeneousImpl
     // Verify the rest:
     auto offsetRange = state.GetOffsetsRange();
     auto it = std::adjacent_find(offsetRange.begin() + 1, offsetRange.end(),
-      [&](const ValueType a, const ValueType b) -> bool { return (b - a != firstCellSize); });
+      [&](const ValueType a, const ValueType b) -> bool
+      { return static_cast<vtkIdType>(b - a) != firstCellSize; });
 
     if (it != offsetRange.end())
     { // Found a cell that doesn't match the size of the first cell:
@@ -313,7 +312,7 @@ struct AllocateExactImpl
   bool operator()(CellStateT& cells, vtkIdType numCells, vtkIdType connectivitySize) const
   {
     using ValueType = typename CellStateT::ValueType;
-    using AccessorType = typename CellStateT::AccessorType;
+    using AccessorType = typename CellStateT::OffsetsAccessorType;
     const bool result = (cells.GetOffsets()->Allocate(numCells + 1) &&
       cells.GetConnectivity()->Allocate(connectivitySize));
     if (result)
@@ -459,9 +458,10 @@ struct AppendLegacyFormatImpl
     CellStateT& cells, const vtkIdType* data, const vtkIdType len, const vtkIdType ptOffset) const
   {
     using ValueType = typename CellStateT::ValueType;
-    using AccessorType = typename CellStateT::AccessorType;
-    AccessorType offsetsAccessor(cells.GetOffsets());
-    AccessorType connAccessor(cells.GetConnectivity());
+    using OffsetsAccessorType = typename CellStateT::OffsetsAccessorType;
+    using ConnectivityAccessorType = typename CellStateT::ConnectivityAccessorType;
+    OffsetsAccessorType offsetsAccessor(cells.GetOffsets());
+    ConnectivityAccessorType connAccessor(cells.GetConnectivity());
 
     ValueType offset = static_cast<ValueType>(cells.GetConnectivity()->GetNumberOfValues());
 
@@ -470,7 +470,7 @@ struct AppendLegacyFormatImpl
     {
       vtkIdType numPts = *data++;
       offset += static_cast<ValueType>(numPts);
-      offsetsAccessor.InsertNext(static_cast<ValueType>(offset));
+      offsetsAccessor.InsertNext(offset);
       while (numPts-- > 0)
       {
         connAccessor.InsertNext(static_cast<ValueType>(*data++ + ptOffset));
@@ -696,23 +696,41 @@ void vtkCellArray::DeepCopy(vtkAbstractCellArray* ca)
     return;
   }
 
-  if (other->Storage.Is64Bit())
+  switch (other->Storage.GetStorageType())
   {
-    this->Storage.Use64BitStorage();
-    auto& srcStorage = other->Storage.GetArrays64();
-    auto& dstStorage = this->Storage.GetArrays64();
-    dstStorage.Offsets->DeepCopy(srcStorage.Offsets);
-    dstStorage.Connectivity->DeepCopy(srcStorage.Connectivity);
-    this->Modified();
-  }
-  else
-  {
-    this->Storage.Use32BitStorage();
-    auto& srcStorage = other->Storage.GetArrays32();
-    auto& dstStorage = this->Storage.GetArrays32();
-    dstStorage.Offsets->DeepCopy(srcStorage.Offsets);
-    dstStorage.Connectivity->DeepCopy(srcStorage.Connectivity);
-    this->Modified();
+    case StorageTypes::Int32:
+    {
+      this->Storage.Use32BitStorage();
+      auto& srcStorage = other->Storage.GetArrays32();
+      auto& dstStorage = this->Storage.GetArrays32();
+      dstStorage.Offsets->DeepCopy(srcStorage.Offsets);
+      dstStorage.Connectivity->DeepCopy(srcStorage.Connectivity);
+      this->Modified();
+      break;
+    }
+    case StorageTypes::Int64:
+    {
+      this->Storage.Use64BitStorage();
+      auto& srcStorage = other->Storage.GetArrays64();
+      auto& dstStorage = this->Storage.GetArrays64();
+      dstStorage.Offsets->DeepCopy(srcStorage.Offsets);
+      dstStorage.Connectivity->DeepCopy(srcStorage.Connectivity);
+      this->Modified();
+      break;
+    }
+    case StorageTypes::Generic:
+    default:
+    {
+      this->Storage.UseGenericStorage();
+      auto& srcStorage = other->Storage.GetArraysGeneric();
+      auto& dstStorage = this->Storage.GetArraysGeneric();
+      dstStorage.Offsets = vtk::TakeSmartPointer(srcStorage.Offsets->NewInstance());
+      dstStorage.Offsets->DeepCopy(srcStorage.Offsets);
+      dstStorage.Connectivity = vtk::TakeSmartPointer(srcStorage.Connectivity->NewInstance());
+      dstStorage.Connectivity->DeepCopy(srcStorage.Connectivity);
+      this->Modified();
+      break;
+    }
   }
 }
 
@@ -730,15 +748,27 @@ void vtkCellArray::ShallowCopy(vtkAbstractCellArray* ca)
     return;
   }
 
-  if (other->Storage.Is64Bit())
+  switch (other->Storage.GetStorageType())
   {
-    auto& srcStorage = other->Storage.GetArrays64();
-    this->SetData(srcStorage.GetOffsets(), srcStorage.GetConnectivity());
-  }
-  else
-  {
-    auto& srcStorage = other->Storage.GetArrays32();
-    this->SetData(srcStorage.GetOffsets(), srcStorage.GetConnectivity());
+    case StorageTypes::Int32:
+    {
+      auto& srcStorage = other->Storage.GetArrays32();
+      this->SetData(srcStorage.GetOffsets(), srcStorage.GetConnectivity());
+      break;
+    }
+    case StorageTypes::Int64:
+    {
+      auto& srcStorage = other->Storage.GetArrays64();
+      this->SetData(srcStorage.GetOffsets(), srcStorage.GetConnectivity());
+      break;
+    }
+    case StorageTypes::Generic:
+    default:
+    {
+      auto& srcStorage = other->Storage.GetArraysGeneric();
+      this->SetData(srcStorage.GetOffsets(), srcStorage.GetConnectivity());
+      break;
+    }
   }
 }
 
@@ -907,64 +937,54 @@ namespace
 struct SetDataGenericImpl
 {
   vtkCellArray* CellArray;
-  vtkDataArray* ConnDA;
-  bool ArraysMatch;
-
-  template <typename ArrayT>
-  void operator()(ArrayT* offsets)
+  template <typename OffsetsT, typename ConnectivityT>
+  void operator()(OffsetsT* offsets, ConnectivityT* connectivity)
   {
-    ArrayT* conn = vtkArrayDownCast<ArrayT>(this->ConnDA);
-    if (!conn)
-    {
-      this->ArraysMatch = false;
-      return;
-    }
-    this->ArraysMatch = true;
-
-    this->CellArray->SetData(offsets, conn);
+    this->CellArray->SetData(offsets, connectivity);
   }
 };
-
-struct GenerateOffsetsImpl
-{
-  vtkIdType CellSize;
-  vtkIdType ConnectivityArraySize;
-
-  template <typename ArrayT>
-  void operator()(ArrayT* offsets)
-  {
-    for (vtkIdType cc = 0, max = (offsets->GetNumberOfTuples() - 1); cc < max; ++cc)
-    {
-      offsets->SetTypedComponent(cc, 0, cc * this->CellSize);
-    }
-    offsets->SetTypedComponent(offsets->GetNumberOfTuples() - 1, 0, this->ConnectivityArraySize);
-  }
-};
-
 } // end anon namespace
 
 VTK_ABI_NAMESPACE_BEGIN
 //------------------------------------------------------------------------------
 bool vtkCellArray::SetData(vtkDataArray* offsets, vtkDataArray* connectivity)
 {
-  SetDataGenericImpl worker{ this, connectivity, false };
-  using SupportedArrays = vtkCellArray::InputArrayList;
-  using Dispatch = vtkArrayDispatch::DispatchByArray<SupportedArrays>;
-  if (!Dispatch::Execute(offsets, worker))
+  if (!offsets || !connectivity)
   {
-    vtkErrorMacro("Invalid array types passed to SetData: "
-      << "offsets=" << offsets->GetClassName() << ", "
-      << "connectivity=" << connectivity->GetClassName());
+    vtkErrorMacro("Empty offsets or connectivity array.");
     return false;
   }
-
-  if (!worker.ArraysMatch)
+  if (offsets->GetNumberOfComponents() != 1 || connectivity->GetNumberOfComponents() != 1)
   {
-    vtkErrorMacro("Offsets and Connectivity arrays must have the same type.");
+    vtkErrorMacro("Only single component arrays may be used for vtkCellArray "
+                  "storage.");
     return false;
   }
-
+  SetDataGenericImpl worker{ this };
+  using Dispatcher =
+    vtkArrayDispatch::Dispatch2ByArrayWithSameValueType<vtkCellArray::InputOffsetsArrays,
+      vtkCellArray::InputConnectivityArrays>;
+  if (!Dispatcher::Execute(offsets, connectivity, worker))
+  {
+    this->Storage.UseGenericStorage();
+    this->Storage.SetGenericArrays(offsets, connectivity);
+  }
   return true;
+}
+
+namespace
+{
+template <typename T>
+void SetDataFixedCellSizeImpl(
+  vtkCellArray* cellArray, vtkIdType cellSize, vtkDataArray* connectivity, bool& success)
+{
+  auto offsets = vtk::TakeSmartPointer(connectivity->NewInstance());
+  offsets->SetNumberOfTuples((connectivity->GetNumberOfValues() / cellSize) + 1);
+  auto offsetsRange = vtk::DataArrayValueRange<1, T>(offsets);
+  std::generate(offsetsRange.begin(), offsetsRange.end(),
+    [cellId = 0, cellSize]() mutable { return static_cast<T>(cellId++ * cellSize); });
+  success = cellArray->SetData(offsets, connectivity);
+}
 }
 
 //------------------------------------------------------------------------------
@@ -982,27 +1002,18 @@ bool vtkCellArray::SetData(vtkIdType cellSize, vtkDataArray* connectivity)
     return false;
   }
 
-  vtkSmartPointer<vtkDataArray> offsets;
-  offsets.TakeReference(connectivity->NewInstance());
-  offsets->SetNumberOfTuples(1 + connectivity->GetNumberOfTuples() / cellSize);
-
-  GenerateOffsetsImpl worker{ cellSize, connectivity->GetNumberOfTuples() };
-  using SupportedArrays = vtkCellArray::InputArrayList;
-  using Dispatch = vtkArrayDispatch::DispatchByArray<SupportedArrays>;
-  if (!Dispatch::Execute(offsets, worker))
+  bool success = false;
+  switch (connectivity->GetDataType())
   {
-    vtkErrorMacro("Invalid array types passed to SetData: "
-      << "connectivity=" << connectivity->GetClassName());
-    return false;
+    vtkTemplateMacro(SetDataFixedCellSizeImpl<VTK_TT>(this, cellSize, connectivity, success));
   }
-
-  return this->SetData(offsets, connectivity);
+  return success;
 }
 
 //------------------------------------------------------------------------------
 void vtkCellArray::Use32BitStorage()
 {
-  if (!this->Storage.Is64Bit())
+  if (this->Storage.Is32Bit())
   {
     this->Initialize();
     return;
@@ -1024,17 +1035,20 @@ void vtkCellArray::Use64BitStorage()
 //------------------------------------------------------------------------------
 void vtkCellArray::UseDefaultStorage()
 {
-#ifdef VTK_USE_64BIT_IDS
-  this->Use64BitStorage();
-#else  // VTK_USE_64BIT_IDS
-  this->Use32BitStorage();
-#endif // VTK_USE_64BIT_IDS
+  if (this->GetDefaultStorageIs64Bit())
+  {
+    this->Use64BitStorage();
+  }
+  else
+  {
+    this->Use32BitStorage();
+  }
 }
 
 //------------------------------------------------------------------------------
 bool vtkCellArray::CanConvertTo32BitStorage() const
 {
-  if (!this->Storage.Is64Bit())
+  if (this->Storage.Is32Bit())
   {
     return true;
   }
@@ -1050,17 +1064,20 @@ bool vtkCellArray::CanConvertTo64BitStorage() const
 //------------------------------------------------------------------------------
 bool vtkCellArray::CanConvertToDefaultStorage() const
 {
-#ifdef VTK_USE_64BIT_IDS
-  return this->CanConvertTo64BitStorage();
-#else  // VTK_USE_64BIT_IDS
-  return this->CanConvertTo32BitStorage();
-#endif // VTK_USE_64BIT_IDS
+  if (this->GetDefaultStorageIs64Bit())
+  {
+    return this->CanConvertTo64BitStorage();
+  }
+  else
+  {
+    return this->CanConvertTo32BitStorage();
+  }
 }
 
 //------------------------------------------------------------------------------
 bool vtkCellArray::ConvertTo32BitStorage()
 {
-  if (!this->IsStorage64Bit())
+  if (this->IsStorage32Bit())
   {
     return true;
   }
@@ -1096,11 +1113,14 @@ bool vtkCellArray::ConvertTo64BitStorage()
 //------------------------------------------------------------------------------
 bool vtkCellArray::ConvertToDefaultStorage()
 {
-#ifdef VTK_USE_64BIT_IDS
-  return this->ConvertTo64BitStorage();
-#else  // VTK_USE_64BIT_IDS
-  return this->ConvertTo32BitStorage();
-#endif // VTK_USE_64BIT_IDS
+  if (this->GetDefaultStorageIs64Bit())
+  {
+    return this->ConvertTo64BitStorage();
+  }
+  else
+  {
+    return this->ConvertTo32BitStorage();
+  }
 }
 
 //------------------------------------------------------------------------------
@@ -1152,7 +1172,20 @@ void vtkCellArray::PrintSelf(ostream& os, vtkIndent indent)
 {
   this->Superclass::PrintSelf(os, indent);
 
-  os << indent << "StorageIs64Bit: " << this->Storage.Is64Bit() << "\n";
+  os << indent << "StorageType: ";
+  switch (this->Storage.GetStorageType())
+  {
+    case StorageTypes::Int32:
+      os << "Int32\n";
+      break;
+    case StorageTypes::Int64:
+      os << "Int64\n";
+      break;
+    case StorageTypes::Generic:
+    default:
+      os << "Generic\n";
+      break;
+  }
 
   PrintSelfImpl functor;
   this->Visit(functor, os, indent);
@@ -1264,7 +1297,7 @@ bool vtkCellArray::IsValid()
 }
 
 //------------------------------------------------------------------------------
-vtkIdType vtkCellArray::IsHomogeneous()
+vtkIdType vtkCellArray::IsHomogeneous() const
 {
   return this->Visit(IsHomogeneousImpl{});
 }

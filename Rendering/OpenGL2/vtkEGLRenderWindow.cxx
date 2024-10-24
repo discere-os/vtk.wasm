@@ -821,6 +821,33 @@ const char* vtkEGLRenderWindow::ReportCapabilities()
   strm << "EGL vendor string:  " << eglVendor << endl;
   strm << "EGL client APIs:  " << eglClientAPIs << endl;
   strm << "EGL extensions:  " << eglExtensions << endl;
+  vtkEGLDeviceExtensions* ext = vtkEGLDeviceExtensions::GetInstance();
+  if (ext->Available())
+  {
+    EGLint num_devices = 0;
+    strm << "EGL devices found: ";
+    if (ext->eglQueryDevices(VTK_INT_MAX, nullptr, &num_devices))
+    {
+      strm << num_devices << endl;
+      strm << "EGL device info:(device id)\t(identifier string) " << endl;
+      std::vector<EGLDeviceEXT> devices(num_devices);
+      ext->eglQueryDevices(num_devices, devices.data(), &num_devices);
+      typedef const char* (*EGLQueryDeviceStringType)(EGLDeviceEXT, EGLint);
+      EGLQueryDeviceStringType devStrQuery =
+        (EGLQueryDeviceStringType)eglGetProcAddress("eglQueryDeviceStringEXT");
+      for (int i = 0; i < num_devices; ++i)
+      {
+        const char* devStr = devStrQuery(devices[i], EGL_EXTENSIONS);
+        strm << "\t\t" << i << "\t" << devStr << endl;
+      }
+      strm << endl;
+    }
+    else
+    {
+      strm << "(none)" << endl;
+    }
+  }
+
   strm << "OpenGL vendor string:  " << glVendor << endl;
   strm << "OpenGL renderer string:  " << glRenderer << endl;
   strm << "OpenGL version string:  " << glVersion << endl;

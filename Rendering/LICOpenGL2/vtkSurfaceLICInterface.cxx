@@ -170,6 +170,7 @@ void vtkSurfaceLICInterface::PrepareForGeometry()
 {
   vtkOpenGLState* ostate = this->Internals->Context->GetState();
 
+  ostate->vtkglViewport(0, 0, this->Internals->Viewsize[0], this->Internals->Viewsize[1]);
   // save the active fbo and its draw buffer
   ostate->PushFramebufferBindings();
 
@@ -583,8 +584,9 @@ void vtkSurfaceLICInterface::CopyToScreen()
   vtkOpenGLRenderWindow* renWin = this->Internals->Context;
   vtkOpenGLState* ostate = renWin->GetState();
 
-  vtkPixelExtent viewExt(this->Internals->Viewsize[0], this->Internals->Viewsize[1]);
-
+  vtkPixelExtent viewExt(this->Internals->Origin[0],
+    this->Internals->Origin[0] + this->Internals->Viewsize[0], this->Internals->Origin[1],
+    this->Internals->Origin[1] + this->Internals->Viewsize[1]);
   ostate->PopFramebufferBindings();
 
   ostate->vtkglDisable(GL_BLEND);
@@ -595,7 +597,8 @@ void vtkSurfaceLICInterface::CopyToScreen()
   // Note this is not enough for 1:1 mapping, because depending on the
   // primitive displayed (point,line,polygon), the rasterization rules
   // are different.
-  ostate->vtkglViewport(0, 0, this->Internals->Viewsize[0], this->Internals->Viewsize[1]);
+  ostate->vtkglViewport(this->Internals->Origin[0], this->Internals->Origin[1],
+    this->Internals->Viewsize[0], this->Internals->Viewsize[1]);
 
   this->Internals->DepthImage->Activate();
   this->Internals->RGBColorImage->Activate();
@@ -1048,12 +1051,22 @@ void vtkSurfaceLICInterface::ValidateContext(vtkRenderer* renderer)
     this->Internals->Context = context;
   }
 
+  // viewport origin
+  int origin[2];
+
   // viewport size changed
   int viewsize[2];
-  renderer->GetTiledSize(&viewsize[0], &viewsize[1]);
-  if (this->Internals->Viewsize[0] != viewsize[0] || this->Internals->Viewsize[1] != viewsize[1])
+
+  renderer->GetTiledSizeAndOrigin(&viewsize[0], &viewsize[1], &origin[0], &origin[1]);
+
+  if (this->Internals->Viewsize[0] != viewsize[0] || this->Internals->Viewsize[1] != viewsize[1] ||
+    this->Internals->Origin[0] != origin[0] || this->Internals->Origin[1] != origin[1])
   {
     modified = true;
+
+    // update origin
+    this->Internals->Origin[0] = origin[0];
+    this->Internals->Origin[1] = origin[1];
 
     // update view size
     this->Internals->Viewsize[0] = viewsize[0];
@@ -1071,7 +1084,7 @@ void vtkSurfaceLICInterface::ValidateContext(vtkRenderer* renderer)
   }
 
 #if vtkSurfaceLICInterfaceDEBUG >= 1
-  cerr << this->Internals->Communicator->GetWorldRank() << " NeedToUpdatContext " << modified
+  cerr << this->Internals->Communicator->GetWorldRank() << " NeedToUpdateContext " << modified
        << endl;
 #endif
 }

@@ -216,7 +216,8 @@ public:
   bool ContextNeedsUpdate;
   bool CommunicatorNeedsUpdate;
 
-protected:
+private:
+  int Origin[2] = { 0, 0 };
 };
 
 VTK_ABI_NAMESPACE_END

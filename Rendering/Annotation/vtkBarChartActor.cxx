@@ -89,6 +89,7 @@ vtkBarChartActor::vtkBarChartActor()
   this->YAxis->GetPosition2Coordinate()->SetCoordinateSystemToViewport();
   this->YAxis->SetProperty(this->GetProperty());
   this->YAxis->SizeFontRelativeToAxisOn();
+  this->YAxisVisibility = 1;
   this->YTitle = new char[1];
   snprintf(this->YTitle, 1, "%s", "");
 
@@ -101,6 +102,7 @@ vtkBarChartActor::vtkBarChartActor()
   this->TitleActor = vtkActor2D::New();
   this->TitleActor->SetMapper(this->TitleMapper);
   this->TitleActor->GetPositionCoordinate()->SetCoordinateSystemToViewport();
+  this->XAxisVisibility = 1;
 
   this->N = 0;
   this->Heights = nullptr;
@@ -195,7 +197,11 @@ int vtkBarChartActor::RenderOverlay(vtkViewport* viewport)
     renderedSomething += this->TitleActor->RenderOverlay(viewport);
   }
 
-  renderedSomething += this->YAxis->RenderOverlay(viewport);
+  if (this->YAxisVisibility)
+  {
+    renderedSomething += this->YAxis->RenderOverlay(viewport);
+  }
+
   renderedSomething += this->PlotActor->RenderOverlay(viewport);
 
   if (this->LabelVisibility)
@@ -237,7 +243,11 @@ int vtkBarChartActor::RenderOpaqueGeometry(vtkViewport* viewport)
     renderedSomething += this->TitleActor->RenderOpaqueGeometry(viewport);
   }
 
-  renderedSomething += this->YAxis->RenderOpaqueGeometry(viewport);
+  if (this->YAxisVisibility)
+  {
+    renderedSomething += this->YAxis->RenderOpaqueGeometry(viewport);
+  }
+
   renderedSomething += this->PlotActor->RenderOpaqueGeometry(viewport);
 
   if (this->LabelVisibility)
@@ -311,7 +321,8 @@ int vtkBarChartActor::BuildPlot(vtkViewport* viewport)
   if (positionsHaveChanged || this->GetMTime() > this->BuildTime ||
     this->Input->GetMTime() > this->BuildTime ||
     this->LabelTextProperty->GetMTime() > this->BuildTime ||
-    this->TitleTextProperty->GetMTime() > this->BuildTime)
+    this->TitleTextProperty->GetMTime() > this->BuildTime ||
+    this->YAxis->GetMTime() > this->BuildTime)
   {
     vtkDebugMacro(<< "Rebuilding plot");
 
@@ -427,7 +438,6 @@ int vtkBarChartActor::PlaceAxes(vtkViewport* viewport, const int* vtkNotUsed(siz
   this->YAxis->SetProperty(this->Property);
   this->YAxis->GetLabelTextProperty()->ShallowCopy(this->LabelTextProperty);
   this->YAxis->SetTitle(this->YTitle);
-  this->YAxis->SetNumberOfLabels(5);
   this->YAxis->SetRange(this->MaxHeight, this->MinHeight);
   this->YAxis->GetPosition2Coordinate()->SetValue(this->LowerLeft[0], this->LowerLeft[1]);
   this->YAxis->GetPositionCoordinate()->SetValue(this->LowerLeft[0], this->UpperRight[1]);
@@ -443,7 +453,10 @@ int vtkBarChartActor::PlaceAxes(vtkViewport* viewport, const int* vtkNotUsed(siz
   vtkUnsignedCharArray* colors = vtkUnsignedCharArray::New();
   colors->SetNumberOfComponents(3);
   this->PlotData->SetPoints(pts);
-  this->PlotData->SetLines(xaxis);
+  if (this->XAxisVisibility)
+  {
+    this->PlotData->SetLines(xaxis);
+  }
   this->PlotData->SetPolys(polys);
   this->PlotData->GetCellData()->SetScalars(colors);
   colors->Delete();
@@ -452,11 +465,14 @@ int vtkBarChartActor::PlaceAxes(vtkViewport* viewport, const int* vtkNotUsed(siz
   vtkIdType pIds[4];
 
   // Create the x-axis
-  pIds[0] = pts->InsertNextPoint(this->LowerLeft[0], this->LowerLeft[1], 0.0);
-  pIds[1] = pts->InsertNextPoint(this->UpperRight[0], this->LowerLeft[1], 0.0);
-  xaxis->InsertNextCell(2, pIds);
-  this->GetProperty()->GetColor(c);
-  colors->InsertNextTuple3(255 * c[0], 255 * c[1], 255 * c[2]);
+  if (this->XAxisVisibility)
+  {
+    pIds[0] = pts->InsertNextPoint(this->LowerLeft[0], this->LowerLeft[1], 0.0);
+    pIds[1] = pts->InsertNextPoint(this->UpperRight[0], this->LowerLeft[1], 0.0);
+    xaxis->InsertNextCell(2, pIds);
+    this->GetProperty()->GetColor(c);
+    colors->InsertNextTuple3(255 * c[0], 255 * c[1], 255 * c[2]);
+  }
 
   // Create the bars. Make sure there is some spacing.
   char label[1024];
@@ -666,5 +682,8 @@ void vtkBarChartActor::PrintSelf(ostream& os, vtkIndent indent)
   this->LegendActor->PrintSelf(os, indent.GetNextIndent());
 
   os << indent << "YTitle: " << (this->YTitle ? this->YTitle : "(none)") << "\n";
+
+  os << indent << "X axis Visibility: " << (this->XAxisVisibility ? "On\n" : "Off\n");
+  os << indent << "Y axis Visibility: " << (this->YAxisVisibility ? "On\n" : "Off\n");
 }
 VTK_ABI_NAMESPACE_END

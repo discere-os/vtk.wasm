@@ -204,6 +204,7 @@ public:
   vtkOpenGLHelper* ColorPass;
 
   int Viewsize[2];
+  int Origin[2] = { 0, 0 };
   vtkSmartPointer<vtkSurfaceLICComposite> Compositor;
   vtkSmartPointer<vtkOpenGLFramebufferObject> FBO;
 
@@ -215,9 +216,6 @@ public:
 
   bool ContextNeedsUpdate;
   bool CommunicatorNeedsUpdate;
-
-private:
-  int Origin[2] = { 0, 0 };
 };
 
 VTK_ABI_NAMESPACE_END

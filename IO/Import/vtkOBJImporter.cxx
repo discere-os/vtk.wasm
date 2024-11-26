@@ -74,6 +74,55 @@ void vtkOBJImporter::ImportEnd()
 //------------------------------------------------------------------------------
 void vtkOBJImporter::ReadData()
 {
+  std::ifstream fileScan(this->GetFileName());
+  if (!fileScan.is_open())
+  {
+    vtkErrorMacro(<< "Failed to open OBJ file: " << this->GetFileName());
+    this->SetUpdateStatus(vtkImporter::UpdateStatusEnum::FAILURE);
+    return;
+  }
+  int totalLines = 0;
+  std::string line;
+  while (std::getline(fileScan, line))
+  {
+    totalLines++;
+  }
+  fileScan.close();
+  std::ifstream file(this->GetFileName());
+  if (!file.is_open())
+  {
+    vtkErrorMacro(<< "Failed to open OBJ file: " << this->GetFileName());
+    this->SetUpdateStatus(vtkImporter::UpdateStatusEnum::FAILURE);
+    return;
+  }
+  int currentLine = 0;
+  while (std::getline(file, line))
+  {
+    this->Impl->UpdateLine(line);
+    currentLine++;
+    double progress = static_cast<double>(currentLine) / totalLines;
+    this->UpdateProgress(progress);
+    if (this->GetAbortExecute())
+    {
+      vtkWarningMacro(<< "Execution aborted by the user.");
+      file.close();
+      this->SetUpdateStatus(vtkImporter::UpdateStatusEnum::FAILURE);
+      return;
+    }
+  }
+  file.close();
+  if (this->Impl->GetSuccessParsingFiles())
+  {
+    if (!bindTexturedPolydataToRenderWindow(
+          this->RenderWindow, this->Renderer, this->Impl, this->ActorCollection))
+    {
+      this->SetUpdateStatus(vtkImporter::UpdateStatusEnum::FAILURE);
+    }
+  }
+  else
+  {
+    this->SetUpdateStatus(vtkImporter::UpdateStatusEnum::FAILURE);
+  }
   this->Impl->Update();
   if (Impl->GetSuccessParsingFiles())
   {

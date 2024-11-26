@@ -100,7 +100,7 @@ void vtkOBJImporter::ReadData()
   {
     this->Impl->UpdateLine(line);
     currentLine++;
-    double progress = static_cast<double>(currentLine) / totalLines;
+    double progress = 0.5 * static_cast<double>(currentLine) / totalLines;
     this->UpdateProgress(progress);
     if (this->GetAbortExecute())
     {
@@ -111,25 +111,32 @@ void vtkOBJImporter::ReadData()
     }
   }
   file.close();
+  this->Impl->Update();
   if (this->Impl->GetSuccessParsingFiles())
   {
+    size_t totalActors = this->ActorCollection->GetNumberOfItems();
+    size_t processedActors = 0;
+
     if (!bindTexturedPolydataToRenderWindow(
           this->RenderWindow, this->Renderer, this->Impl, this->ActorCollection))
     {
       this->SetUpdateStatus(vtkImporter::UpdateStatusEnum::FAILURE);
     }
-  }
-  else
-  {
-    this->SetUpdateStatus(vtkImporter::UpdateStatusEnum::FAILURE);
-  }
-  this->Impl->Update();
-  if (Impl->GetSuccessParsingFiles())
-  {
-    if (!bindTexturedPolydataToRenderWindow(
-          this->RenderWindow, this->Renderer, Impl, this->ActorCollection))
+    else
     {
-      this->SetUpdateStatus(vtkImporter::UpdateStatusEnum::FAILURE);
+      for (vtkActor* actor : this->ActorCollection)
+      {
+        processedActors++;
+        double progress = 0.5 + 0.5 * static_cast<double>(processedActors) / totalActors;
+        this->UpdateProgress(progress);
+
+        if (this->GetAbortExecute())
+        {
+          vtkWarningMacro(<< "Execution aborted by the user during rendering.");
+          this->SetUpdateStatus(vtkImporter::UpdateStatusEnum::FAILURE);
+          return;
+        }
+      }
     }
   }
   else

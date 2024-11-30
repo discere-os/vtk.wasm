@@ -81,12 +81,8 @@ void vtkOBJImporter::ReadData()
     this->SetUpdateStatus(vtkImporter::UpdateStatusEnum::FAILURE);
     return;
   }
-  int totalLines = 0;
-  std::string line;
-  while (std::getline(fileScan, line))
-  {
-    totalLines++;
-  }
+  auto totalLines =
+    std::count_if(std::istreambuf_iterator<char>{ fileScan }, {}, [](char c) { return c == '\n'; });
   fileScan.close();
   std::ifstream file(this->GetFileName());
   if (!file.is_open())

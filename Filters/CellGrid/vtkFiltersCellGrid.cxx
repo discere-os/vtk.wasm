@@ -42,6 +42,7 @@
 #include "vtkDGHCurlOperators.h"
 #include "vtkDGHDivOperators.h"
 #include "vtkDGHGradOperators.h"
+#include "vtkDGBezierOperators.h"
 
 VTK_ABI_NAMESPACE_BEGIN
 
@@ -119,9 +120,10 @@ bool vtkFiltersCellGrid::RegisterCellsAndResponders()
 
     // Register the basis function (and some gradient) operators in each of our function spaces.
     vtk::basis::constant::RegisterOperators();
-    vtk::basis::hgrad::RegisterOperators();
     vtk::basis::hcurl::RegisterOperators();
     vtk::basis::hdiv::RegisterOperators();
+    vtk::basis::hgrad::RegisterOperators();
+    vtk::basis::bezier::RegisterOperators();
 
     // Query responders
     vtkNew<vtkDGBoundsResponder> dgBds;

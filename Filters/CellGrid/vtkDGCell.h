@@ -21,7 +21,6 @@
 #include "vtkCellAttribute.h"      // For CellTypeInfo.
 #include "vtkCellGridResponders.h" // For vtkCellGridResponders::TagSet.
 #include "vtkCellMetadata.h"
-#include "vtkDGOperatorEntry.h" // For GetOperatorEntry API.
 #include "vtkDataArray.h"       // for vtkDataArray::PrintValues
 #include "vtkStringToken.h"     // For vtkStringToken::Hash.
 #include "vtkVector.h"          // For IsInside, GetParametricCenterOfSide APIs.
@@ -32,6 +31,7 @@ VTK_ABI_NAMESPACE_BEGIN
 
 class vtkCellAttribute;
 class vtkCellGrid;
+class vtkDGOperatorEntry;
 class vtkDataArray;
 class vtkDataSetAttributes;
 class vtkTypeFloat32Array;
@@ -61,7 +61,7 @@ public:
       std::unordered_map<vtkStringToken,                 // basis name
         std::unordered_map<int,                          // order or -1
           std::unordered_map<vtkStringToken,             // cell type-name
-            vtkDGOperatorEntry>>>>>;
+            vtkSmartPointer<vtkDGOperatorEntry>>>>>>;
 
   /// All possible shapes for DG cells.
   enum Shape : int
@@ -388,7 +388,7 @@ public:
     vtkCellAttribute* attribute, bool inheritedTypes = false);
 
   /// Return an operator entry
-  vtkDGOperatorEntry GetOperatorEntry(
+  vtkDGOperatorEntry* GetOperatorEntry(
     vtkStringToken opName, const vtkCellAttribute::CellTypeInfo& attributeInfo);
 
   /// Return a map of operators registered for vtkDGCell and its subclasses.

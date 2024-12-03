@@ -609,7 +609,7 @@ vtkCellGridResponders::TagSet vtkDGCell::GetAttributeTags(
     { "order"_token, { static_cast<vtkStringToken::Hash>(attributeInfo.Order) } } };
 }
 
-vtkDGOperatorEntry vtkDGCell::GetOperatorEntry(
+vtkDGOperatorEntry* vtkDGCell::GetOperatorEntry(
   vtkStringToken opName, const vtkCellAttribute::CellTypeInfo& attributeInfo)
 {
   std::vector<vtkStringToken> classNames = this->InheritanceHierarchy();
@@ -617,22 +617,28 @@ vtkDGOperatorEntry vtkDGCell::GetOperatorEntry(
   auto opit = opMap.find(opName);
   if (opit == opMap.end())
   {
-    return vtkDGOperatorEntry();
+    return nullptr;
   }
   auto fsit = opit->second.find(attributeInfo.FunctionSpace);
   if (fsit == opit->second.end())
   {
-    return vtkDGOperatorEntry();
+    return nullptr;
   }
   auto basisit = fsit->second.find(attributeInfo.Basis);
   if (basisit == fsit->second.end())
   {
-    return vtkDGOperatorEntry();
+    return nullptr;
   }
   auto orderit = basisit->second.find(attributeInfo.Order);
   if (orderit == basisit->second.end())
   {
-    return vtkDGOperatorEntry();
+    // We didn't exactly match the order; see if there is a
+    // function registered for "any" oorder.
+    orderit = basisit->second.find(-1);
+    if (orderit == basisit->second.end())
+    {
+      return nullptr;
+    }
   }
   for (const auto& className : classNames)
   {
@@ -641,9 +647,9 @@ vtkDGOperatorEntry vtkDGCell::GetOperatorEntry(
     {
       continue;
     }
-    return cellit->second;
+    return cellit->second.GetPointer();
   }
-  return vtkDGOperatorEntry();
+  return nullptr;
 }
 
 vtkDGCell::OperatorMap& vtkDGCell::GetOperators()

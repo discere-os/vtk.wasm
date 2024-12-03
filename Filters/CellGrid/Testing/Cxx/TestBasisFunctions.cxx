@@ -221,7 +221,7 @@ bool EvaluateBasisFunctions(vtkCellGrid* grid, vtkDGCell* dgCell)
   wri->Write();
 
   auto shapeInfo = shape->GetCellTypeInfo(dgCell->GetClassName());
-  auto op = dgCell->GetOperatorEntry("Basis", shapeInfo);
+  auto* op = dgCell->GetOperatorEntry("Basis", shapeInfo);
   if (!op)
   {
     std::cerr << "  ERROR: No basis operator for \"" << dgCell->GetClassName() << "\".\n";
@@ -258,7 +258,7 @@ bool EvaluateBasisFunctions(vtkCellGrid* grid, vtkDGCell* dgCell)
       "Element that matches reference element should have identity transform.");
   }
 
-  auto grop = dgCell->GetOperatorEntry("BasisGradient", shapeInfo);
+  auto* grop = dgCell->GetOperatorEntry("BasisGradient", shapeInfo);
   if (!grop)
   {
     std::cerr << "  ERROR: No gradient operator for \"" << dgCell->GetClassName() << "\".\n";
@@ -452,7 +452,7 @@ bool TestDeRhamBases(vtkCellGrid* grid, vtkDeRhamCell* drCell)
     vtkDGOperation<vtkDGArraysInputAccessor, vtkDGArrayOutputAccessor> fieldEvaluator(
       drCell, divField, "Basis"_token);
     auto divTypeInfo = divField->GetCellTypeInfo(drCell->GetClassName());
-    auto divOp = drCell->GetOperatorEntry("Basis"_token, divTypeInfo);
+    auto* divOp = drCell->GetOperatorEntry("Basis"_token, divTypeInfo);
     if (!divOp)
     {
       std::cerr << "  ERROR: No div-basis operator for \"" << drCell->GetClassName() << "\".\n";
@@ -462,7 +462,7 @@ bool TestDeRhamBases(vtkCellGrid* grid, vtkDeRhamCell* drCell)
     std::ostringstream dname;
     dname << "divf_" << ii << "(r,s,t)";
     vtkNew<vtkDoubleArray> divVals;
-    divVals->SetNumberOfComponents(divOp.OperatorSize);
+    divVals->SetNumberOfComponents(divOp->OperatorSize);
     divVals->SetNumberOfTuples(nn);
     divVals->SetName(dname.str().c_str());
     std::cout << "  " << divField->GetName().Data() << " ii: (r,s,t) → ∇·f(r,s,t)\n";
@@ -482,7 +482,7 @@ bool TestDeRhamBases(vtkCellGrid* grid, vtkDeRhamCell* drCell)
       {
         d3 = vtkVector3d(divVals[3 * pp], divVals[3 * pp + 1], divVals[3 * pp + 2]);
       }
-      // Enable this once 2-d cells have divOp/curlOp.OperatorSize == 2.
+      // Enable this once 2-d cells have divOp/curlOp->OperatorSize == 2.
       else
       {
         d3 = vtkVector3d(divVals[2 * pp], divVals[2 * pp + 1], 0.);
@@ -511,7 +511,7 @@ bool TestDeRhamBases(vtkCellGrid* grid, vtkDeRhamCell* drCell)
     cname << "curlf_" << ii << "(r,s,t)";
     vtkNew<vtkDoubleArray> curlVals;
     curlVals->SetName(cname.str().c_str());
-    curlVals->SetNumberOfComponents(curlOp.OperatorSize);
+    curlVals->SetNumberOfComponents(curlOp->OperatorSize);
     curlVals->SetNumberOfTuples(nn);
     std::cout << "  " << curlField->GetName().Data() << " ii: (r,s,t) → ∇×f(r,s,t)\n";
     vtkDGOperation<vtkDGArraysInputAccessor, vtkDGArrayOutputAccessor> fieldEvaluator(
@@ -532,7 +532,7 @@ bool TestDeRhamBases(vtkCellGrid* grid, vtkDeRhamCell* drCell)
       {
         c3 = vtkVector3d(curlVals[3 * pp], curlVals[3 * pp + 1], curlVals[3 * pp + 2]);
       }
-      // Enable this once 2-d cells have divOp/curlOp.OperatorSize == 2.
+      // Enable this once 2-d cells have divOp/curlOp->OperatorSize == 2.
       else
       {
         c3 = vtkVector3d(curlVals[2 * pp], curlVals[2 * pp + 1], 0.);

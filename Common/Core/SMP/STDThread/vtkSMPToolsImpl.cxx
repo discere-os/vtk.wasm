@@ -34,7 +34,11 @@ int GetNumberOfThreadsSTDThread()
 template <>
 void vtkSMPToolsImpl<BackendType::STDThread>::Initialize(int numThreads)
 {
+#if defined(__EMSCRIPTEN__)
+  const int maxThreads = emscripten_num_logical_cores();
+#else
   const int maxThreads = std::thread::hardware_concurrency();
+#endif
   if (numThreads == 0)
   {
     const char* vtkSmpNumThreads = std::getenv("VTK_SMP_MAX_THREADS");
@@ -58,14 +62,22 @@ void vtkSMPToolsImpl<BackendType::STDThread>::Initialize(int numThreads)
 template <>
 int vtkSMPToolsImpl<BackendType::STDThread>::GetEstimatedNumberOfThreads()
 {
+#if defined(__EMSCRIPTEN__)
+  return specifiedNumThreadsSTD > 0 ? specifiedNumThreadsSTD : emscripten_num_logical_cores();
+#else
   return specifiedNumThreadsSTD > 0 ? specifiedNumThreadsSTD : std::thread::hardware_concurrency();
+#endif
 }
 
 //------------------------------------------------------------------------------
 template <>
 int vtkSMPToolsImpl<BackendType::STDThread>::GetEstimatedDefaultNumberOfThreads()
 {
+#if defined(__EMSCRIPTEN__)
+  return emscripten_num_logical_cores();
+#else
   return std::thread::hardware_concurrency();
+#endif
 }
 
 //------------------------------------------------------------------------------

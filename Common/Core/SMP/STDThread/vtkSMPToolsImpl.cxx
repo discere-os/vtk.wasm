@@ -23,7 +23,7 @@ static int specifiedNumThreadsSTD; // Default initialized to zero
 //------------------------------------------------------------------------------
 int GetNumberOfThreadsSTDThread()
 {
-#if defined(__EMSCRIPTEN__)
+#if 0 // defined(__EMSCRIPTEN__)
   int nWASMThreads = EM_ASM_INT({ return PThread.unusedWorkers.length });
   return specifiedNumThreadsSTD ? specifiedNumThreadsSTD : nWASMThreads;
 #else
@@ -63,7 +63,7 @@ void vtkSMPToolsImpl<BackendType::STDThread>::Initialize(int numThreads)
 template <>
 int vtkSMPToolsImpl<BackendType::STDThread>::GetEstimatedNumberOfThreads()
 {
-#if defined(__EMSCRIPTEN__)
+#if 0 // defined(__EMSCRIPTEN__)
   const int maxThreads = EM_ASM_INT({ return PThread.unusedWorkers.length });
   return specifiedNumThreadsSTD > 0 ? specifiedNumThreadsSTD : maxThreads;
 #else
@@ -75,7 +75,7 @@ int vtkSMPToolsImpl<BackendType::STDThread>::GetEstimatedNumberOfThreads()
 template <>
 int vtkSMPToolsImpl<BackendType::STDThread>::GetEstimatedDefaultNumberOfThreads()
 {
-#if defined(__EMSCRIPTEN__)
+#if 0 // defined(__EMSCRIPTEN__)
   const int maxThreads = EM_ASM_INT({ return PThread.unusedWorkers.length });
   return maxThreads;
 #else

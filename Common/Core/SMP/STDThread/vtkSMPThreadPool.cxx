@@ -218,7 +218,7 @@ bool vtkSMPThreadPool::Proxy::IsTopLevel() const noexcept
 vtkSMPThreadPool::vtkSMPThreadPool()
 {
 #if defined(__EMSCRIPTEN__)
-  const auto threadCount = static_cast<std::size_t>(emscripten_num_logical_cores());
+  const auto threadCount = EM_ASM_INT({ return PThread.unusedWorkers.length });
 #else
   const auto threadCount = static_cast<std::size_t>(std::thread::hardware_concurrency());
 #endif

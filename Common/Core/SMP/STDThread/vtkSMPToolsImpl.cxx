@@ -4,6 +4,10 @@
 #include "SMP/Common/vtkSMPToolsImpl.h"
 #include "SMP/STDThread/vtkSMPToolsImpl.txx"
 
+#if defined(__EMSCRIPTEN__)
+#include <emscripten/threading.h>
+#endif
+
 #include <cstdlib> // For std::getenv()
 #include <thread>  // For std::thread::hardware_concurrency()
 
@@ -19,7 +23,11 @@ static int specifiedNumThreadsSTD; // Default initialized to zero
 //------------------------------------------------------------------------------
 int GetNumberOfThreadsSTDThread()
 {
+#if defined(__EMSCRIPTEN__)
+  return specifiedNumThreadsSTD ? specifiedNumThreadsSTD : emscripten_num_logical_cores();
+#else
   return specifiedNumThreadsSTD ? specifiedNumThreadsSTD : std::thread::hardware_concurrency();
+#endif
 }
 
 //------------------------------------------------------------------------------

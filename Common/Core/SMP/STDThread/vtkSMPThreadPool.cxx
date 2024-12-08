@@ -5,6 +5,10 @@
 
 #include <vtkObject.h>
 
+#if defined(__EMSCRIPTEN__)
+#include <emscripten/threading.h>
+#endif
+
 #include <algorithm>
 #include <cassert>
 #include <condition_variable>
@@ -213,7 +217,11 @@ bool vtkSMPThreadPool::Proxy::IsTopLevel() const noexcept
 
 vtkSMPThreadPool::vtkSMPThreadPool()
 {
+#if defined(__EMSCRIPTEN__)
+  const auto threadCount = static_cast<std::size_t>(emscripten_num_logical_cores());
+#else
   const auto threadCount = static_cast<std::size_t>(std::thread::hardware_concurrency());
+#endif
 
   this->Threads.reserve(threadCount);
   for (std::size_t i{}; i < threadCount; ++i)

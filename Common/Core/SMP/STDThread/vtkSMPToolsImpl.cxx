@@ -23,7 +23,7 @@ static int specifiedNumThreadsSTD; // Default initialized to zero
 //------------------------------------------------------------------------------
 int GetNumberOfThreadsSTDThread()
 {
-#if 0 // defined(__EMSCRIPTEN__)
+#if defined(__EMSCRIPTEN__PTHREAD__)
   int nWASMThreads = EM_ASM_INT({ return PThread.unusedWorkers.length });
   return specifiedNumThreadsSTD ? specifiedNumThreadsSTD : nWASMThreads;
 #else
@@ -35,7 +35,8 @@ int GetNumberOfThreadsSTDThread()
 template <>
 void vtkSMPToolsImpl<BackendType::STDThread>::Initialize(int numThreads)
 {
-#if defined(__EMSCRIPTEN__)
+#if defined(__EMSCRIPTEN__PTHREAD__)
+  // How do we handle maxThreads = 0
   const int maxThreads = EM_ASM_INT({ return PThread.unusedWorkers.length });
 #else
   const int maxThreads = std::thread::hardware_concurrency();
@@ -63,7 +64,7 @@ void vtkSMPToolsImpl<BackendType::STDThread>::Initialize(int numThreads)
 template <>
 int vtkSMPToolsImpl<BackendType::STDThread>::GetEstimatedNumberOfThreads()
 {
-#if 0 // defined(__EMSCRIPTEN__)
+#if defined(__EMSCRIPTEN__PTHREAD__)
   const int maxThreads = EM_ASM_INT({ return PThread.unusedWorkers.length });
   return specifiedNumThreadsSTD > 0 ? specifiedNumThreadsSTD : maxThreads;
 #else
@@ -75,7 +76,7 @@ int vtkSMPToolsImpl<BackendType::STDThread>::GetEstimatedNumberOfThreads()
 template <>
 int vtkSMPToolsImpl<BackendType::STDThread>::GetEstimatedDefaultNumberOfThreads()
 {
-#if 0 // defined(__EMSCRIPTEN__)
+#if defined(__EMSCRIPTEN__PTHREAD__)
   const int maxThreads = EM_ASM_INT({ return PThread.unusedWorkers.length });
   return maxThreads;
 #else
@@ -88,6 +89,12 @@ template <>
 bool vtkSMPToolsImpl<BackendType::STDThread>::GetSingleThread()
 {
   return vtkSMPThreadPool::GetInstance().GetSingleThread();
+}
+
+template <>
+void vtkSMPToolsImpl<BackendType::STDThread>::SetNumberOfBackendThreads(int threadCount)
+{
+  return vtkSMPThreadPool::GetInstance().SetNumberOfThreads(threadCount);
 }
 
 //------------------------------------------------------------------------------

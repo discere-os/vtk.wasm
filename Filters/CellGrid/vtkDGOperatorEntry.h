@@ -63,7 +63,16 @@ public:
   /// for the given order (stored in the first parameters).
   struct OrderParameters : public FixedParameters
   {
+    OrderParameters() = default;
+    OrderParameters(const std::vector<int>& order) : Order(order) { }
+    OrderParameters(const OrderParameters&) = delete;
+    void operator = (const OrderParameters&) = delete;
+
+    /// The order along each axis of the parameter space, plus a final entry
+    /// indicating the number of function values (the product of the orders
+    /// along each axis).
     std::vector<int> Order;
+    /// Return information about integer-valued fixed parameters.
     int GetIntegerProperty(vtkStringToken key) const override
     {
       using namespace vtk::literals;
@@ -82,6 +91,9 @@ public:
       }
       return 0;
     }
+    /// Return the dimension of the parameter space.
+    int Dimension() const { return this->Order.size() - 1; }
+    /// Return the order along the \a axis-th dimension of the parameter space.
     int operator[] (int axis) const
     {
       return this->Order[axis];

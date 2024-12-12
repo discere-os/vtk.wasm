@@ -1,10 +1,5 @@
 // SPDX-FileCopyrightText: Copyright (c) Ken Martin, Will Schroeder, Bill Lorensen
 // SPDX-License-Identifier: BSD-3-Clause
-/**
- * @class   vtkInterpolateCalculator
- * @brief   Interpolate a field's value and possibly derivatives at a point in a cell.
- */
-
 #ifndef vtkInterpolateCalculator_h
 #define vtkInterpolateCalculator_h
 

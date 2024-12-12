@@ -5,6 +5,7 @@
 #include "vtkCellGridBoundsQuery.h"
 #include "vtkCellGridCellCenters.h"
 #include "vtkCellGridCellSource.h"
+#include "vtkCellGridChangeBasis.h"
 #include "vtkCellGridCopyQuery.h"
 #include "vtkCellGridElevationQuery.h"
 #include "vtkCellGridEvaluator.h"
@@ -17,10 +18,12 @@
 #include "vtkDGBoundsResponder.h"
 #include "vtkDGCellCenterResponder.h"
 #include "vtkDGCellSourceResponder.h"
+#include "vtkDGChangeBasisResponder.h"
 #include "vtkDGCopyResponder.h"
 #include "vtkDGEdge.h"
 #include "vtkDGElevationResponder.h"
 #include "vtkDGEvaluator.h"
+#include "vtkDGFixedParameterProducer.h"
 #include "vtkDGHex.h"
 #include "vtkDGInterpolateCalculator.h"
 #include "vtkDGPyr.h"
@@ -35,6 +38,7 @@
 #include "vtkDGVert.h"
 #include "vtkDGWarp.h"
 #include "vtkDGWdg.h"
+#include "vtkFixedParameterProducer.h"
 #include "vtkInterpolateCalculator.h"
 #include "vtkUnstructuredGridToCellGrid.h"
 
@@ -54,21 +58,47 @@ using namespace vtk::literals;
 template <typename CalcType, typename ResponderType>
 void registerCalculatorResponder(vtkCellGridResponders* responders, ResponderType* instance)
 {
+  // clang-format off
   // All the DG cells support constant and HGRAD function spaces:
-  responders->RegisterCalculator<vtkDGCell, CalcType>(instance,
-    { { { "function-space"_token, { "constant"_token, "HGRAD"_token } },
-      { "basis"_token, { "I"_token, "C"_token } } } });
+  responders->RegisterCalculator<vtkDGCell, CalcType>(instance, { {
+    { "function-space"_token, { "constant"_token, "HGRAD"_token } },
+    { "basis"_token, { "I"_token, "C"_token } }
+  } });
+
   // Only DeRham cells support HCURL and HGRAD function spaces:
-  responders->RegisterCalculator<vtkDeRhamCell, CalcType>(instance,
-    { { { "function-space"_token, { "HCURL"_token, "HDIV"_token } },
-      { "basis"_token, { "I"_token } } } });
+  responders->RegisterCalculator<vtkDeRhamCell, CalcType>(instance, { {
+    { "function-space"_token, { "HCURL"_token, "HDIV"_token } },
+    { "basis"_token, { "I"_token } }
+  } });
+
   // Only higher-order tet, wedge, and pyramid have "F"ull basis, and that only for HGRAD:
-  responders->RegisterCalculator<vtkDGTet, CalcType>(instance,
-    { { { "function-space"_token, { "HGRAD"_token } }, { "basis"_token, { "F"_token } } } });
-  responders->RegisterCalculator<vtkDGPyr, CalcType>(instance,
-    { { { "function-space"_token, { "HGRAD"_token } }, { "basis"_token, { "F"_token } } } });
-  responders->RegisterCalculator<vtkDGWdg, CalcType>(instance,
-    { { { "function-space"_token, { "HGRAD"_token } }, { "basis"_token, { "F"_token } } } });
+  responders->RegisterCalculator<vtkDGTet, CalcType>(instance, { {
+    { "function-space"_token, { "HGRAD"_token } },
+    { "basis"_token, { "F"_token } }
+  } });
+  responders->RegisterCalculator<vtkDGPyr, CalcType>(instance, { {
+    { "function-space"_token, { "HGRAD"_token } },
+    { "basis"_token, { "F"_token } }
+  } });
+  responders->RegisterCalculator<vtkDGWdg, CalcType>(instance, { {
+    { "function-space"_token, { "HGRAD"_token } },
+    { "basis"_token, { "F"_token } }
+  } });
+
+  // Bernstein-Bezier function space only supports edge, quad, and hex for now:
+  responders->RegisterCalculator<vtkDGEdge, CalcType>(instance, { {
+    { "function-space"_token, { "Bezier"_token } },
+    { "basis"_token, { "C"_token } }
+  } });
+  responders->RegisterCalculator<vtkDGQuad, CalcType>(instance, { {
+    { "function-space"_token, { "Bezier"_token } },
+    { "basis"_token, { "C"_token } }
+  } });
+  responders->RegisterCalculator<vtkDGHex, CalcType>(instance, { {
+    { "function-space"_token, { "Bezier"_token } },
+    { "basis"_token, { "C"_token } }
+  } });
+  // clang-format on
 }
 
 void vtkFiltersCellGrid::PrintSelf(ostream& os, vtkIndent indent)
@@ -100,11 +130,16 @@ bool vtkFiltersCellGrid::RegisterCellsAndResponders()
     vtkStringToken fsGrad = "HGRAD";
     vtkStringToken fsCurl = "HCURL";
     vtkStringToken fsDiv = "HDIV";
+    vtkStringToken fsBez = "Bezier";
     vtkStringToken fsConst = "constant";
     vtkStringToken dsCoord = "coordinates";
     vtkStringToken dsPData = "point-data";
     vtkStringToken pointsT = "points";
     vtkStringToken shapeT = "shape";
+    vtkStringToken mixedT = "mixed";
+    vtkStringToken nullT = "null";
+    vtkStringToken barycentricT = "barycentric";
+    vtkStringToken prismaticT = "prismatic";
 
     (void)basisI;
     (void)basisC;
@@ -127,6 +162,7 @@ bool vtkFiltersCellGrid::RegisterCellsAndResponders()
 
     // Query responders
     vtkNew<vtkDGBoundsResponder> dgBds;
+    vtkNew<vtkDGChangeBasisResponder> dgBas;
     vtkNew<vtkDGElevationResponder> dgElv;
     vtkNew<vtkDGCellCenterResponder> dgCtr;
     vtkNew<vtkDGCellSourceResponder> dgSrc;
@@ -142,10 +178,13 @@ bool vtkFiltersCellGrid::RegisterCellsAndResponders()
     // Attribute calculators
     vtkNew<vtkDGInterpolateCalculator> dgInterp;
     vtkNew<vtkDGAttributeInformation> dgAttInfo;
+    vtkNew<vtkDGFixedParameterProducer> dgFPP;
 
     auto* responders = vtkCellMetadata::GetResponders();
 
     responders->RegisterQueryResponder<vtkDGCell, vtkCellGridBoundsQuery>(dgBds.GetPointer());
+    responders->RegisterQueryResponder<vtkDGCell, vtkCellGridChangeBasis::Query>(
+      dgBas.GetPointer());
     responders->RegisterQueryResponder<vtkDGCell, vtkCellGridCopyQuery>(dgCpy.GetPointer());
     responders->RegisterQueryResponder<vtkDGCell, vtkCellGridElevationQuery>(dgElv.GetPointer());
     responders->RegisterQueryResponder<vtkDGCell, vtkCellGridCellCenters::Query>(
@@ -164,6 +203,7 @@ bool vtkFiltersCellGrid::RegisterCellsAndResponders()
     // # Register vtkInterpolateCalculator responders.
     registerCalculatorResponder<vtkInterpolateCalculator>(responders, dgInterp.GetPointer());
     registerCalculatorResponder<vtkCellAttributeInformation>(responders, dgAttInfo.GetPointer());
+    registerCalculatorResponder<vtkFixedParameterProducer>(responders, dgFPP.GetPointer());
   }
 
   return true;

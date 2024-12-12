@@ -5,6 +5,7 @@ set(classes
   # Algorithms
   vtkCellGridCellCenters
   vtkCellGridCellSource
+  vtkCellGridChangeBasis
   vtkCellGridComputeSides
   vtkCellGridElevation
   vtkCellGridPointProbe
@@ -20,6 +21,7 @@ set(classes
   vtkDGBoundsResponder
   vtkDGCellCenterResponder
   vtkDGCellSourceResponder
+  vtkDGChangeBasisResponder
   vtkDGCopyResponder
   vtkDGElevationResponder
   vtkDGEvaluator
@@ -33,10 +35,14 @@ set(classes
   # Calculator bases
   vtkInterpolateCalculator
   vtkCellAttributeInformation
+  vtkFixedParameterProducer
+  vtkLagrangePoints
 
   # Calculator implementations
   vtkDGInterpolateCalculator
   vtkDGAttributeInformation
+  vtkDGFixedParameterProducer
+  vtkDGLagrangePoints
 
   # Cell types
   vtkDGCell

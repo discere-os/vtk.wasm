@@ -278,6 +278,59 @@ int vtkDGCell::GetShapeCornerCount(Shape shape)
   return 0;
 }
 
+int vtkDGCell::GetShapeDimension(Shape shape)
+{
+  switch (shape)
+  {
+    case Vertex:
+      return 0;
+
+    case Edge:
+      return 1;
+
+    case Triangle:
+    case Quadrilateral:
+      return 2;
+
+    case Tetrahedron:
+    case Hexahedron:
+    case Wedge:
+    case Pyramid:
+      return 3;
+
+    default:
+      break;
+  }
+  return -1;
+}
+
+vtkDGCell::ShapeType vtkDGCell::GetShapeType(Shape shape)
+{
+  switch (shape)
+  {
+    case Vertex:
+      return Null;
+
+    case Edge:
+    case Quadrilateral:
+    case Hexahedron:
+      return Prismatic;
+
+    case Triangle:
+    case Tetrahedron:
+      return Barycentric;
+
+    case Wedge:
+    case Pyramid:
+      return Mixed;
+
+    case None:
+    default:
+      break;
+  }
+  return Null;
+}
+
 vtkStringToken vtkDGCell::GetShapeName(Shape shape)
 {
   switch (shape)
@@ -377,30 +430,54 @@ vtkDGCell::Shape vtkDGCell::GetShapeEnum(vtkStringToken shapeName)
   return None;
 }
 
-int vtkDGCell::GetShapeDimension(Shape shape)
+vtkStringToken vtkDGCell::GetShapeTypeName(ShapeType shapeType)
 {
-  switch (shape)
+  switch (shapeType)
   {
-    case Vertex:
-      return 0;
+  default:
+  case ShapeType::Null:
+    break;
+  case ShapeType::Prismatic:
+    return "prismatic"_token;
+  case ShapeType::Barycentric:
+    return "barycentric"_token;
+  case ShapeType::Mixed:
+    return "mixed"_token;
+  }
+  return "null"_token;
+}
 
-    case Edge:
-      return 1;
-
-    case Triangle:
-    case Quadrilateral:
-      return 2;
-
-    case Tetrahedron:
-    case Hexahedron:
-    case Wedge:
-    case Pyramid:
-      return 3;
-
+vtkDGCell::ShapeType vtkDGCell::GetShapeTypeName(vtkStringToken shapeTypeName)
+{
+  // XXX(c++14)
+#if __cplusplus < 201400L
+  auto snid = shapeTypeName.GetId();
+  if (snid == "mixed"_hash)
+  {
+    return ShapeType::Mixed;
+  }
+  else if (snid == "barycentric"_hash)
+  {
+    return ShapeType::Barycentric;
+  }
+  else if (snid == "prismatic"_hash)
+  {
+    return ShapeType::Prismatic;
+  }
+#else
+  switch (shapeName.GetId())
+  {
+    case "mixed"_hash:
+      return ShapeType::Mixed;
+    case "barycentric"_hash:
+      return ShapeType::Barycentric;
+    case "prismatic"_hash:
+      return ShapeType::Prismatic;
     default:
       break;
   }
-  return -1;
+#endif
+  return ShapeType::Null;
 }
 
 vtkVector3d vtkDGCell::GetParametricCenterOfSide(int sideId) const
@@ -414,6 +491,11 @@ vtkVector3d vtkDGCell::GetParametricCenterOfSide(int sideId) const
     pp = pp + scale * vtkVector3d(param[0], param[1], param[2]);
   }
   return pp;
+}
+
+vtkDGCell::ShapeType vtkDGCell::GetParameterSpaceType() const
+{
+  return vtkDGCell::GetShapeType(this->GetShape());
 }
 
 int* vtkDGCell::GetSideRangeForSideType(int sideType)

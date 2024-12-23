@@ -18,8 +18,10 @@ PRIVATE_DEPENDS
   VTK::FiltersCore
   VTK::FiltersAMR
   VTK::ParallelCore
+  VTK::FiltersParallelDIY2
 TEST_DEPENDS
   VTK::TestingCore
+  VTK::FiltersCore
   VTK::IOXML
   VTK::ParallelCore
 TEST_OPTIONAL_DEPENDS

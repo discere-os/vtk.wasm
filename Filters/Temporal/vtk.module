@@ -23,6 +23,7 @@ TEST_DEPENDS
   VTK::FiltersGeneral
   VTK::FiltersHybrid
   VTK::FiltersSources
+  VTK::IOIOSS
   VTK::IOXML
   VTK::InteractionStyle
   VTK::RenderingCore

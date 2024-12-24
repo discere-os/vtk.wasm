@@ -20,7 +20,6 @@ set(classes
   vtkTemporalArrayOperatorFilter
   vtkTemporalDataSetCache
   vtkTemporalFractal
-  vtkTemporalInterpolator
   vtkTemporalShiftScale
   vtkTemporalSnapToTimeStep
   vtkTransformToGrid

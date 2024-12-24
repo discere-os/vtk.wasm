@@ -17,8 +17,6 @@ vtk_add_test_cxx(vtkFiltersHybridCxxTests tests
   TestTemporalCacheMemkind.cxx,NO_VALID
   TestTemporalCacheUndefinedTimeStep.cxx
   TestTemporalFractal.cxx
-  TestTemporalInterpolator.cxx
-  TestTemporalInterpolatorFactorMode.cxx
   )
 vtk_test_cxx_executable(vtkFiltersHybridCxxTests tests
   DISABLE_FLOATING_POINT_EXCEPTIONS

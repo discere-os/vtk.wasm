@@ -2,6 +2,7 @@ set(classes
   vtkCriticalTime
   vtkForceStaticMesh
   vtkDataObjectMeshCache
+  vtkTemporalInterpolator
   vtkTemporalSmoothing)
 
 vtk_module_add_module(VTK::FiltersTemporal

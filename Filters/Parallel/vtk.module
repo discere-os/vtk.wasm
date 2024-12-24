@@ -23,10 +23,10 @@ DEPENDS
   VTK::FiltersExtraction
   VTK::FiltersGeneral
   VTK::FiltersGeometry
-  VTK::FiltersHybrid
   VTK::FiltersHyperTree
   VTK::FiltersModeling
   VTK::FiltersSources
+  VTK::FiltersTemporal
   VTK::FiltersTexture
   VTK::ParallelCore
 PRIVATE_DEPENDS

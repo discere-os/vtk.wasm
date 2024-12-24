@@ -12,13 +12,13 @@
 #ifndef vtkGenerateTimeSteps_h
 #define vtkGenerateTimeSteps_h
 
-#include "vtkFiltersHybridModule.h" // for export macro
+#include "vtkFiltersTemporalModule.h" // for export macro
 #include "vtkPassInputTypeAlgorithm.h"
 
 #include <vector> // for time steps
 
 VTK_ABI_NAMESPACE_BEGIN
-class VTKFILTERSHYBRID_EXPORT vtkGenerateTimeSteps : public vtkPassInputTypeAlgorithm
+class VTKFILTERSTEMPORAL_EXPORT vtkGenerateTimeSteps : public vtkPassInputTypeAlgorithm
 {
 public:
   vtkTypeMacro(vtkGenerateTimeSteps, vtkPassInputTypeAlgorithm);

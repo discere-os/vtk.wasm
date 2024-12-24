@@ -33,9 +33,9 @@ TEST_DEPENDS
   VTK::FiltersExtraction
   VTK::FiltersGeneral
   VTK::FiltersGeometry
-  VTK::FiltersHybrid
   VTK::FiltersImaging
   VTK::FiltersSources
+  VTK::FiltersTemporal
   VTK::IOXML
   VTK::ImagingCore
   VTK::ImagingGeneral

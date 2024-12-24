@@ -24,7 +24,6 @@ PRIVATE_DEPENDS
   VTK::ParallelCore
 TEST_DEPENDS
   VTK::FiltersGeneral
-  VTK::FiltersHybrid
   VTK::FiltersParallelDIY2
   VTK::FiltersPoints
   VTK::FiltersSources

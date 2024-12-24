@@ -1,6 +1,7 @@
 set(classes
   vtkCriticalTime
   vtkForceStaticMesh
+  vtkGenerateTimeSteps
   vtkDataObjectMeshCache
   vtkTemporalInterpolator
   vtkTemporalSmoothing)

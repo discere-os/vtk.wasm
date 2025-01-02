@@ -324,7 +324,12 @@ bool vtkEGLRenderWindow::SetDeviceAsDisplay(int deviceIndex)
   if (ext->Available())
   {
     EGLint num_devices = 0;
-    ext->eglQueryDevices(num_devices, nullptr, &num_devices);
+    EGLint max_devices = 32;
+    ext->eglQueryDevices(max_devices, nullptr, &num_devices);
+    if (eglGetError() != EGL_SUCCESS)
+    {
+      vtkErrorMacro("eglQueryDevicesEXT failed");
+    }
     if (deviceIndex >= num_devices)
     {
       vtkWarningMacro("EGL device index: " << deviceIndex
@@ -333,8 +338,12 @@ bool vtkEGLRenderWindow::SetDeviceAsDisplay(int deviceIndex)
                                            << num_devices);
     }
 
-    std::vector<EGLDeviceEXT> devices(num_devices);
-    ext->eglQueryDevices(num_devices, devices.data(), &num_devices);
+    std::vector<EGLDeviceEXT> devices(max_devices);
+    ext->eglQueryDevices(max_devices, devices.data(), &num_devices);
+    if (eglGetError() != EGL_SUCCESS)
+    {
+      vtkErrorMacro("eglQueryDevicesEXT failed");
+    }
 
     if (deviceIndex >= 0)
     {
@@ -661,6 +670,9 @@ void vtkEGLRenderWindow::PrintSelf(ostream& os, vtkIndent indent)
   os << indent << "Context: " << impl->Context << "\n";
   os << indent << "Display: " << impl->Display << "\n";
   os << indent << "Surface: " << impl->Surface << "\n";
+  os << indent << "DeviceIndex: " << this->DeviceIndex << "\n";
+  os << indent << "DefaultDeviceIndex: " << vtkEGLDisplayInitializationHelper::DefaultDeviceIndex
+     << "\n";
 }
 
 void vtkEGLRenderWindow::MakeCurrent()

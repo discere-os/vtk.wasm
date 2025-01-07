@@ -78,6 +78,8 @@ endif ()
 set(_vtkmodules_all)
 set(_vtk_python_imports)
 set(_vtk_python_external_imports)
+
+# handle class deprecation property here?
 foreach (_vtk_python_module IN LISTS vtk_python_wrapped_modules)
   get_property(_vtk_python_library_name
     TARGET    "${_vtk_python_module}"

@@ -57,6 +57,7 @@ set(classes
   vtkFlyingEdges2D
   vtkFlyingEdges3D
   vtkFlyingEdgesPlaneCutter
+  vtkGeneralizedSurfaceNets3D
   vtkGenerateIds
   vtkGenerateRegionIds
   vtkGlyph2D
@@ -133,6 +134,7 @@ set(classes
   vtkVectorDot
   vtkVectorNorm
   vtkVoronoi2D
+  vtkVoronoi3D
   vtkWindowedSincPolyDataFilter)
 
 set(headers

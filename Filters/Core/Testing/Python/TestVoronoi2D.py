@@ -23,11 +23,11 @@ from vtkmodules.util.misc import vtkGetDataRoot
 VTK_DATA_ROOT = vtkGetDataRoot()
 
 # Control problem size and set debugging parameters
-NPts = 1000
-#NPts = 1000000
+NPts = 10000000
+#NPts = 500
 MaxTileClips = 10000
 PointsPerBucket = 2
-GenerateFlower = 1
+GenerateFlower = 0
 PointOfInterest = -1
 
 # Create the RenderWindow, Renderer and both Actors
@@ -72,7 +72,7 @@ ptMapper.SetScaleFactor(0.0)
 ptActor = vtkActor()
 ptActor.SetMapper(ptMapper)
 ptActor.GetProperty().SetColor(0,0,0)
-ptActor.GetProperty().SetPointSize(2)
+ptActor.GetProperty().SetPointSize(3)
 
 # Tessellate them
 #
@@ -82,9 +82,11 @@ voronoi.SetGenerateScalarsToNone()
 voronoi.SetGenerateScalarsToThreadIds()
 voronoi.SetGenerateScalarsToPointIds()
 voronoi.SetPointOfInterest(PointOfInterest)
-voronoi.SetMaximumNumberOfTileClips(MaxTileClips)
-voronoi.GetLocator().SetNumberOfPointsPerBucket(PointsPerBucket)
 voronoi.SetGenerateVoronoiFlower(GenerateFlower)
+voronoi.GetLocator().SetNumberOfPointsPerBucket(PointsPerBucket)
+voronoi.SetPadding(0.001)
+voronoi.SetOutputTypeToVoronoi()
+#voronoi.SetOutputTypeToDelaunay()
 
 # Time execution
 timer = vtkTimerLog()
@@ -98,6 +100,7 @@ print("   Number of threads used: {0}".format(voronoi.GetNumberOfThreadsUsed()))
 
 mapper = vtkPolyDataMapper()
 mapper.SetInputConnection(voronoi.GetOutputPort())
+#mapper.SetInputConnection(voronoi.GetOutputPort(1))
 if voronoi.GetGenerateScalars() == 1:
     mapper.SetScalarRange(0,NPts)
 elif voronoi.GetGenerateScalars() == 2:
@@ -125,7 +128,7 @@ sphereActor.GetProperty().SetColor(0,0,0)
 
 # Voronoi flower
 fMapper = vtkPointGaussianMapper()
-fMapper.SetInputConnection(voronoi.GetOutputPort(1))
+fMapper.SetInputConnection(voronoi.GetOutputPort(2))
 fMapper.EmissiveOff()
 fMapper.SetScaleFactor(0.0)
 

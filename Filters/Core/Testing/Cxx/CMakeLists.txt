@@ -43,6 +43,7 @@ vtk_add_test_cxx(vtkFiltersCoreCxxTests tests
   TestFeatureEdges.cxx,NO_VALID
   TestFieldDataToDataSetAttribute.cxx,NO_VALID
   TestFlyingEdges.cxx
+  TestGeneralizedSurfaceNets3D.cxx
   TestGenerateIdsHTG.cxx,NO_VALID,NO_OUTPUT
   TestGenerateRegionIds.cxx,NO_VALID
   TestGlyph3D.cxx

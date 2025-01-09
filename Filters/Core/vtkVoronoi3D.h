@@ -1,0 +1,396 @@
+/*=========================================================================
+
+  Program:   Visualization Toolkit
+  Module:    vtkVoronoi3D.h
+
+  Copyright (c) Ken Martin, Will Schroeder, Bill Lorensen
+  All rights reserved.
+  See Copyright.txt or http://www.kitware.com/Copyright.htm for details.
+
+     This software is distributed WITHOUT ANY WARRANTY; without even
+     the implied warranty of MERCHANTABILITY or FITNESS FOR A PARTICULAR
+     PURPOSE.  See the above copyright notice for more information.
+
+=========================================================================*/
+/**
+ * @class   vtkVoronoi3D
+ * @brief   create a 3D Voronoi tessellation of input points
+ *
+ * vtkVoronoi3D is a filter that constructs a 3D Voronoi tessellation of a
+ * list of input points. The points are presumed to lie within
+ * 3D-space. These points may be represented by any dataset of type
+ * vtkPointSet and subclasses. Multiple different outputs of the filter are
+ * produced depending on the output types selected (as described shortly);
+ * for example, an unstructured grid consisting of polyhedral cells, an
+ * unstructured grid consisting of a Delaunay tetrahedralization, an
+ * adjacency graph, a polygonal complex, and/or a generalized surface net can
+ * be produced.
+ *
+ * The 3D Voronoi tessellation is a tessellation of space, where each Voronoi
+ * n-dimensional tile (in 3D, a polyhedron, also referred to as a point
+ * hull, or more simply, hull) represents the region nearest to one of the
+ * input points. Voronoi tessellations are important in computational
+ * geometry (and many other fields), and form the dual of Delaunay
+ * triangulations.
+ *
+ * This filter is a reference implementation written with simplicity in
+ * mind. Additional methods are available for debugging / instructional
+ * purposes. This includes producing a single hull under various stages of
+ * creation, as well as the Voronoi flower, the error metric controlling
+ * Voronoi's point insertion / half-space clipping process.
+ *
+ * Publications are in preparation to describe the algorithm. A brief summary
+ * is as follows. In parallel, each (generating) input point is associated
+ * with an initial Voronoi hull, which is simply the bounding box of the
+ * point set. A locator is then used to identify nearby points: each neighbor
+ * in turn generates a clipping plane positioned halfway between the
+ * generating point and the neighboring point, and orthogonal to the line
+ * connecting them. Clips are readily performed by evaluationg the vertices
+ * of the convex Voronoi hull as being on either side (inside,outside) of the
+ * clip plane. If an intersection with the Voronoi 3D hull is found, the portion
+ * of the hull "outside" the clip line is discarded, resulting in a new
+ * convex, Voronoi hull. As each clip occurs, the Voronoi "Flower" error
+ * metric (the union of error spheres) is compared to the extent of the
+ * region containing the neighboring clip points. The clip region (along with
+ * the points contained in it) is grown by careful expansion When the Voronoi
+ * Flower is contained within the clip region, the algorithm terminates and
+ * the Voronoi hull is output. Once complete, it is possible to construct the
+ * Delaunay triangulation from the Voronoi tessellation. Note that
+ * topological and geometric information is used to generate a valid
+ * triangulation (e.g., merging points and validating topology).
+ *
+ * The filter produces different outputs depending on how the filter is
+ * configured. The filter accepts any vtkPointSet (and derived classes) as
+ * input. vtkUnstructuredGrid output is produced when the requested output
+ * type is a Voronoi tessellation or Delaunay tetrahedralization. vtkPolyData
+ * is produced when all other types of output are requested (e.g., adjacency
+ * graph, boundary faces, surface net counters, etc.  (Use the methods
+ * GetUnstructuredGridOutput() or GetPolyDataOutput() to retrieve the
+ * appropriate output.)
+ *
+ * A useful, optional feature of this filter is its ability to control the
+ * tessellation process and/or generation of a surface net via an input
+ * region ids array. The optional region ids array is a single component,
+ * signed integer array (vtkIntArray) that labels each input point as part of
+ * a segmented region, with value <0 meaning outside. As a result, this
+ * filter can be used to tessellate different regions using convex polygons
+ * (i.e., Voronoi hulls), or create holes in Voronoi tessellations, using
+ * this supplemental input single-component, scalar data array (the region
+ * ids array). The size of the region ids array must match the number of
+ * input points (so the region ids must be provided as input point data).
+ *
+ * This input region ids array can also be used to create a generalized 3D
+ * surface net. (See vtkSurfaceNets3D and vtkSurfaceNets2D for surface nets
+ * algorithms specialized to image data; and vtkGeneralizedSurfaceNets3D for
+ * a general surface nets algorithm.) A surface net is a type of contour
+ * which partitions segmented portions of the input volumetric space into
+ * separate regions. (The segmentation process requires the labeling of the
+ * input points as a member of a specified region. The segmentation is
+ * represented by input scalar point data "region ids".) The resulting
+ * surface contour is not necessarily manifold, and typically contains inner
+ * structures or "bubbles" demarcating separate portions of the input. (Note
+ * that the output surface net can be smoothed by the filters like the
+ * vtkConstrainedSmoothingFilter, or vtkWindowedSincPolyDataFilter.)
+ *
+ * This class can also construct an adjacency graph, composed of edges (the
+ * spokes) that connect each Voronoi hull generating point (the wheels) with
+ * their face neigbors. The adjacency graph is a powerful data representation
+ * that captures proximal neighborhood information. It has many practical
+ * applications such as shortest path computation.
+ *
+ * An implementation note: this filter is implemented using a parallel
+ * algorithm, but produces invariant output in terms of the construction of
+ * the geometric primitives (Voronoi cells, adjaency graphs, etc.) Each input
+ * generating point of ptId, produces hulls of hullId, where ptId == hullId.
+ * This means for debugging purposes, picking output primitives with
+ * POINT_IDS enabled provides a means to select the original generating
+ * hull.
+ *
+ * @warning
+ * Coincident input points are discarded. The Voronoi tessellation requires
+ * unique input points.
+ *
+ * @warning
+ * This is a novel approach which implements an embarrassingly parallel
+ * algorithm. At the core of the algorithm a locator is used to determine
+ * points close to a specified position. A vtkStaticPointLocator is used
+ * because it is both threaded (when constructed) and supports thread-safe
+ * queries. While other locators could be used in principal, they must
+ * support thread-safe operations.
+ *
+ * @warning
+ * This class has been threaded with vtkSMPTools. Using TBB or other
+ * non-sequential type (set in the CMake variable
+ * VTK_SMP_IMPLEMENTATION_TYPE) may improve performance significantly.
+ *
+ * @sa
+ * vtkVoronoi2D vtkDelaunay2D vtkDelaunay3D vtkSurfaceNets3D
+ * vtkSurfaceNets2D vtkGeneralizedSurfaceNets3D
+ * vtkConstrainedSmoothingFilter vtkWindowedSincPolyDataFilter
+ */
+
+#ifndef vtkVoronoi3D_h
+#define vtkVoronoi3D_h
+
+#include "vtkDataSetAlgorithm.h"
+#include "vtkFiltersCoreModule.h"  // For export macro
+#include "vtkSmartPointer.h"       // For self-destructing data members
+#include "vtkStaticPointLocator.h" // For point locator
+
+class VTKFILTERSCORE_EXPORT vtkVoronoi3D : public vtkDataSetAlgorithm
+{
+public:
+  ///@{
+  /**
+   * Standard methods for instantiation, type information, and printing.
+   */
+  static vtkVoronoi3D* New();
+  vtkTypeMacro(vtkVoronoi3D, vtkDataSetAlgorithm);
+  void PrintSelf(ostream& os, vtkIndent indent) override;
+  ///@}
+
+  ///@{
+  /**
+   * Used to control the filter output. Note that output types VORONOI and
+   * DELAUNAY produce a vtkUnstructuredGrid output. All other output types
+   * produce vtkPolyData. Depending on the selected output type, use the
+   * methods GetUnstructuredGridOutput(), GetPolyDataOutput(), etc. as
+   * appropriate.
+   */
+  enum OutputTypeOptions
+  {
+    VORONOI = 0,           // 3D Voronoi tessellation; output cells are polyhedra (vtkPolyhedron)
+    DELAUNAY = 1,          // 3D Delaunay tesselation; cells are tetraheda (vtkTetra)
+    ADJACENCY_GRAPH = 2,   // the graph edges connecting neighboring Voronoi hulls
+    POLYGONAL_COMPLEX = 3, // all polygonal faces. Note that duplicate faces are not produced.
+    BOUNDARY = 4,          // produce polygonal faces on the boundary of the Voronoi tessellation
+    SURFACE_NET = 5, // faces forming the surface net (i.e., faces on the boundary between regions)
+  };
+
+  /**
+   * Specify the type of output the filter creates. Output types VORONOI and DELAUNAY
+   * produce vtkUnstructuredGrid; all other types create vtkPolyData.
+   */
+  vtkSetMacro(OutputType, int);
+  vtkGetMacro(OutputType, int);
+  void SetOutputTypeToVoronoi() { this->SetOutputType(VORONOI); }
+  void SetOutputTypeToDelaunay() { this->SetOutputType(DELAUNAY); }
+  void SetOutputTypeToAdjacencyGraph() { this->SetOutputType(ADJACENCY_GRAPH); }
+  void SetOutputTypeToPolygonalComplex() { this->SetOutputType(POLYGONAL_COMPLEX); }
+  void SetOutputTypeToBoundary() { this->SetOutputType(BOUNDARY); }
+  void SetOutputTypeToSurfaceNet() { this->SetOutputType(SURFACE_NET); }
+  ///@}
+
+  ///@{
+  /**
+   * Specify a padding for the bounding box of the points. A >0 padding is
+   * necessary in order to create valid Voronoi hulls on the boundary of the
+   * tessellation. The padding is specified as a fraction of the diagonal
+   * length of the bounding box of the points.
+   */
+  vtkSetClampMacro(Padding, double, 0.001, 0.25);
+  vtkGetMacro(Padding, double);
+  ///@}
+
+  ///@{
+  /**
+   * Indicate whether to pass input point data through to the filter outputs.
+   * If enabled, input point data is passed through to the VORONOI output as
+   * cell data; the DELAUNAY output as point data; and the ADJACENCY_GRAPH as
+   * point data. By default, passing the input point data is enabled.
+   */
+  vtkSetMacro(PassPointData, vtkTypeBool);
+  vtkGetMacro(PassPointData, vtkTypeBool);
+  vtkBooleanMacro(PassPointData, vtkTypeBool);
+  ///@}
+
+  /**
+   * Specify how to generate point scalars for the outputs. Note: generating
+   * point scalars can have a performance impact, typically used for debugging
+   * (e.g., when used along with specification of a point od interest).
+   */
+  enum GeneratePointScalarsStrategy
+  {
+    NO_POINT_SCALARS = 0, // Don't produce any point scalars (default)
+    FLOWER_RADII = 1      // Output cell scalars are the generating point id
+  };
+
+  ///@{
+  /**
+   * Indicate whether to create a cell scalar array as part of the surface
+   * output. Options include generating no scalars; using input point ids, or
+   * defining scalars by execution thread ids. By default point ids cell
+   * scalars are generated.
+   */
+  vtkSetMacro(GeneratePointScalars, int);
+  vtkGetMacro(GeneratePointScalars, int);
+  void SetGeneratePointScalarsToNone() { this->SetGeneratePointScalars(NO_POINT_SCALARS); }
+  void SetGeneratePointScalarsToFlowerRadii() { this->SetGeneratePointScalars(FLOWER_RADII); }
+  ///@}
+
+  /**
+   * Specify how to generate cell scalars for the outputs. Note that some
+   * output styles (e.g., BOUNDARY) may produce multiple output primitives
+   * for each Voronoi hull processed, each of these primitives will take on
+   * the same cell scalar value as the generating hull. So what's effectively
+   * happening here is that a scalar value is assigned to each generating
+   * Voronoi hull, and any surface primitives generated by the hull assume
+   * that scalar value. On the other hand, the PRIM_ID option assigns
+   * different cell scalar values based on the primitive number (i.e., so
+   * primitive faces etc. will have different cell scalar values even if they
+   * originate from the same hull.
+   */
+  enum GenerateCellScalarsStrategy
+  {
+    NO_CELL_SCALARS = 0, // Don't produce any cell scalars
+    POINT_IDS = 1,       // Output cell scalars are the generating point id (default)
+    REGION_IDS = 2,      // The region the cell primitives originated from (if region ids available)
+    NUMBER_FACES = 3,    // The number of faces in the Voronoi hull
+    PRIM_IDS = 4,        // The ids of face primitives
+    THREAD_IDS =
+      5 // Scalars are the thread id used to produce output. This may change between runs.
+  };
+
+  ///@{
+  /**
+   * Indicate whether to create a cell scalar array as part of the
+   * output. Options include generating no scalars; using input point ids
+   * (and hence output hulls), or defining scalars by execution thread
+   * ids. By default point ids cell scalars are generated.
+   */
+  vtkSetMacro(GenerateCellScalars, int);
+  vtkGetMacro(GenerateCellScalars, int);
+  void SetGenerateCellScalarsToNone() { this->SetGenerateCellScalars(NO_CELL_SCALARS); }
+  void SetGenerateCellScalarsToPointIds() { this->SetGenerateCellScalars(POINT_IDS); }
+  void SetGenerateCellScalarsToRegionIds() { this->SetGenerateCellScalars(REGION_IDS); }
+  void SetGenerateCellScalarsToNumberFaces() { this->SetGenerateCellScalars(NUMBER_FACES); }
+  void SetGenerateCellScalarsToPrimIds() { this->SetGenerateCellScalars(PRIM_IDS); }
+  void SetGenerateCellScalarsToThreadIds() { this->SetGenerateCellScalars(THREAD_IDS); }
+  ///@}
+
+  ///@{
+  /**
+   * Specify whether to prune the connections (i.e., spokes) between Voronoi
+   * hulls during processing. The spokes are dual connections between face
+   * neighboring Voronoi hulls: removing (or pruning) a spoke means
+   * eliminating the connection to a hull face neighbor, i.e., deleting a
+   * hull face. Small hull faces may occur in degenerate situations where
+   * more than three Voronoi hulls meet (i.e., the Delaunay circumspheres are
+   * degenerate with more than four points laying precisely on the
+   * circumsphere). Pruning can be useful to prevent degenerate
+   * tessellations. By default, pruning is off (it requires extra work and
+   * typically slows algorithm execution).
+   */
+  vtkSetMacro(PruneSpokes, vtkTypeBool);
+  vtkGetMacro(PruneSpokes, vtkTypeBool);
+  vtkBooleanMacro(PruneSpokes, vtkTypeBool);
+  ///@}
+
+  ///@{
+  /**
+   * If PruneSpokes is enabled, specify a relative tolerance to determine
+   * which spokes to prune. The relative tolerance is defined as the ratio of
+   * the "length" of a Voronoi face compared to the length of the associated
+   * spoke connecting two Voronoi hullgenerator points. If the relative
+   * tolerance is <= the PruneTolerance, then the spoke (and associated edge)
+   * are pruned.
+   */
+  vtkSetClampMacro(PruneTolerance, double, 0.0, 0.5);
+  vtkGetMacro(PruneTolerance, double);
+  ///@}
+
+  ///@{
+  /**
+   * Retrieve the internal locator to manually configure it, for example
+   * specifying the number of points per bucket. This method is generally
+   * used for debugging or testing purposes.
+   */
+  vtkStaticPointLocator* GetLocator() { return this->Locator; }
+  ///@}
+
+  ///@{
+  /**
+   * Specify the number of input generating points in a batch, where a batch
+   * defines a contiguous subset of the input points operated on during
+   * threaded execution. Generally this is only used for debugging or
+   * performance studies (since batch size affects the thread workload).
+   *
+   * Default is 1000.
+   */
+  vtkSetClampMacro(BatchSize, unsigned int, 1, VTK_INT_MAX);
+  vtkGetMacro(BatchSize, unsigned int);
+  ///@}
+
+  ///@{
+  /**
+   * These methods are for debugging or instructional purposes. When the
+   * point of interest is specified (i.e., set to a non-negative number) then
+   * the algorithm will only process this single point (whose id is the
+   * PointOfInterest). The maximum number of clips (the
+   * MaximumNumberOfHullClips) can be specified. If
+   * MaximumNumberOfHullClips=0, then the initial tile (single point within
+   * the bounding box) is produced; if =1 then the split with the closest
+   * point is produced; and so on. By default the PointOfInterest is set to
+   * (-1), and the number of clips is unlimited (i.e.,
+   * MaximumNumberOfHullClips=VTK_ID_MAX and therefore automatically limited
+   * by the algorithm).
+   */
+  vtkSetClampMacro(PointOfInterest, vtkIdType, -1, VTK_ID_MAX);
+  vtkGetMacro(PointOfInterest, vtkIdType);
+  vtkSetClampMacro(MaximumNumberOfHullClips, vtkIdType, 1, VTK_ID_MAX);
+  vtkGetMacro(MaximumNumberOfHullClips, vtkIdType);
+  ///@}
+
+  /**
+   *  Return the maximum number of points in any Voronoi hull. This is valid
+   *  only after algorithm execution.
+   */
+  int GetMaximumNumberOfPoints() { return this->MaximumNumberOfPoints; }
+
+  /**
+   *  Return the maximum number of faces in any Voronoi hull. This is valid
+   *  only after algorithm execution.
+   */
+  int GetMaximumNumberOfFaces() { return this->MaximumNumberOfFaces; }
+
+  /**
+   *  Return the number of threads actually used during execution. This is
+   *  valid only after algorithm execution.
+   */
+  int GetNumberOfThreadsUsed() { return this->NumberOfThreadsUsed; }
+
+  /**
+   * Get the MTime of this object also considering the locator.
+   */
+  vtkMTimeType GetMTime() override;
+
+protected:
+  vtkVoronoi3D();
+  ~vtkVoronoi3D() override = default;
+
+  double Padding;                     // amount to pad out input points bounding box
+  int OutputType;                     // specification of the filter output
+  vtkTypeBool PassPointData;          // indicate whether to pass input point data to output
+  int GeneratePointScalars;           // indicate whether point scalars are to be produced
+  int GenerateCellScalars;            // indicate whether cell scalars are to be produced
+  vtkIdType PointOfInterest;          // specify a single input point to process
+  vtkIdType MaximumNumberOfHullClips; // limit the number of hull clips
+  vtkSmartPointer<vtkStaticPointLocator> Locator; // locator for finding proximal points
+  vtkTypeBool PruneSpokes;                        // indicate whether to prune spokes
+  double PruneTolerance;                          // the prune spokes tolerance
+  unsigned int BatchSize;                         // process data in batches of specified size
+  int MaximumNumberOfPoints;                      // maximum number of points found in any hull
+  int MaximumNumberOfFaces;                       // maximum number of faces found in any hull
+  int NumberOfThreadsUsed; // report on the number of threads used during processing
+
+  // Satisfy pipeline-related API
+  int RequestData(vtkInformation*, vtkInformationVector**, vtkInformationVector*) override;
+  int FillInputPortInformation(int port, vtkInformation* info) override;
+  int FillOutputPortInformation(int port, vtkInformation* info) override;
+
+private:
+  vtkVoronoi3D(const vtkVoronoi3D&) = delete;
+  void operator=(const vtkVoronoi3D&) = delete;
+};
+
+#endif

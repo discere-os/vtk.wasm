@@ -28,6 +28,7 @@
 
 #include <numeric>
 #include <set>
+#include <sstream>
 
 namespace vtkConduitToDataObject
 {
@@ -126,7 +127,11 @@ bool FillPartionedDataSet(vtkPartitionedDataSet* output, const conduit_cpp::Node
             vtkConduitArrayUtilities::MCArrayToVTKArray(conduit_cpp::c_node(&values), fieldname);
           if (array->GetNumberOfTuples() != dataset->GetNumberOfElements(vtk_association))
           {
-            throw std::runtime_error("mismatched tuple count!");
+            std::stringstream message;
+            message << "mismatched tuple count! Expected: "
+                    << dataset->GetNumberOfElements(vtk_association)
+                    << ", got: " << array->GetNumberOfTuples();
+            throw std::runtime_error(message.str());
           }
         }
         dsa->AddArray(array);

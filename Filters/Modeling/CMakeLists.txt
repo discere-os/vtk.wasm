@@ -15,6 +15,7 @@ set(classes
   vtkHyperTreeGridOutlineFilter
   vtkImageDataOutlineFilter
   vtkImprintFilter
+  vtkLabeledImagePointSampler
   vtkLinearCellExtrusionFilter
   vtkLinearExtrusionFilter
   vtkLinearSubdivisionFilter

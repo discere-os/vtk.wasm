@@ -287,10 +287,10 @@ public:
    * tiles during processing. The spokes are dual connections represented by
    * the edges of each convex Voronoi tile: removing (or pruning) a spoke
    * means eliminating the connection to a tile neighbor, i.e., deleting a
-   * tile edge. Small tile edges may occur in degenerate situations where more
-   * than three Voronoi tiles meet (i.e., the Delaunay circumcircles are
+   * tile edge. Small tile edges may occur in degenerate situations where
+   * more than three Voronoi tiles meet (i.e., the Delaunay circumcircles are
    * degenerate with more than three points laying on the
-   * crcumcircle). Pruning can be useful to prevent degenerate
+   * circumcircle). Pruning can be useful to prevent degenerate
    * tessellations. By default, pruning is off (it requires extra work and
    * typically slows algorithm execution).
    */
@@ -303,10 +303,11 @@ public:
   /**
    * If PruneSpokes is enabled, specify a relative tolerance to determine
    * which spokes to prune. The relative tolerance is defined as the ratio of
-   * the edge length of a Voronoi tile to the length of the associated spoke
-   * connecting two Voronoi tile generator points. If the relative tolerance
-   * is <= the PruneTolerance, then the spoke (and associated edge) are
-   * pruned.
+   * the edge length of a Voronoi tile (i.e., convex polygon), to the length
+   * of the associated spoke connecting two Voronoi tile generator points. If
+   * the relative tolerance is <= the PruneTolerance, then the spoke (and
+   * associated edge) are pruned. This means collapsing the edge and therefore
+   * the connection with the neighbor.
    */
   vtkSetClampMacro(PruneTolerance, double, 0.0, 0.5);
   vtkGetMacro(PruneTolerance, double);

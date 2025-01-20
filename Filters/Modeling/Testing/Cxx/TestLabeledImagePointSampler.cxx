@@ -1,0 +1,196 @@
+// SPDX-FileCopyrightText: Copyright (c) Ken Martin, Will Schroeder, Bill Lorensen
+// SPDX-License-Identifier: BSD-3-Clause
+
+// Description
+// This test creates a single sphere inside a volume and fills the sphere
+// with a segmented regions id = 1. It then produces sampled points from the
+// volume.
+
+#include "vtkActor.h"
+#include "vtkGeneralizedSurfaceNets3D.h"
+#include "vtkIdTypeArray.h"
+#include "vtkImageData.h"
+#include "vtkIntArray.h"
+#include "vtkLabeledImagePointSampler.h"
+#include "vtkMath.h"
+#include "vtkNew.h"
+#include "vtkOutlineFilter.h"
+#include "vtkPointData.h"
+#include "vtkPoints.h"
+#include "vtkPolyData.h"
+#include "vtkPolyDataMapper.h"
+#include "vtkPolyDataWriter.h"
+#include "vtkProperty.h"
+#include "vtkRegressionTestImage.h"
+#include "vtkRenderWindow.h"
+#include "vtkRenderWindowInteractor.h"
+#include "vtkRenderer.h"
+#include "vtkSurfaceNets3D.h"
+#include "vtkTesting.h"
+#include "vtkTimerLog.h"
+#include "vtkVoronoi3D.h"
+
+namespace
+{
+
+// Sphere of radius R centered at (0,0,0)
+void LabelVoxels(vtkImageData* volume, double R)
+{
+  int dims[3];
+  volume->GetDimensions(dims);
+  vtkIdType numPts = volume->GetNumberOfPoints();
+  assert(numPts == (dims[0] * dims[1] * dims[2]));
+
+  vtkDataArray* scalars = volume->GetPointData()->GetScalars();
+  int* s = vtkIntArray::FastDownCast(scalars)->GetPointer(0);
+
+  double d2, x[3], R2 = R * R;
+  double origin[3] = { 0, 0, 0 };
+  for (vtkIdType ptId = 0; ptId < numPts; ++ptId)
+  {
+    volume->GetPoint(ptId, x);
+    d2 = vtkMath::Distance2BetweenPoints(x, origin);
+    *s++ = (d2 <= R2 ? 1 : 0);
+  }
+}
+
+} // anonymous
+
+int TestLabeledImagePointSampler(int argc, char* argv[])
+{
+  // Create a volume
+  int DIM = 101;
+  double RADIUS = DIM / 2.5;
+  vtkNew<vtkImageData> volume;
+  volume->SetDimensions(DIM, DIM, DIM);
+  volume->SetOrigin(-DIM / 2, -DIM / 2, -DIM / 2);
+  volume->SetSpacing(1, 1, 1);
+  volume->AllocateScalars(VTK_INT, 1);
+
+  // Label the sphere region
+  LabelVoxels(volume, RADIUS);
+
+  // Surface net for context
+  vtkNew<vtkSurfaceNets3D> snet;
+  snet->SetInputData(volume);
+  snet->SetLabel(0, 1);
+
+  vtkNew<vtkPolyDataMapper> snetMapper;
+  snetMapper->SetInputConnection(snet->GetOutputPort());
+  snetMapper->ScalarVisibilityOff();
+
+  vtkNew<vtkActor> snetActor;
+  snetActor->SetMapper(snetMapper);
+  snetActor->GetProperty()->SetColor(0.5, 0.5, 0.5);
+  snetActor->GetProperty()->SetOpacity(0.4);
+
+  // Time processing
+  vtkNew<vtkTimerLog> timer;
+
+  // Sampled points
+  vtkNew<vtkLabeledImagePointSampler> sampler;
+  sampler->SetInputData(volume);
+  sampler->SetLabel(0, 1);
+  sampler->SetDensityDistributionToExponential();
+  sampler->SetN(4);
+  // sampler->LabeledPointsOnlyOn();
+  sampler->GenerateVertsOn();
+  sampler->JitterPointsOn();
+  sampler->SetJitterDistance(0.0000001);
+  sampler->RandomizeOn();
+
+  timer->StartTimer();
+  sampler->Update();
+  timer->StopTimer();
+  auto time = timer->GetElapsedTime();
+  cout << "Time to sample data: " << time << "\n";
+
+  // Voronoi-based surface net
+  vtkNew<vtkGeneralizedSurfaceNets3D> vsn;
+  vsn->SetInputConnection(sampler->GetOutputPort());
+  vsn->SetLabel(0, 1);
+
+  timer->StartTimer();
+  //  vsn->Update();
+  timer->StopTimer();
+  time = timer->GetElapsedTime();
+  cout << "Time to surface data: " << time << "\n";
+
+  vtkNew<vtkIdTypeArray> poi;
+  //  poi->InsertNextValue(236);
+  poi->InsertNextValue(245);
+
+  // General Voronoi
+  vtkNew<vtkVoronoi3D> v;
+  v->SetInputConnection(sampler->GetOutputPort());
+  v->SetOutputTypeToSurfaceNet();
+  v->SetOutputTypeToBoundary();
+  v->ValidateOn();
+  //  v->SetPointsOfInterest(poi);
+  v->SetGenerateCellScalarsToRandom();
+  v->SetGenerateCellScalarsToPrimIds();
+  v->PruneSpokesOn();
+  v->SetPruneTolerance(0.000000001);
+
+  timer->StartTimer();
+  v->Update();
+  timer->StopTimer();
+  time = timer->GetElapsedTime();
+  cout << "Time to Voronoi data: " << time << "\n";
+
+  vtkNew<vtkPolyDataWriter> w;
+  w->SetFileName("v.vtk");
+  w->SetInputConnection(sampler->GetOutputPort());
+  //  w->Write();
+
+  vtkNew<vtkPolyDataMapper> mapper;
+  mapper->SetInputConnection(vsn->GetOutputPort());
+  mapper->SetInputConnection(sampler->GetOutputPort());
+  mapper->SetInputConnection(v->GetOutputPort());
+  mapper->SetScalarRange(0, 64);
+  mapper->SetScalarRange(0, v->GetOutput()->GetNumberOfCells());
+  //  mapper->ScalarVisibilityOff();
+
+  vtkNew<vtkActor> actor;
+  actor->SetMapper(mapper);
+  actor->GetProperty()->SetColor(1, 1, 1);
+  actor->GetProperty()->SetPointSize(2);
+
+  // Report some stats
+  sampler->Update();
+  cout << "Number of sampled points: " << sampler->GetOutput()->GetNumberOfPoints() << "\n";
+  cout << "Number of Voronoi points: " << v->GetOutput()->GetNumberOfPoints() << "\n";
+  cout << "Number of Voronoi cells: " << v->GetOutput()->GetNumberOfCells() << "\n";
+
+  // Bounding box
+  vtkNew<vtkOutlineFilter> outline;
+  outline->SetInputData(volume);
+
+  vtkNew<vtkPolyDataMapper> outlineMapper;
+  outlineMapper->SetInputConnection(outline->GetOutputPort());
+
+  vtkNew<vtkActor> outlineActor;
+  outlineActor->SetMapper(outlineMapper);
+
+  vtkNew<vtkRenderer> ren;
+  //  ren->AddActor(snetActor);
+  ren->AddActor(actor);
+  //  ren->AddActor(outlineActor);
+
+  vtkNew<vtkRenderWindow> renWin;
+  renWin->SetSize(400, 400);
+  renWin->AddRenderer(ren);
+
+  vtkNew<vtkRenderWindowInteractor> iren;
+  iren->SetRenderWindow(renWin);
+
+  ren->ResetCamera();
+  renWin->Render();
+
+  int retVal = vtkRegressionTestImage(renWin);
+  if (retVal == vtkRegressionTester::DO_INTERACTOR)
+  {
+    iren->Start();
+  }
+  return !retVal;
+}

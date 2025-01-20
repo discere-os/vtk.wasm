@@ -134,6 +134,7 @@
 
 #include "vtkDataSetAlgorithm.h"
 #include "vtkFiltersCoreModule.h"  // For export macro
+#include "vtkIdTypeArray.h"        // for PointsOfInterest
 #include "vtkSmartPointer.h"       // For self-destructing data members
 #include "vtkStaticPointLocator.h" // For point locator
 
@@ -171,7 +172,7 @@ public:
    * Specify the type of output the filter creates. Output types VORONOI and DELAUNAY
    * produce vtkUnstructuredGrid; all other types create vtkPolyData.
    */
-  vtkSetMacro(OutputType, int);
+  vtkSetClampMacro(OutputType, int, VORONOI, SURFACE_NET);
   vtkGetMacro(OutputType, int);
   void SetOutputTypeToVoronoi() { this->SetOutputType(VORONOI); }
   void SetOutputTypeToDelaunay() { this->SetOutputType(DELAUNAY); }
@@ -238,7 +239,8 @@ public:
    * that scalar value. On the other hand, the PRIM_ID option assigns
    * different cell scalar values based on the primitive number (i.e., so
    * primitive faces etc. will have different cell scalar values even if they
-   * originate from the same hull.
+   * originate from the same hull. Finally, random produces up to 64 random
+   * integer values.
    */
   enum GenerateCellScalarsStrategy
   {
@@ -248,7 +250,8 @@ public:
     NUMBER_FACES = 3,    // The number of faces in the Voronoi hull
     PRIM_IDS = 4,        // The ids of face primitives
     THREAD_IDS =
-      5 // Scalars are the thread id used to produce output. This may change between runs.
+      5,       // Scalars are the thread id used to produce output. This may change between runs.
+    RANDOM = 6 // Scalars are psuedo random numbers between [0,64).
   };
 
   ///@{
@@ -266,6 +269,7 @@ public:
   void SetGenerateCellScalarsToNumberFaces() { this->SetGenerateCellScalars(NUMBER_FACES); }
   void SetGenerateCellScalarsToPrimIds() { this->SetGenerateCellScalars(PRIM_IDS); }
   void SetGenerateCellScalarsToThreadIds() { this->SetGenerateCellScalars(THREAD_IDS); }
+  void SetGenerateCellScalarsToRandom() { this->SetGenerateCellScalars(RANDOM); }
   ///@}
 
   ///@{
@@ -290,10 +294,11 @@ public:
   /**
    * If PruneSpokes is enabled, specify a relative tolerance to determine
    * which spokes to prune. The relative tolerance is defined as the ratio of
-   * the "length" of a Voronoi face compared to the length of the associated
-   * spoke connecting two Voronoi hullgenerator points. If the relative
-   * tolerance is <= the PruneTolerance, then the spoke (and associated edge)
-   * are pruned.
+   * the radius of the Voronoi face, compared to the length of the associated
+   * spoke connecting two Voronoi hull generator points. If the relative
+   * tolerance is <= the PruneTolerance, then the spoke (and associated face)
+   * are pruned. (Note that the radius of a Voronoi face F is defined as the
+   * radius of a circle with the same area as F.)
    */
   vtkSetClampMacro(PruneTolerance, double, 0.0, 0.5);
   vtkGetMacro(PruneTolerance, double);
@@ -306,6 +311,19 @@ public:
    * used for debugging or testing purposes.
    */
   vtkStaticPointLocator* GetLocator() { return this->Locator; }
+  ///@}
+
+  ///@{
+  /**
+   * Enable the validation and repair of the Voronoi tesselation (which also
+   * affects the Delaunay triangulation if requested). Enabling validation
+   * increases computation time. By default, validation is on. Validation
+   * can be disabled but this may result in topological inconsistencies
+   * in the output Delaunay triangulation.
+   */
+  vtkSetMacro(Validate, vtkTypeBool);
+  vtkGetMacro(Validate, vtkTypeBool);
+  vtkBooleanMacro(Validate, vtkTypeBool);
   ///@}
 
   ///@{
@@ -325,18 +343,22 @@ public:
   /**
    * These methods are for debugging or instructional purposes. When the
    * point of interest is specified (i.e., set to a non-negative number) then
-   * the algorithm will only process this single point (whose id is the
-   * PointOfInterest). The maximum number of clips (the
-   * MaximumNumberOfHullClips) can be specified. If
-   * MaximumNumberOfHullClips=0, then the initial tile (single point within
-   * the bounding box) is produced; if =1 then the split with the closest
-   * point is produced; and so on. By default the PointOfInterest is set to
-   * (-1), and the number of clips is unlimited (i.e.,
-   * MaximumNumberOfHullClips=VTK_ID_MAX and therefore automatically limited
-   * by the algorithm).
+   * the algorithm will process this single point (whose id is the
+   * PointOfInterest). When PointsOfInterest is specified thorugh a supplied
+   * vtkIdTypeArray (this is in addition to the PointOfInterest), then only
+   * those hulls in the PointOfInterst + PointsOfInterestArray will be
+   * produced. The maximum number of clips (the MaximumNumberOfHullClips) can
+   * be specified. If MaximumNumberOfHullClips=0, then the initial tile
+   * (single point within the bounding box) is produced; if =1 then the split
+   * with the closest point is produced; and so on. By default the
+   * PointOfInterest is set to (-1), and the number of clips is unlimited
+   * (i.e., MaximumNumberOfHullClips=VTK_ID_MAX and therefore automatically
+   * limited by the algorithm).
    */
   vtkSetClampMacro(PointOfInterest, vtkIdType, -1, VTK_ID_MAX);
   vtkGetMacro(PointOfInterest, vtkIdType);
+  vtkSetObjectMacro(PointsOfInterest, vtkIdTypeArray);
+  vtkGetObjectMacro(PointsOfInterest, vtkIdTypeArray);
   vtkSetClampMacro(MaximumNumberOfHullClips, vtkIdType, 1, VTK_ID_MAX);
   vtkGetMacro(MaximumNumberOfHullClips, vtkIdType);
   ///@}
@@ -368,20 +390,23 @@ protected:
   vtkVoronoi3D();
   ~vtkVoronoi3D() override = default;
 
-  double Padding;                     // amount to pad out input points bounding box
-  int OutputType;                     // specification of the filter output
-  vtkTypeBool PassPointData;          // indicate whether to pass input point data to output
-  int GeneratePointScalars;           // indicate whether point scalars are to be produced
-  int GenerateCellScalars;            // indicate whether cell scalars are to be produced
-  vtkIdType PointOfInterest;          // specify a single input point to process
-  vtkIdType MaximumNumberOfHullClips; // limit the number of hull clips
-  vtkSmartPointer<vtkStaticPointLocator> Locator; // locator for finding proximal points
-  vtkTypeBool PruneSpokes;                        // indicate whether to prune spokes
-  double PruneTolerance;                          // the prune spokes tolerance
-  unsigned int BatchSize;                         // process data in batches of specified size
-  int MaximumNumberOfPoints;                      // maximum number of points found in any hull
-  int MaximumNumberOfFaces;                       // maximum number of faces found in any hull
+  int OutputType;            // specification of the filter output
+  double Padding;            // amount to pad out input points bounding box
+  vtkTypeBool Validate;      // Choose to validate and repair output
+  vtkTypeBool PassPointData; // indicate whether to pass input point data to output
+  int GeneratePointScalars;  // indicate whether point scalars are to be produced
+  int GenerateCellScalars;   // indicate whether cell scalars are to be produced
+  vtkIdType PointOfInterest; // specify a single input point to process
+  vtkSmartPointer<vtkIdTypeArray> PointsOfInterest; // list of points of interest
+  vtkIdType MaximumNumberOfHullClips;               // limit the number of hull clips
+  vtkSmartPointer<vtkStaticPointLocator> Locator;   // locator for finding proximal points
+  vtkTypeBool PruneSpokes;                          // indicate whether to prune spokes
+  double PruneTolerance;                            // the prune spokes tolerance
+  unsigned int BatchSize;                           // process data in batches of specified size
+  int MaximumNumberOfPoints;                        // maximum number of points found in any hull
+  int MaximumNumberOfFaces;                         // maximum number of faces found in any hull
   int NumberOfThreadsUsed; // report on the number of threads used during processing
+  int NumberOfPrunes;      // If spoke prining is enabled, report number of pruning operations
 
   // Satisfy pipeline-related API
   int RequestData(vtkInformation*, vtkInformationVector**, vtkInformationVector*) override;

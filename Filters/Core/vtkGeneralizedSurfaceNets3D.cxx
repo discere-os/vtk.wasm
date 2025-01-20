@@ -1422,6 +1422,12 @@ struct VCore
 
   void Reduce()
   {
+    // Delete all of the label map lookups. Need auto_ptr eventually.
+    for (auto lmItr = this->LMap.begin(); lmItr != this->LMap.end(); ++lmItr)
+    {
+      delete *lmItr;
+    } // over all threads
+
     // Build the wheels and spokes adjacency information.
     this->NumThreadsUsed = 0;
     this->NumSpokes = 0;
@@ -1826,6 +1832,7 @@ int vtkGeneralizedSurfaceNets3D::RequestData(vtkInformation* vtkNotUsed(request)
     if (rIds && !regionIds)
     {
       vtkErrorMacro("Region Ids array must be of type vtkIntArray");
+      return 0;
     }
     if (regionIds)
     {
@@ -1833,6 +1840,7 @@ int vtkGeneralizedSurfaceNets3D::RequestData(vtkInformation* vtkNotUsed(request)
       {
         vtkErrorMacro("Region Ids must have 1 component");
         regionIds = nullptr;
+        return 0;
       }
     }
   }

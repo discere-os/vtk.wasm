@@ -21,6 +21,7 @@
 #include "vtkInformation.h"
 #include "vtkInformationVector.h"
 #include "vtkMath.h"
+#include "vtkMinimalStandardRandomSequence.h"
 #include "vtkObjectFactory.h"
 #include "vtkPlane.h"
 #include "vtkPointData.h"
@@ -30,6 +31,7 @@
 #include "vtkSMPTools.h"
 #include "vtkStaticPointLocator.h"
 #include "vtkStreamingDemandDrivenPipeline.h"
+#include "vtkTriangle.h"
 #include "vtkUnstructuredGrid.h"
 
 #include <vector>
@@ -232,8 +234,9 @@ using SurfaceInformationType = std::vector<SurfaceInformation>;
 // follows. (Note that ptId is always valid with ptId >= 0.):
 // + neiId < 0 || n < 0 : DOMAIN_BOUNDARY (e.g., Voronoi domain boundary)
 // + ptId < neiId : FORWARD_SPOKE (may produce output face)
-// + ptId > neiId : BACKWARD_SPOKE (generally will not produce output)
 // + FORWARD_SPOKE && p != n : REGION_BOUNDARY (e.g., Surface Net)
+// Note that VALID spokes may be in the backward direction; since we use
+// ordered selection (ptId < neiId), backward spokes do not produce output.
 //
 // The classification for INVALID edges is:
 // + Both spokes (ptId,neiId) and (neiId,ptId) must exist, if not: DEGENERATE
@@ -246,10 +249,9 @@ struct Spoke
   unsigned char Classification; // Indicate the classification of this spoke
   enum SpokeClass
   {
-    INVALID = 0,          // Bit 0: Invalid spoke, does not contributes to the output
+    INVALID = 0,          // Bit 0: Invalid spoke, does not contribute to the output
     VALID = 1,            // Bit 0: A valid spoke, may contribute to the output
     FORWARD_SPOKE = 3,    // A valid spoke, in the forward direction
-    BACKWARD_SPOKE = 1,   // A valid spoke, in the backward direction
     DOMAIN_BOUNDARY = 5,  // A valid spoke, on the domain boundary
     REGION_BOUNDARY = 11, // A forward spoke, connecting two different valid regions
     DEGENERATE = 2,       // An invalid spoke, used only one time by a spoke
@@ -362,6 +364,7 @@ struct VPolyhedron
   double X[3];            // Generating point position
   double R2;              // Radius**2 of the circumflower
   vtkIntArray* RegionIds; // Optional region information for classification
+  bool Prune;             // Indicate whether to produce degenerate faces
 
   // These represent the constructed polyhedron
   PointsArray Points;                         // Array of points defining this polyhedron
@@ -516,19 +519,77 @@ struct VPolyhedron
   // into the current face (from AddNewFace()).
   void UpdateFaceCount(vtkIdType offset, vtkIdType npts) { this->Faces[offset] = npts; }
 
-  // Prepare to add a batch of points.
-  vtkIdType AddBatchPoints(vtkIdType batchSize)
+  // Prepare to add a batch of N points.
+  vtkIdType AddNFacePoints(vtkIdType batchSize)
   {
     vtkIdType offset = this->Faces.size();
     this->Faces.resize(offset + batchSize);
     return offset;
   }
 
-  // Add a point to previously allocated batch of points. The loop index
-  // loopIdx must be <batchSize.
-  void AddBatchPoint(vtkIdType offset, vtkIdType loopIdx, vtkIdType ptId)
+  // Add a point to previously allocated batch of N points. The loop index
+  // loopIdx must be < batchSize.
+  void AddNthFacePoint(vtkIdType offset, vtkIdType loopIdx, vtkIdType ptId)
   {
     this->Faces[offset + loopIdx] = ptId;
+  }
+
+  // Determine whether the supplied face should be pruned. The method
+  // compares the progressively determined face area against the area
+  // threshold.
+  bool ShouldPruneFace(double area, vtkIdType numFacePts, vtkIdType* faceIds)
+  {
+    // Compute area by accumulating triangle areas in a fan pattern. If the
+    // accumulated area exceeds the input area, then break out as pruning is
+    // not needed.
+    double totalArea = 0.0;
+    double* p0 = this->Points[faceIds[0]].X;
+    double *p1, *p2;
+
+    for (int ptId = 1; ptId < numFacePts - 1; ++ptId)
+    {
+      p1 = this->Points[faceIds[ptId]].X;
+      p2 = this->Points[faceIds[ptId + 1]].X;
+
+      totalArea += vtkTriangle::TriangleArea(p0, p1, p2);
+      if (totalArea >= area)
+      {
+        return false;
+      }
+    }
+    return true;
+  }
+
+  // If pruning faces (and the associated spokes) is enabled, this method
+  // will collapse faces of near zero area (relative to the connecting
+  // spoke).  Return the number of faces pruned.
+  int PruneFaces(double pruneTol2, const double* inPts)
+  {
+    vtkIdType* faces = this->Faces.data();
+    vtkIdType neiPtId, *faceIds, numFacePts, ptId, offset = 0;
+    int numPrunes = 0;
+
+    for (int faceNum = 0; faceNum < this->NumFaces; ++faceNum)
+    {
+      vtkIdType* face = faces + offset;
+      numFacePts = face[0];
+      if ((neiPtId = face[1]) >= 0)
+      {
+        faceIds = face + 2;
+
+        // Compute the spoke length. Determine the area (ignore Pi)
+        double spokeLen2 = vtkMath::Distance2BetweenPoints(this->X, inPts + 3 * neiPtId);
+        double area = pruneTol2 * spokeLen2;
+
+        if (this->ShouldPruneFace(area, numFacePts, faceIds))
+        {
+          numPrunes++;
+        }
+      }
+
+      offset += (numFacePts + 2);
+    }
+    return numPrunes;
   }
 
   // Evaluate the 3D plane equation for a given point x. Normal n is expected
@@ -717,10 +778,10 @@ struct VPolyhedron
     // Finally, create a new face (the capping polygon) with the points
     // inserted in the correct order (using the loop index).
     outPoly->AddNewFace(npts, neiPtId);
-    offset = outPoly->AddBatchPoints(npts);
+    offset = outPoly->AddNFacePoints(npts);
     for (vtkIdType i = 0; i < npts; ++i)
     {
-      outPoly->AddBatchPoint(
+      outPoly->AddNthFacePoint(
         offset, this->InsertedEdgePoints[i].LoopIdx, this->InsertedEdgePoints[i].Id);
     }
 
@@ -787,8 +848,6 @@ struct VPolyhedron
     int& numOutputFaces, int& connSize, HullVertexType& hullPts, CellConnType& faceConn)
   {
     // Loop over all the polyhedron faces, checking against the specified type(s).
-    assert(numSpokes == this->NumFaces);
-
     vtkIdType* faces = this->Faces.data();
     vtkIdType *faceIds, numFacePts, ptId, offset = 0;
     numOutputFaces = 0;
@@ -1042,16 +1101,11 @@ struct VHull
   // Compute the Voronoi circumflower
   double ComputeCircumFlower() { return this->VP0->ComputeCircumFlower(); }
 
-  // If spoke pruning is requested, then edges that are "small" relative to
-  // the length of the spoke are deleted.
-  void Prune(double pruneTol2) {}
-
   // Generate a 3D Voronoi hull by iterative clipping of the hull with nearby
   // points.  Termination of the clipping process occurs when the neighboring
   // points become "far enough" away from the generating point (i.e., the
   // Voronoi Flower error metric is satisfied).
-  bool BuildHull(vtkIdList* pIds, vtkDoubleArray* radii2, const double* pts, vtkIdType maxClips,
-    bool prune, double pruneTol2)
+  bool BuildHull(vtkIdList* pIds, vtkDoubleArray* radii2, const double* pts, vtkIdType maxClips)
   {
     // Ensure there are clips to be performed.
     if (maxClips <= 0)
@@ -1112,6 +1166,7 @@ struct VHull
       R2 = this->ComputeCircumFlower();
 
       // See if circumflower radius is less then radius of annulus request; if so, the
+
       // Voronoi hull has been formed.
       if (R2 < annulusMax2)
       {
@@ -1123,13 +1178,6 @@ struct VHull
       annulusMax2 =
         this->Locator->FindNPointsInShell(QUERY_SIZE, this->TileX, pIds, radii2, annulusMin2);
     } // while points still in Voronoi circumflower
-
-    // If requested, remove hull faces (and associated spokes) which are
-    // small relative to the spoke length.
-    if (prune)
-    {
-      this->Prune(pruneTol2);
-    }
 
     return true;
   } // BuildHull
@@ -1152,6 +1200,14 @@ struct VHull
     }
 
     return true;
+  }
+
+  // If pruning faces (and the associated spokes) is enabled, this method
+  // will collapse faces of near zero area (relative to the connecting
+  // spoke).  Return the number of faces pruned.
+  int PruneFaces(double pruneTol2, const double* inPts)
+  {
+    return this->VP0->PruneFaces(pruneTol2, inPts);
   }
 
   // Add the adjacency information for the specified generating point ptId,
@@ -1279,6 +1335,7 @@ struct LocalDataType
 {
   int MaxPoints;              // the maximum number of points in any hull
   int MaxFaces;               // the maximum number of faces in any hull
+  int NumPrunes;              // total number of pruning operations
   BatchInfoType LocalBatches; // the list of batches of generating points processed by this thread
   SpokeType LocalSpokes;      // connecting edges/spokes for each hull
   HullVertexType LocalPoints; // coordinates defining the hull vertices
@@ -1291,6 +1348,7 @@ struct LocalDataType
   LocalDataType()
     : MaxPoints(0)
     , MaxFaces(0)
+    , NumPrunes(0)
     , ThreadId(-1)
   {
     this->LocalBatches.reserve(2048);
@@ -1393,7 +1451,8 @@ struct VCore
   vtkIdType NumSpokes; // Total number of edges / spokes
   SpokeType Spokes;    // Spokes / edges with classification
   bool PruneSpokes;    // Indicate whether to prune small edges / spokes
-  double PruneTol2;    // Specify a spoke prune tolerance
+  double PruneTol2;    // Specify the square spoke prune tolerance
+  vtkIdType NumPrunes; // If pruning is on, keep track of the number of prunes
 
   // Keep track of information for producing the filter output
   VolumetricInformationType VolInfo;
@@ -1422,6 +1481,7 @@ struct VCore
     , MaxPoints(0)
     , MaxFaces(0)
     , NumSpokes(0)
+    , NumPrunes(0)
     , Filter(filter)
   {
     // Set up points for processing
@@ -1530,6 +1590,7 @@ struct VCore
     CellConnType& localConn = localData.LocalCellConn;
     int& maxPoints = localData.MaxPoints;
     int& maxFaces = localData.MaxFaces;
+    int& numPrunes = localData.NumPrunes;
     WheelsType& wheels = this->Wheels;
     BatchInfoType& lBatches = localData.LocalBatches;
     SpokeType& lSpokes = localData.LocalSpokes;
@@ -1581,9 +1642,14 @@ struct VCore
         // related information to thread local storage.
         int maxClips =
           (this->MaxClips < this->NPts ? this->MaxClips : (this->NPts > 1 ? (this->NPts - 1) : 0));
-        if (hull.BuildHull(
-              pIds, radii2, this->Points, maxClips, this->PruneSpokes, this->PruneTol2))
+        if (hull.BuildHull(pIds, radii2, this->Points, maxClips))
         {
+          // Prune faces if requested
+          if (this->PruneSpokes)
+          {
+            numPrunes += hull.PruneFaces(this->PruneTol2, this->Points);
+          }
+
           // Now accumulate the hull-related information in this thread.
           // First gather the neighborhood points (i.e., spokes) that generated this hull.
           // Also classify the spokes - this will be useful later when adding surface and
@@ -1619,6 +1685,7 @@ struct VCore
     this->NumSpokes = 0;
     this->MaxPoints = 0;
     this->MaxFaces = 0;
+    this->NumPrunes = 0;
 
     // Gather information along with a prefix sum of some information
     // across all the threads.
@@ -1630,6 +1697,7 @@ struct VCore
       this->MaxPoints =
         (localData.MaxPoints > this->MaxPoints ? localData.MaxPoints : this->MaxPoints);
       this->MaxFaces = (localData.MaxFaces > this->MaxFaces ? localData.MaxFaces : this->MaxFaces);
+      this->NumPrunes += localData.NumPrunes;
     } // loop over local thread output
 
     // Prefix sum over wheels to determine spokes offsets,
@@ -1684,7 +1752,7 @@ struct VCore
   // A factory method to conveniently instantiate and execute the algorithm core.
   static std::unique_ptr<VCore> Execute(vtkStaticPointLocator* loc, vtkPoints* inPts,
     vtkIntArray* regionIds, double padding, int outputType, vtkIdType maxClips, int& maxPoints,
-    int& maxFaces, int& numThreads, vtkVoronoi3D* filter)
+    int& maxFaces, int& numThreads, int& numPrunes, vtkVoronoi3D* filter)
   {
     // Set up batch processing and process the data. This
     BatchManager batcher(inPts->GetNumberOfPoints(), filter->GetBatchSize());
@@ -1701,11 +1769,157 @@ struct VCore
     maxPoints = vc->MaxPoints;
     maxFaces = vc->MaxFaces;
     numThreads = vc->NumThreadsUsed;
+    numPrunes = vc->NumPrunes;
 
     // Okay get out
     return vc;
   }
 }; // VCore
+
+// Gather spokes into a wheel. Define some basic operators.  Note that every
+// wheel is associated with an input (tile generating) point. So access to
+// the wheel and its associated spokes is via point id.
+struct Wheel
+{
+  vtkIdType Id;  // The associated point/tile id: so wheelId == pointId
+  int NumSpokes; // The number of emanating spokes
+  Spoke* Spokes; // A pointer to an ordered array of spokes connected to this wheel
+
+  // Default instantiation.
+  Wheel()
+    : Id(0)
+    , NumSpokes(0)
+    , Spokes(nullptr)
+  {
+  }
+  // Instantiate a wheel given a point id.
+  Wheel(VCore* vc, vtkIdType id)
+    : Id(id)
+  {
+    this->NumSpokes = GetNumberOfSpokes(vc->Wheels, id);
+    this->Spokes = &vc->Spokes[vc->Wheels[id]];
+  }
+  // Setup the wheel for queries: an efficient form that does not require
+  // wheel instantiation.
+  void Initialize(VCore* vc, vtkIdType id)
+  {
+    this->Id = id;
+    this->NumSpokes = GetNumberOfSpokes(vc->Wheels, id);
+    this->Spokes = &vc->Spokes[vc->Wheels[id]];
+  }
+}; // Wheel
+
+// Functor to check necessary conditions for valid adjacency graph.
+struct ValidateAdjacencyGraph
+{
+  VCore* VC;
+  vtkIdType NumNonBidirectional;
+  vtkIdType NumSingletons;
+  bool AllValid;
+  ValidateAdjacencyGraph(VCore* vc)
+    : VC(vc)
+    , AllValid(false)
+  {
+  }
+
+  // Keep track whether threads are non-degenerate.
+  vtkSMPThreadLocal<vtkIdType> NonBidirectional;
+  vtkSMPThreadLocal<vtkIdType> Singletons;
+  vtkSMPThreadLocal<unsigned char> ThreadAllValid;
+
+  // Determine whether a spoke is used by both wheels. Proper edges must
+  // be bidirectional and not extend into the boundary. Singleton edges are
+  // problematic as well (when building loops later).
+  bool IsBiDirectional(vtkIdType wheelId, Wheel& neighborWheel)
+  {
+    Spoke* spoke = neighborWheel.Spokes;
+    for (int i = 0; i < neighborWheel.NumSpokes; ++i, ++spoke)
+    {
+      if (spoke->NeiId == wheelId)
+      {
+        return true;
+      }
+    }
+    return false;
+  }
+
+  void Initialize()
+  {
+    this->NonBidirectional.Local() = 0;
+    this->Singletons.Local() = 0;
+    this->ThreadAllValid.Local() = 1;
+  }
+
+  void operator()(vtkIdType wheelId, vtkIdType endWheelId)
+  {
+    int spokeNum;
+    Wheel wheel, neighborWheel;
+    Spoke* spoke;
+
+    // At this point edges should be classified either VALID or
+    // BOUNDARY. We only need to examine the VALID edges.
+    for (; wheelId < endWheelId; ++wheelId)
+    {
+      wheel.Initialize(this->VC, wheelId);
+      spoke = wheel.Spokes;
+      for (spokeNum = 0; spokeNum < wheel.NumSpokes; ++spokeNum, ++spoke)
+      {
+        // Make sure to visit this spoke only once when (v0<v1).
+        if (wheelId < spoke->NeiId && (spoke->Classification & Spoke::VALID))
+        {
+          neighborWheel.Initialize(this->VC, spoke->NeiId);
+          // Check for unidirectional degeneracy or singleton edge.
+          if (!this->IsBiDirectional(wheelId, neighborWheel))
+          { // Bidirectional connected if (v0->v1) and (v1->v0)
+            this->NonBidirectional.Local()++;
+            this->ThreadAllValid.Local() = 0;
+          }
+          else if (wheel.NumSpokes == 1 || neighborWheel.NumSpokes == 1)
+          {
+            this->Singletons.Local()++;
+            this->ThreadAllValid.Local() = 0;
+          }
+        } // process valid edge only once
+      }   // over all spokes for this wheel
+    }     // for all wheels
+  }
+
+  // Roll up validation
+  void Reduce()
+  {
+    this->AllValid = 1;
+    for (auto& localValid : this->ThreadAllValid)
+    {
+      if (localValid == 0)
+      {
+        this->AllValid = 0;
+        break;
+      }
+    }
+
+    this->NumNonBidirectional = 0;
+    for (auto& localNonBi : this->NonBidirectional)
+    {
+      this->NumNonBidirectional += localNonBi;
+    }
+
+    this->NumSingletons = 0;
+    for (auto& localSingletons : this->Singletons)
+    {
+      this->NumSingletons += localSingletons;
+    }
+  }
+
+  static void Execute(VCore* vc)
+  {
+    ValidateAdjacencyGraph validate(vc);
+    vtkSMPTools::For(0, vc->NPts, validate);
+    cout << "All Valid: " << (validate.AllValid ? "True\n" : "False\n");
+    cout << "Not Bidirectional: " << validate.NumNonBidirectional << "\n";
+    cout << "Num Prunes: " << vc->NumPrunes << "\n";
+  }
+
+}; // ValidateAdjacencyGraph
 
 // Superclass for classes that produce VTK output. Note that the output
 // classes must be consistent with the information gathered previously or
@@ -1721,6 +1935,9 @@ struct VOutput
   double* PointScalars;
   int GenerateCellScalars;
   vtkIdType* CellScalars;
+
+  // Optionally generate random numbers for cell scalars.
+  vtkSMPThreadLocalObject<vtkMinimalStandardRandomSequence> LocalGenerator;
 
   VOutput(const VCore* vc, int genPtScalars, int genCellScalars)
     : VC(vc)
@@ -1763,6 +1980,15 @@ struct VOutput
 
     return spoke;
   }
+
+  // Initialize random sequence. It should be repeatable for testing.
+  // However this approach is not repeatable - really needs to be
+  // processed in deterministic batches.
+  void Initialize() { this->LocalGenerator.Local()->Initialize(128); }
+
+  // Needed because Intitialize() is defined.
+  void Reduce() {}
+
 }; // VOutput
 
 // Class responsible for generating output polydata.
@@ -1853,6 +2079,7 @@ struct VSurface : public VOutput
 
       // Output the cell connectivity. Note that the cell point ids need to be
       // transformed into global point id space. Also output optional cell data.
+      bool firstRandomScalar = true;
       vtkIdType primId = startPrimId;
       for (int i = 0; i < numPrims; ++primId, ++i)
       {
@@ -1864,6 +2091,7 @@ struct VSurface : public VOutput
         }
         if (this->CellScalars)
         {
+          auto& localGen = this->LocalGenerator.Local();
           vtkIdType s;
           switch (this->GenerateCellScalars)
           {
@@ -1881,6 +2109,15 @@ struct VSurface : public VOutput
               break;
             case vtkVoronoi3D::THREAD_IDS:
               s = threadId;
+              break;
+            case vtkVoronoi3D::RANDOM:
+              // Make this repeatable, seed based on prim id
+              if (firstRandomScalar)
+              {
+                localGen->Initialize(primId);
+                firstRandomScalar = false;
+              }
+              s = static_cast<vtkIdType>(localGen->GetNextRangeValue(0, 64));
               break;
           }
           this->CellScalars[startPrimId + i] = s;
@@ -2060,21 +2297,24 @@ struct VVolumetric : public VOutput
 // Construct object
 vtkVoronoi3D::vtkVoronoi3D()
 {
-  this->Padding = 0.001;
   this->OutputType = vtkVoronoi3D::BOUNDARY;
+  this->Padding = 0.001;
+  this->Validate = false;
   this->Locator = vtkSmartPointer<vtkStaticPointLocator>::New();
   this->Locator->SetNumberOfPointsPerBucket(2);
   this->PassPointData = true;
   this->GeneratePointScalars = NO_POINT_SCALARS;
   this->GenerateCellScalars = POINT_IDS;
   this->PointOfInterest = (-1);
+  // this->PointsOfInterest empty on instantiation
   this->MaximumNumberOfHullClips = VTK_ID_MAX;
   this->PruneSpokes = false;
-  this->PruneTolerance = 0.001;
+  this->PruneTolerance = 0.000001;
   this->BatchSize = 1000;
   this->MaximumNumberOfPoints = 0;
   this->MaximumNumberOfFaces = 0;
   this->NumberOfThreadsUsed = 0;
+  this->NumberOfPrunes = 0;
 
   // By default process active point scalars to obtain region ids
   this->SetInputArrayToProcess(
@@ -2161,13 +2401,30 @@ int vtkVoronoi3D::RequestData(vtkInformation* vtkNotUsed(request),
   // of input points. (Implementation note: this could be expanded with
   // templates - not sure its worth the object bloat.)
   vtkSmartPointer<vtkIntArray> regionIds;
-  if (this->PointOfInterest >= 0 && this->PointOfInterest < numPts)
+
+  // Limit processing to points of interested if so specified.
+  if ((this->PointOfInterest >= 0 && this->PointOfInterest < numPts) || this->PointsOfInterest)
   {
     regionIds = vtkSmartPointer<vtkIntArray>::New();
-    regionIds->SetName("Point of Interest");
+    regionIds->SetName("Points of Interest");
     regionIds->SetNumberOfTuples(numPts);
     vtkSMPTools::Fill(regionIds->GetPointer(0), regionIds->GetPointer(0) + numPts, -100);
-    regionIds->SetValue(this->PointOfInterest, 0); // mark POI in region 0
+    if (this->PointOfInterest >= 0)
+    {
+      regionIds->SetValue(this->PointOfInterest, numPts); // mark POI in region numPts
+    }
+    if (this->PointsOfInterest)
+    {
+      vtkIdType numPOI = this->PointsOfInterest->GetNumberOfTuples();
+      for (vtkIdType i = 0; i < numPOI; ++i)
+      {
+        vtkIdType poi = this->PointsOfInterest->GetValue(i);
+        if (poi >= 0 && poi < numPts)
+        {
+          regionIds->SetValue(poi, numPts); // mark POI in region numPts
+        }
+      }
+    }
   }
   else
   {
@@ -2193,7 +2450,13 @@ int vtkVoronoi3D::RequestData(vtkInformation* vtkNotUsed(request),
   double* inPtr = vtkDoubleArray::FastDownCast(tPoints->GetData())->GetPointer(0);
   std::unique_ptr<VCore> vc = VCore::Execute(this->Locator, tPoints, regionIds, padding,
     this->OutputType, this->MaximumNumberOfHullClips, this->MaximumNumberOfPoints,
-    this->MaximumNumberOfFaces, this->NumberOfThreadsUsed, this);
+    this->MaximumNumberOfFaces, this->NumberOfThreadsUsed, this->NumberOfPrunes, this);
+
+  // Optionally validate the adjacency graph (wheels/spokes)
+  if (this->Validate)
+  {
+    ValidateAdjacencyGraph::Execute(vc.get());
+  }
 
   // With the information gathered, now build the output(s).
 
@@ -2252,11 +2515,13 @@ void vtkVoronoi3D::PrintSelf(ostream& os, vtkIndent indent)
 
   os << indent << "Output Type: " << this->OutputType << "\n";
   os << indent << "Padding: " << this->Padding << "\n";
+  os << indent << "Validate: " << (this->Validate ? "On\n" : "Off\n");
   os << indent << "Locator: " << this->Locator << "\n";
   os << indent << "Pass Point Data: " << (this->PassPointData ? "On\n" : "Off\n");
   os << indent << "Generate Point Scalars: " << this->GeneratePointScalars << "\n";
   os << indent << "Generate Cell Scalars: " << this->GenerateCellScalars << "\n";
   os << indent << "Point Of Interest: " << this->PointOfInterest << "\n";
+  os << indent << "Points Of Interest: " << this->PointsOfInterest << "\n";
   os << indent << "Maximum Number Of Hull Clips: " << this->MaximumNumberOfHullClips << "\n";
   os << indent << "Prune Spokes: " << (this->PruneSpokes ? "On\n" : "Off\n");
   os << indent << "Prune Tolerance: " << this->PruneTolerance << "\n";

@@ -150,7 +150,9 @@ void vtkScalarsToColors::SetVectorModeToRGBColors()
 // do not use SetMacro() because we do not want the table to rebuild.
 void vtkScalarsToColors::SetAlpha(double alpha)
 {
-  this->Alpha = (alpha < 0.0 ? 0.0 : (alpha > 1.0 ? 1.0 : alpha));
+  alpha = std::max(alpha, 0.0);
+  alpha = std::min(alpha, 1.0);
+  this->Alpha = alpha;
 }
 
 //------------------------------------------------------------------------------

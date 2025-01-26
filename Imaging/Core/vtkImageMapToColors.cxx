@@ -51,10 +51,7 @@ vtkMTimeType vtkImageMapToColors::GetMTime()
   if (this->LookupTable)
   {
     t2 = this->LookupTable->GetMTime();
-    if (t2 > t1)
-    {
-      t1 = t2;
-    }
+    t1 = std::max(t2, t1);
   }
   return t1;
 }

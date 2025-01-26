@@ -173,7 +173,7 @@ void vtkProp3DButtonRepresentation::PlaceWidget(double bds[6])
         s[i] = (bounds[2 * i + 1] - bounds[2 * i]) / (aBds[2 * i + 1] - aBds[2 * i]);
       }
     }
-    sMin = std::min(s);
+    sMin = std::min({ s[0], s[1], s[3] });
 
     (*iter).second.Scale = sMin;
   }

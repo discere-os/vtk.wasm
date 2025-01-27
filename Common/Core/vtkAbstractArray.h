@@ -684,15 +684,15 @@ public:
   enum
   {
     AbstractArray = 0,
-    DataArray,
-    AoSDataArrayTemplate,
-    SoADataArrayTemplate,
-    TypedDataArray,
-    MappedDataArray,
-    ScaleSoADataArrayTemplate,
-    ImplicitArray,
-
-    DataArrayTemplate = AoSDataArrayTemplate //! Legacy
+    DataArray = 1,
+    AoSDataArrayTemplate = 2,
+    SoADataArrayTemplate = 3,
+    TypedDataArray VTK_DEPRECATED_IN_9_5_0("TypedDataArray has been deprecated") = 4,
+    MappedDataArray VTK_DEPRECATED_IN_9_5_0("MappedDataArray has been deprecated") = 5,
+    ScaleSoADataArrayTemplate = 6,
+    ImplicitArray = 7,
+    DataArrayTemplate VTK_DEPRECATED_IN_9_6_0("DataArrayTemplate has been deprecated") =
+      AoSDataArrayTemplate
   };
 
   /**

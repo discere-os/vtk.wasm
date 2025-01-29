@@ -62,10 +62,10 @@ struct vtkBucketList
   int Divisions[3];
   double Bounds[6];
   double H[3];
-  double hX, hY, hZ;
+  double hX, hY, hZ, hX2, hY2, hZ2;
   double fX, fY, fZ, bX, bY, bZ;
   vtkIdType xD, yD, zD, xyD;
-  double R; // circumradius of a single bin/bucket
+  double BinRadius; // circumradius of a single bin/bucket
 
   // Construction
   vtkBucketList(vtkStaticPointLocator* loc, vtkIdType numPts, int numBuckets)
@@ -85,6 +85,9 @@ struct vtkBucketList
     this->hX = this->H[0] = spacing[0];
     this->hY = this->H[1] = spacing[1];
     this->hZ = this->H[2] = spacing[2];
+    this->hX2 = this->hX / 2.0;
+    this->hY2 = this->hY / 2.0;
+    this->hZ2 = this->hZ / 2.0;
     this->fX = 1.0 / spacing[0];
     this->fY = 1.0 / spacing[1];
     this->fZ = 1.0 / spacing[2];
@@ -98,7 +101,7 @@ struct vtkBucketList
     this->yD = this->Divisions[1];
     this->zD = this->Divisions[2];
     this->xyD = this->Divisions[0] * this->Divisions[1];
-    this->R = sqrt(hX * hX + hY * hY + hZ * hZ) / 2.0;
+    this->BinRadius = sqrt(hX * hX + hY * hY + hZ * hZ) / 2.0;
   }
 
   // Virtuals for templated subclasses
@@ -133,6 +136,19 @@ struct vtkBucketList
     int ijk[3];
     this->GetBucketIndices(x, ijk);
     return ijk[0] + ijk[1] * xD + ijk[2] * xyD;
+  }
+
+  //-----------------------------------------------------------------------------
+  // Return the distance from a query point x to the center of a specified
+  // bin/bucket
+  double GetDistanceToBucketCenter(const double x[3], int i, int j, int k)
+  {
+    double b[3];
+    b[0] = this->bX + this->hX2 + i * this->hX;
+    b[1] = this->bY + this->hY2 + j * this->hY;
+    b[2] = this->bZ + this->hZ2 + k * this->hZ;
+
+    return vtkMath::Distance2BetweenPoints(x, b);
   }
 };
 
@@ -516,8 +532,6 @@ struct BucketList : public vtkBucketList
     NeighborBuckets* buckets, const double x[3], const int ijk[3], double dist, int level);
   void GetOverlappingBuckets(NeighborBuckets* buckets, const double x[3], double dist,
     int prevMinLevel[3], int prevMaxLevel[3]);
-  double GatherPoints(
-    double x[3], vtkIdType cno, int N, double minDist2, double maxDist2, std::vector<IdTuple>& res);
   double Shell(int N, const double x[3], vtkIdList* result, vtkDoubleArray* radii2,
     double minDist2 = (-0.1), bool sort = true);
 
@@ -1408,99 +1422,236 @@ void BucketList<TIds>::FindClosestNPoints(int N, const double x[3], vtkIdList* r
   }
 }
 
-//------------------------------------------------------------------------------
-// This algorithm works by grabbing the first N points it finds (using an
-// expanding wave across nearby bins so this initial set of points is
-// reasonably close to the query point). This operation also determines a
-// maximum maxDist2 defining the radius of the initial nearby set around the query
-// point. Then, resuming the traversal after grabbing this initial initial
-// set / N points, all remaining points whose dist2 <= maxDist2 are added to
-// the results list.  Finally, a single sort operation is performed if
-// requested.
-
-// Gather nearby points in the bin binIdx. Initially, we gather N points
-// in order to define the sphere S with center x and radius**2 maxDist2.
-// Then, after N points are defined, switch the gathering mode to all points
-// in S (inclusive).  Points are placed into the res results vector, maxDist2
-// is updated and returned.
-template <typename TIds>
-double BucketList<TIds>::GatherPoints(
-  double x[3], vtkIdType binIdx, int N, double minDist2, double maxDist2, std::vector<IdTuple>& res)
+namespace // anonymous
 {
-  vtkIdType numIds = this->GetNumberOfIds(binIdx);
-  if (numIds <= 0)
-  {
-    return 0;
-  }
+//------------------------------------------------------------------------------
+// These classes and methods are in support of FindNPointsInShell().
 
-  const LocatorTuple<TIds>* ids;
-  double pt[3];
-  for (vtkIdType i = 0; i < numIds; ++i)
-  {
-    vtkIdType ptId = ids[i].PtId;
-    this->DataSet->GetPoint(ptId, pt);
-    double d2 = vtkMath::Distance2BetweenPoints(x, pt);
-    if (d2 > minDist2) // not culled by minimum shell radius
-    {
-      // In gathering mode, maxDist2 increasing
-      if (res.size() < N)
-      {
-        res.emplace_back(IdTuple(ptId, d2));
-        maxDist2 = (d2 > maxDist2 ? d2 : maxDist2);
-      }
-      // maxDist2 is determined, so gather points in sphere S
-      else if (d2 <= maxDist2)
-      {
-        res.emplace_back(IdTuple(ptId, d2));
-      }
-    } // if potential candidate
-  }   // for all points in this bin
-
-  return maxDist2;
-}
-
-// Iterate over a footprint of bins. Takes into account both inner
-// and outer radius, i.e. culling bins that are not
+// Iterate over the boundary of a footprint of bins. Takes into account both
+// inner and outer radius, i.e. culling bins that are not within the shell.
+template <typename TIds>
 struct ShellIterator
 {
+  vtkDataSet* DataSet; // access dataset points
+  BucketList<TIds>* Buckets;
   int Divs[3];     // Locator divisions
+  vtkIdType Slice; // k-plane offsets
   double R;        // Bin circumradius
   int Level;       // The level of iterator expansion, level==0 is center
   double X[3];     // The center of the iterator in physical space
   int Center[3];   // The center of the iterator in index space
-  double MinDist2; // Minimum radius of shell
-  double MaxDist2; // Maximum radius of shell
+  double MinR2;    // Minimum radius of shell
+  double MaxR2;    // Maximum radius of shell
 
-  ShellIterator(int divs[3], double binCircumRadius)
-    : Divs{ divs[0], divs[1], divs[2] }
+  // Keep track of iteration
+  int I, J, K;
+  int Min[3], Max[3];
+
+  // Use to enable / disable bin culling
+  int LEVEL_QUERY_THRESHOLD = 5;
+
+  ShellIterator(vtkDataSet* ds, BucketList<TIds>* buckets, int divs[3], double binCircumRadius)
+    : DataSet(ds)
+    , Buckets(buckets)
+    , Divs{ divs[0], divs[1], divs[2] }
     , R(binCircumRadius)
   {
+    this->Slice = this->Divs[0] * this->Divs[1];
   }
 
   // Initialize iterator and return starting bin idx. Also return the
-  // starting level of iteration (i.e., non-zero minDist2 means that
+  // starting level of iteration (i.e., non-zero minR2 means that
   // some inner bins may be skipped).
-  vtkIdType Initialize(double x[3], int center[3], double minDist2, double maxDist2)
+  vtkIdType Initialize(const double x[3], int center[3], int level)
   {
+    // Prepare for traversal at level > 0
+    this->Level = level;
+
     this->X[0] = x[0];
     this->X[1] = x[1];
     this->X[2] = x[2];
 
-    this->Center[0] = x[0];
-    this->Center[1] = x[1];
-    this->Center[2] = x[2];
+    this->Center[0] = center[0];
+    this->Center[1] = center[1];
+    this->Center[2] = center[2];
 
-    this->MinDist2 = minDist2;
-    this->MaxDist2 = maxDist2;
+    // Set the extents
+    for (int i = 0; i < 3; ++i)
+    {
+      this->Min[i] = center[i] - level;
+      this->Max[i] = center[i] + level;
+      this->Min[i] = this->Min[i] < 0 ? 0 : this->Min[i];
+      this->Max[i] = this->Max[i] >= this->Divs[i] ? this->Divs[i] - 1 : this->Max[i];
+    }
 
-    return 0;
+    // Initial iteration position
+    this->I = this->Min[0];
+    this->J = this->Min[1];
+    this->K = this->Min[2];
+
+    // Fast path for the common case level==0
+    if (level <= 0)
+    {
+      return (this->I + this->J * this->Divs[0] + this->K * this->Slice);
+    }
+
+    // Begin iteration until first bin on the shell is discovered.
+    for (this->K = this->Min[2]; this->K <= this->Max[2]; ++this->K)
+    {
+      for (this->J = this->Min[1]; this->J <= this->Max[1]; ++this->J)
+      {
+        for (this->I = this->Min[0]; this->I <= this->Max[0]; ++this->I)
+        {
+          // We are iterating over the shell at current level. The shell
+          // surface requires one of I,J,K to have a value == level.
+          if (std::abs(this->I - this->Center[0]) == this->Level ||
+            std::abs(this->J - this->Center[1]) == this->Level ||
+            std::abs(this->K - this->Center[2]) == this->Level)
+          {
+            return (this->I + this->J * this->Divs[0] + this->K * this->Slice);
+          }
+        } // over I
+      }   // over J
+    }     // over K
+
+    return -1;
   }
 
+  // Return the next bin in the iteration sequence over the shell at the
+  // current level.
+  vtkIdType NextBin()
+  {
+    // There is no next bin at level 0
+    if (this->Level <= 0)
+    {
+      return (-1);
+    }
+
+    // Begin iteration until a bin on the shell is discovered. Note that
+    // I,J,K should have been previously set. However, we need to move to the
+    // next possible bin, meaning incrementing I,J,K.
+    while (this->K <= this->Max[2])
+    {
+      // Forward increment
+      this->I++;
+      if (this->I > this->Max[0])
+      {
+        this->I = this->Min[0];
+        this->J++;
+        if (this->J > this->Max[1])
+        {
+          this->J = this->Min[1];
+          this->K++;
+        }
+      }
+      // Check if on shell boundary
+      if (this->K <= this->Max[2] &&
+        (this->I == (this->Center[0] + this->Level) || this->I == (this->Center[0] - this->Level) ||
+          this->J == (this->Center[1] + this->Level) ||
+          this->J == (this->Center[1] - this->Level) ||
+          this->K == (this->Center[2] + this->Level) || this->K == (this->Center[2] - this->Level)))
+      {
+        return (this->I + this->J * this->Divs[0] + this->K * this->Slice);
+      }
+    }
+
+    return (-1); // nothing found
+  }
+
+  // Gather nearby points in the bin binIdx. Initially, we gather N points
+  // in order to define the sphere S with center x and radius**2 maxR2.
+  // Then, after N points are defined, switch the gathering mode to all points
+  // in S (inclusive).  Points are placed into the res results vector, maxR2
+  // is updated and returned.
+  double GatherPoints(vtkIdType binIdx, int N, const double x[3], double minR2, double maxR2,
+    std::vector<IdTuple>& res)
+  {
+    vtkIdType numIds = this->Buckets->GetNumberOfIds(binIdx);
+    if (numIds <= 0)
+    {
+      return maxR2;
+    }
+
+    const LocatorTuple<TIds>* ids = this->Buckets->GetIds(binIdx);
+    double pt[3];
+    for (vtkIdType i = 0; i < numIds; ++i)
+    {
+      vtkIdType ptId = ids[i].PtId;
+      this->DataSet->GetPoint(ptId, pt);
+      double d2 = vtkMath::Distance2BetweenPoints(x, pt);
+      if (d2 > minR2) // not culled by minimum shell radius
+      {
+        // In gathering mode, maxR2 increasing
+        if (res.size() < N)
+        {
+          res.emplace_back(ptId, d2);
+          maxR2 = (d2 > maxR2 ? d2 : maxR2);
+        }
+        // maxR2 is determined, so gather points in sphere S
+        else if (d2 <= maxR2)
+        {
+          res.emplace_back(ptId, d2);
+        }
+      } // if potential candidate
+    }   // for all points in this bin
+
+    return maxR2;
+  }
+
+  // Add points in the bin binIdx. Like GatherPoints(), except at this point
+  // maxR2 has been determined. Also will cull entire bins if they are not
+  // within the (minR2,MaxR2] query footprint.
+  void AddPoints(int i, int j, int k, vtkIdType binIdx, int level, const double x[3], double minR2,
+    double maxR2, std::vector<IdTuple>& res)
+  {
+    // If there is nothing in the bin, skip it
+    vtkIdType numIds = this->Buckets->GetNumberOfIds(binIdx);
+    if (numIds <= 0)
+    {
+      return;
+    }
+
+    // Prune out bins outside the (minR2,maxR] footprint. This
+    // pruning is generally not worth it for small levels.
+    if (level >= LEVEL_QUERY_THRESHOLD)
+    {
+      double bucketDist = sqrt(this->Buckets->GetDistanceToBucketCenter(x, i, j, k));
+      if (((bucketDist - this->R) * (bucketDist - this->R)) > maxR2 ||
+        ((bucketDist + this->R) * (bucketDist + this->R)) < minR2)
+      {
+        return;
+      }
+    }
+
+    const LocatorTuple<TIds>* ids = this->Buckets->GetIds(binIdx);
+    double pt[3];
+    for (vtkIdType i = 0; i < numIds; ++i)
+    {
+      vtkIdType ptId = ids[i].PtId;
+      this->DataSet->GetPoint(ptId, pt);
+      double d2 = vtkMath::Distance2BetweenPoints(x, pt);
+      if (d2 > minR2 && d2 <= maxR2)
+      {
+        res.emplace_back(ptId, d2);
+      } // if within shell footprint
+    }   // for all points in this bin
+  }
 }; // ShellIterator
 
+} // anonymous namespace
+
+//-----------------------------------------------------------------------------
+// This algorithm works by grabbing the first N points it finds (using an
+// expanding wave across nearby bins so this initial set of points is
+// reasonably close to the query point). This operation also determines a
+// maximum maxR2 defining the radius of the initial nearby set around the query
+// point. Then, resuming the traversal after grabbing this initial initial
+// set / N points, all remaining points whose dist2 <= maxR2 are added to
+// the results list.  Finally, a single sort operation is performed if
+// requested.
 template <typename TIds>
-double BucketList<TIds>::Shell(
-  int N, const double x[3], vtkIdList* result, vtkDoubleArray* radii2, double minDist2, bool sort)
+double BucketList<TIds>::FindNPointsInShell(
+  int N, const double x[3], vtkIdList* result, vtkDoubleArray* radii2, double minR2, bool sort)
 {
   // Clear out any previous results
   result->Reset();
@@ -1510,146 +1661,88 @@ double BucketList<TIds>::Shell(
 
   // Find the bucket the point is in. This is the center of the request
   // footprint.
-  int center[3], ijk[3];
+  int center[3];
   this->GetBucketIndices(x, center);
 
   // Traverse and gather points in the bucket/bins contained in the shell
   // request. We hold the information in the res results vector.
   std::vector<IdTuple> res;
-  double maxDist2 = 0;
+  double minR = sqrt(minR2);
+  double maxR = 0, maxR2 = 0;
 
-  // Sort if requested
-  if (sort)
-  {
-    std::sort(res.begin(), res.end());
-  }
+  // Determine absolue limits of iteration (based on possible number of points).
+  vtkIdType numPts = this->DataSet->GetNumberOfPoints();
+  N = (numPts < N ? numPts : N);
 
-  // Fill in the IdList
-  result->SetNumberOfIds(res.size());
-  for (vtkIdType i = 0; i < res.size(); ++i)
-  {
-    result->SetId(i, res[i].PtId);
-  }
+  // Gather N points if possible and determine maxR2. Make sure all points within maxR2
+  // have been found. We use a shell iterator to grow a "rectangular" shell from the center bin.
+  // Skip over bins inside the inner radius minR2. The bin index is updated during iteration,
+  // a binIdx<0 is returned when the iteration is exhausted.
+  vtkIdType binIdx;
+  int currentLevel = (minR <= 0 ? 0 : static_cast<int>(std::floor(minR / (2.0 * this->BinRadius))));
+  ShellIterator<TIds> siter(this->DataSet, this, this->Divisions, this->BinRadius);
 
-  // If requested, fill in the r**2 of each point from the query point x
-  if (radii2)
+  // Loop across levels, accruing points as we go. This will determine the maxR2. It also
+  // carves out some inner levels (based on current level) that do not have to be revisited.
+  while (res.size() < N)
   {
-    radii2->SetNumberOfTuples(res.size());
-    for (vtkIdType i = 0; i < res.size(); ++i)
+    binIdx = siter.Initialize(x, center, currentLevel);
+    // Basically iterating over a "rectangular" footprint defined from
+    // the current level.
+    while (binIdx >= 0)
     {
-      radii2->SetTuple1(i, res[i].Dist2);
+      maxR2 = siter.GatherPoints(binIdx, N, x, minR2, maxR2, res);
+      binIdx = siter.NextBin();
     }
+    ++currentLevel;
   }
+  int level = currentLevel - 1; // reset to the last successfully processed
 
-  return maxDist2;
-}
+  // We have determined maxR2 and ~N points in the request shell
+  // (minDist2 < p_d2 <= maxDist2). Now gather any other remaining points
+  // within the request. It's typical that the number of points returned is
+  // >N.
+  maxR = sqrt(maxR2);
 
-template <typename TIds>
-double BucketList<TIds>::FindNPointsInShell(
-  int N, const double x[3], vtkIdList* result, vtkDoubleArray* radii2, double minDist2, bool sort)
-{
-  // Clear out any previous results
-  result->Reset();
-  {
-    radii2->Reset();
-  }
-
-  //  Find the bucket the point is in.
-  int ijk[3];
-  this->GetBucketIndices(x, ijk);
-
-  // Find N points in initial set
-  int level = 0;
-  NeighborBuckets buckets;
-  double d2, maxDist2 = 0.0;
-  double pt[3];
-  int count = 0;
-  std::vector<IdTuple> res;
-  vtkIdType ptId, cno, numIds;
-  int i, j, k, *nei;
-  const LocatorTuple<TIds>* ids;
-
-  this->GetBucketNeighbors(&buckets, ijk, this->Divisions, level);
-  while (buckets.GetNumberOfNeighbors() > 0)
-  {
-    for (i = 0; i < buckets.GetNumberOfNeighbors(); i++)
-    {
-      nei = buckets.GetPoint(i);
-      cno = nei[0] + nei[1] * this->xD + nei[2] * this->xyD;
-
-      if ((numIds = this->GetNumberOfIds(cno)) > 0)
-      {
-        ids = this->GetIds(cno);
-        for (j = 0; j < numIds; j++)
-        {
-          ptId = ids[j].PtId;
-          this->DataSet->GetPoint(ptId, pt);
-          d2 = vtkMath::Distance2BetweenPoints(x, pt);
-          if (d2 > minDist2)
-          {
-            maxDist2 = (d2 > maxDist2 ? d2 : maxDist2);
-            ++count;
-          }
-        } // for all points in this bucket
-      }   // if points exist in this bucket
-      // If we have an initial sample of N points, break out
-      if (count >= N)
-      {
-        goto NEXT_STEP;
-      }
-    } // for each bucket in this level
-    level++;
-    this->GetBucketNeighbors(&buckets, ijk, this->Divisions, level);
-  } // while looking for an initial set of N points
-
-// Now populate the set of points. Using the maxDist2, gather all points
-// within the shell (minDist2 < p_d2 <= maxDist2). It's likely that the
-// number of points returned is >N.
-NEXT_STEP:
-  double R = sqrt(maxDist2);
-  // Determine the range of indices in each direction based on radius R.
+  // Determine the range of indices in each direction based on radius maxR.
+  // This block of bins is processed to gather any additional points with
+  // radius <=maxR2.
   double xMin[3], xMax[3];
-  xMin[0] = x[0] - R;
-  xMin[1] = x[1] - R;
-  xMin[2] = x[2] - R;
-  xMax[0] = x[0] + R;
-  xMax[1] = x[1] + R;
-  xMax[2] = x[2] + R;
+  xMin[0] = x[0] - maxR;
+  xMin[1] = x[1] - maxR;
+  xMin[2] = x[2] - maxR;
+  xMax[0] = x[0] + maxR;
+  xMax[1] = x[1] + maxR;
+  xMax[2] = x[2] + maxR;
 
   // Find the rectangular footprint in the locator
   int ijkMin[3], ijkMax[3];
   this->GetBucketIndices(xMin, ijkMin);
   this->GetBucketIndices(xMax, ijkMax);
 
-  // Add points within the footprint and the spherical shell (minDist2,maxDist2]
-  int ii, jOffset, kOffset;
-  for (k = ijkMin[2]; k <= ijkMax[2]; ++k)
+  // Add points within the footprint (defined by (center,level) and the
+  // spherical shell (minDist2,maxDist2].  Points within the (center+level)
+  // footprint have already been processed, so don't add them again.
+  vtkIdType jOffset, kOffset;
+  for (int k = ijkMin[2]; k <= ijkMax[2]; ++k)
   {
     kOffset = k * this->xyD;
-    for (j = ijkMin[1]; j <= ijkMax[1]; ++j)
+    for (int j = ijkMin[1]; j <= ijkMax[1]; ++j)
     {
       jOffset = j * this->xD;
-      for (i = ijkMin[0]; i <= ijkMax[0]; ++i)
+      for (int i = ijkMin[0]; i <= ijkMax[0]; ++i)
       {
-        cno = i + jOffset + kOffset;
-
-        if ((numIds = this->GetNumberOfIds(cno)) > 0)
+        // Any bin outside the level processed earlier should be visited.
+        if ((i > (center[0] + level) || i < (center[0] - level)) ||
+          (j > (center[1] + level) || j < (center[1] - level)) ||
+          (k > (center[2] + level) || k < (center[2] - level)))
         {
-          ids = this->GetIds(cno);
-          for (ii = 0; ii < numIds; ii++)
-          {
-            ptId = ids[ii].PtId;
-            this->DataSet->GetPoint(ptId, pt);
-            d2 = vtkMath::Distance2BetweenPoints(x, pt);
-            if (d2 > minDist2 && d2 <= maxDist2)
-            {
-              res.emplace_back(IdTuple(ptId, d2));
-            }
-          } // for all points in bucket
-        }   // if points in bucket
-      }     // i-footprint
-    }       // j-footprint
-  }         // k-footprint
+          binIdx = i + jOffset + kOffset;
+          siter.AddPoints(i, j, k, binIdx, level, x, minR2, maxR2, res);
+        }
+      } // i-footprint
+    }   // j-footprint
+  }     // k-footprint
 
   // Sort if requested
   if (sort)
@@ -1659,7 +1752,7 @@ NEXT_STEP:
 
   // Fill in the IdList
   result->SetNumberOfIds(res.size());
-  for (i = 0; i < res.size(); ++i)
+  for (size_t i = 0; i < res.size(); ++i)
   {
     result->SetId(i, res[i].PtId);
   }
@@ -1667,18 +1760,18 @@ NEXT_STEP:
   // If requested, fill in the r**2 of each point from the query point x
   if (radii2)
   {
-    radii2->SetNumberOfTuples(res.size());
-    for (i = 0; i < res.size(); ++i)
+    radii2->SetNumberOfValues(res.size());
+    for (size_t i = 0; i < res.size(); ++i)
     {
-      radii2->SetTuple1(i, res[i].Dist2);
+      radii2->SetValue(i, res[i].Dist2);
     }
   }
 
-  return maxDist2;
+  return maxR2;
 }
 
 //------------------------------------------------------------------------------
-// The Radius defines a block of buckets which the sphere of radis R may
+// The radius R defines a block of buckets which the sphere of radius R may
 // touch.
 template <typename TIds>
 void BucketList<TIds>::FindPointsWithinRadius(double R, const double x[3], vtkIdList* result)

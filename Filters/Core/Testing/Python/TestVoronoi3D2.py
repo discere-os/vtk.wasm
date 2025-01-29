@@ -42,7 +42,7 @@ ptActor.GetProperty().SetPointSize(2)
 #
 voronoi = vtk.vtkVoronoi3D()
 voronoi.SetInputData(profile)
-voronoi.SetPadding(0.01)
+voronoi.SetPadding(0.001)
 voronoi.SetGenerateCellScalarsToPointIds()
 voronoi.GetLocator().SetNumberOfPointsPerBucket(PointsPerBucket)
 voronoi.SetOutputTypeToBoundary()

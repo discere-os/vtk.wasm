@@ -676,6 +676,8 @@ struct VPolyhedron
           numNewPts++;
         } // copying point
 
+        double e = std::numeric_limits<double>::epsilon();
+
         // Now check to see if there is a face edge intersection. If so, create
         // a new point if not already created.
         if ((val0 <= 0.0 && val1 > 0.0) || (val0 > 0.0 && val1 <= 0.0))
@@ -734,6 +736,11 @@ struct VPolyhedron
 
     // The number of vertices forming the capping polygon.
     npts = this->InsertedEdgePoints.size();
+    if (npts < 3)
+    {
+      cout << "Degenerate loop with: (" << this->PtId << "," << npts << ") verts\n";
+      return true;
+    }
 
     // The fan pivot point, assigned loop index 0. All diagonals across the
     // capping polygon start from the pivot point.
@@ -1040,14 +1047,35 @@ struct VHull
    */
   bool InsertPoint(vtkIdType neiPtId, const double neiPt[3])
   {
+    // Order the calculations to obtain the same result.
     double origin[3], normal[3];
-    origin[0] = (neiPt[0] + this->TileX[0]) / 2.0;
-    origin[1] = (neiPt[1] + this->TileX[1]) / 2.0;
-    origin[2] = (neiPt[2] + this->TileX[2]) / 2.0;
-    normal[0] = neiPt[0] - this->TileX[0];
-    normal[1] = neiPt[1] - this->TileX[1];
-    normal[2] = neiPt[2] - this->TileX[2];
+    bool negate = false;
+    if (neiPtId < this->PointId)
+    {
+      origin[0] = (neiPt[0] + this->TileX[0]) / 2.0;
+      origin[1] = (neiPt[1] + this->TileX[1]) / 2.0;
+      origin[2] = (neiPt[2] + this->TileX[2]) / 2.0;
+      normal[0] = neiPt[0] - this->TileX[0];
+      normal[1] = neiPt[1] - this->TileX[1];
+      normal[2] = neiPt[2] - this->TileX[2];
+    }
+    else
+    {
+      origin[0] = (this->TileX[0] + neiPt[0]) / 2.0;
+      origin[1] = (this->TileX[1] + neiPt[1]) / 2.0;
+      origin[2] = (this->TileX[2] + neiPt[2]) / 2.0;
+      normal[0] = this->TileX[0] - neiPt[0];
+      normal[1] = this->TileX[1] - neiPt[1];
+      normal[2] = this->TileX[2] - neiPt[2];
+      negate = true;
+    }
     vtkMath::Normalize(normal);
+    if (negate)
+    {
+      normal[0] = (-normal[0]);
+      normal[1] = (-normal[1]);
+      normal[2] = (-normal[2]);
+    }
 
     // If an intersection occurs, swap the Voronoi polyhedra. Otherwise,
     // retain the current Voronoi polygon. Also update the circumflower
@@ -1166,7 +1194,6 @@ struct VHull
       R2 = this->ComputeCircumFlower();
 
       // See if circumflower radius is less then radius of annulus request; if so, the
-
       // Voronoi hull has been formed.
       if (R2 < annulusMax2)
       {

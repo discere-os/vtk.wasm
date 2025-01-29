@@ -126,7 +126,7 @@ int TestLabeledImagePointSampler(int argc, char* argv[])
   v->SetOutputTypeToSurfaceNet();
   v->SetOutputTypeToBoundary();
   v->ValidateOn();
-  //  v->SetPointsOfInterest(poi);
+  //  v->SetPointOfInterest(7057);
   v->SetGenerateCellScalarsToRandom();
   v->SetGenerateCellScalarsToPrimIds();
   v->PruneSpokesOn();

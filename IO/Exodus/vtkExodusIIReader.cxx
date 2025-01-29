@@ -2251,7 +2251,7 @@ vtkDataArray* vtkExodusIIReaderPrivate::GetCacheOrRead(vtkExodusIICacheKey key)
     }
 
     vtkIdType c;
-    auto ptr = iarr->GetPointer(0);
+    auto* ptr = iarr->GetPointer(0);
     if (binfop->CellType == VTK_QUADRATIC_HEXAHEDRON ||
       binfop->CellType == VTK_TRIQUADRATIC_HEXAHEDRON)
     {
@@ -2431,7 +2431,7 @@ vtkDataArray* vtkExodusIIReaderPrivate::GetCacheOrRead(vtkExodusIICacheKey key)
       else
       {
         vtkIdType c;
-        auto ptr = iarr->GetPointer(0);
+        auto* ptr = iarr->GetPointer(0);
         for (c = 0; c <= iarr->GetMaxId(); ++c, ++ptr)
         {
           *ptr = *ptr - 1;

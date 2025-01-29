@@ -28,7 +28,7 @@ vtkIdList::~vtkIdList()
 //------------------------------------------------------------------------------
 vtkIdType* vtkIdList::Release()
 {
-  auto retval = this->Ids;
+  auto* retval = this->Ids;
   this->Ids = nullptr;
   this->Initialize();
   return retval;

@@ -541,7 +541,7 @@ vtkMTimeType vtkPlaneCutter::GetMTime()
 int vtkPlaneCutter::RequestDataObject(vtkInformation* vtkNotUsed(request),
   vtkInformationVector** inputVector, vtkInformationVector* outputVector)
 {
-  auto inputDO = vtkDataObject::GetData(inputVector[0], 0);
+  auto* inputDO = vtkDataObject::GetData(inputVector[0], 0);
   int outputType = -1;
   if (vtkDataSet::SafeDownCast(inputDO))
   {
@@ -600,8 +600,8 @@ int vtkPlaneCutter::RequestData(vtkInformation* vtkNotUsed(request),
   vtkInformationVector** inputVector, vtkInformationVector* outputVector)
 {
   vtkDebugMacro(<< "Executing plane cutter");
-  auto inputDO = vtkDataObject::GetData(inputVector[0], 0);
-  auto outputDO = vtkDataObject::GetData(outputVector, 0);
+  auto* inputDO = vtkDataObject::GetData(inputVector[0], 0);
+  auto* outputDO = vtkDataObject::GetData(outputVector, 0);
   if (inputDO == nullptr)
   {
     vtkErrorMacro("Input is nullptr");
@@ -617,15 +617,15 @@ int vtkPlaneCutter::RequestData(vtkInformation* vtkNotUsed(request),
     this->DataChanged = true;
   }
 
-  if (auto inputDOT = vtkDataObjectTree::SafeDownCast(inputDO))
+  if (auto* inputDOT = vtkDataObjectTree::SafeDownCast(inputDO))
   {
-    auto outputDOT = vtkDataObjectTree::SafeDownCast(outputDO);
+    auto* outputDOT = vtkDataObjectTree::SafeDownCast(outputDO);
     assert(outputDOT != nullptr);
     return this->ExecuteDataObjectTree(inputDOT, outputDOT);
   }
-  else if (auto inputDS = vtkDataSet::SafeDownCast(inputDO))
+  else if (auto* inputDS = vtkDataSet::SafeDownCast(inputDO))
   {
-    auto outputPolyData = vtkPolyData::GetData(outputVector, 0);
+    auto* outputPolyData = vtkPolyData::GetData(outputVector, 0);
     assert(outputPolyData != nullptr);
     return this->ExecuteDataSet(inputDS, outputPolyData);
   }
@@ -789,10 +789,10 @@ int vtkPlaneCutter::ExecuteDataSet(vtkDataSet* input, vtkPolyData* output)
   auto tempOutputMP = vtkSmartPointer<vtkMultiPieceDataSet>::New();
   // Threaded execute
   using Dispatcher = vtkArrayDispatch::DispatchByValueType<vtkArrayDispatch::Reals>;
-  if (auto inputPolyData = vtkPolyData::SafeDownCast(input))
+  if (auto* inputPolyData = vtkPolyData::SafeDownCast(input))
   {
     UnstructuredDataWorker<vtkPolyData> worker;
-    auto pointsArray = inputPolyData->GetPoints()->GetData();
+    auto* pointsArray = inputPolyData->GetPoints()->GetData();
     if (!Dispatcher::Execute(pointsArray, worker, inputPolyData, this->OutputPointsPrecision,
           tempOutputMP, plane, sphereTree, planeOrigin, planeNormal, this->InterpolateAttributes,
           this))
@@ -802,10 +802,10 @@ int vtkPlaneCutter::ExecuteDataSet(vtkDataSet* input, vtkPolyData* output)
     }
   }
   // get any implementations of vtkUnstructuredGridBase
-  else if (auto inputUG = vtkUnstructuredGridBase::SafeDownCast(input))
+  else if (auto* inputUG = vtkUnstructuredGridBase::SafeDownCast(input))
   {
     UnstructuredDataWorker<vtkUnstructuredGridBase> worker;
-    auto pointsArray = inputUG->GetPoints()->GetData();
+    auto* pointsArray = inputUG->GetPoints()->GetData();
     if (!Dispatcher::Execute(pointsArray, worker, inputUG, this->OutputPointsPrecision,
           tempOutputMP, plane, sphereTree, planeOrigin, planeNormal, this->InterpolateAttributes,
           this))

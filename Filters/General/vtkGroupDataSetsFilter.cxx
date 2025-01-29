@@ -165,7 +165,7 @@ int vtkGroupDataSetsFilter::RequestData(vtkInformation* vtkNotUsed(request),
   const int precision = numInputs > 0 ? static_cast<int>(std::log10(numInputs) + 1) : 1;
   for (int cc = 0; cc < numInputs; ++cc)
   {
-    auto dObject = vtkDataObject::GetData(inputVector[0], cc);
+    auto* dObject = vtkDataObject::GetData(inputVector[0], cc);
     auto name = internals.GetName(cc, this->OutputType, precision);
     inputs.emplace_back(name, dObject);
   }
@@ -173,7 +173,7 @@ int vtkGroupDataSetsFilter::RequestData(vtkInformation* vtkNotUsed(request),
   if (this->OutputType == VTK_PARTITIONED_DATA_SET)
   {
     unsigned int next = 0;
-    auto output = vtkPartitionedDataSet::GetData(outputVector, 0);
+    auto* output = vtkPartitionedDataSet::GetData(outputVector, 0);
     for (auto& input : inputs)
     {
       if (this->CheckAbort())
@@ -181,7 +181,7 @@ int vtkGroupDataSetsFilter::RequestData(vtkInformation* vtkNotUsed(request),
         break;
       }
       const auto datasets = vtkCompositeDataSet::GetDataSets<vtkDataObject>(input.second);
-      for (auto& ds : datasets)
+      for (const auto& ds : datasets)
       {
         output->SetPartition(next++, ds);
       }
@@ -190,7 +190,7 @@ int vtkGroupDataSetsFilter::RequestData(vtkInformation* vtkNotUsed(request),
   else if (this->OutputType == VTK_MULTIBLOCK_DATA_SET)
   {
     unsigned int next = 0;
-    auto output = vtkMultiBlockDataSet::GetData(outputVector, 0);
+    auto* output = vtkMultiBlockDataSet::GetData(outputVector, 0);
     for (auto& input : inputs)
     {
       if (this->CheckAbort())
@@ -199,7 +199,7 @@ int vtkGroupDataSetsFilter::RequestData(vtkInformation* vtkNotUsed(request),
       }
       const auto idx = next++;
       vtkSmartPointer<vtkDataObject> inputDO;
-      auto inputMB = vtkMultiBlockDataSet::SafeDownCast(input.second);
+      auto* inputMB = vtkMultiBlockDataSet::SafeDownCast(input.second);
       if (vtkPartitionedDataSetCollection::SafeDownCast(input.second))
       {
         vtkNew<vtkConvertToMultiBlockDataSet> converter;
@@ -207,7 +207,7 @@ int vtkGroupDataSetsFilter::RequestData(vtkInformation* vtkNotUsed(request),
         converter->Update();
         inputDO = converter->GetOutput();
       }
-      else if (auto inputPD = vtkPartitionedDataSet::SafeDownCast(input.second))
+      else if (auto* inputPD = vtkPartitionedDataSet::SafeDownCast(input.second))
       {
         vtkNew<vtkMultiPieceDataSet> data;
         data->ShallowCopy(inputPD);
@@ -237,7 +237,7 @@ int vtkGroupDataSetsFilter::RequestData(vtkInformation* vtkNotUsed(request),
   else if (this->OutputType == VTK_PARTITIONED_DATA_SET_COLLECTION)
   {
     unsigned int next = 0;
-    auto output = vtkPartitionedDataSetCollection::GetData(outputVector, 0);
+    auto* output = vtkPartitionedDataSetCollection::GetData(outputVector, 0);
     for (auto& input : inputs)
     {
       if (this->CheckAbort())
@@ -250,7 +250,7 @@ int vtkGroupDataSetsFilter::RequestData(vtkInformation* vtkNotUsed(request),
         vtkNew<vtkConvertToPartitionedDataSetCollection> converter;
         converter->SetInputDataObject(input.second);
         converter->Update();
-        auto tempPDC = converter->GetOutput();
+        auto* tempPDC = converter->GetOutput();
 
         auto numPartitionDataSets = tempPDC->GetNumberOfPartitionedDataSets();
         output->SetNumberOfPartitionedDataSets(next + numPartitionDataSets);
@@ -280,11 +280,11 @@ int vtkGroupDataSetsFilter::RequestData(vtkInformation* vtkNotUsed(request),
         const auto idx = next++;
         output->SetNumberOfPartitionedDataSets(idx + 1);
         output->GetMetaData(idx)->Set(vtkCompositeDataSet::NAME(), input.first.c_str());
-        if (auto pd = vtkPartitionedDataSet::SafeDownCast(input.second))
+        if (auto* pd = vtkPartitionedDataSet::SafeDownCast(input.second))
         {
           unsigned int piece = 0;
           const auto datasets = vtkCompositeDataSet::GetDataSets<vtkDataObject>(pd);
-          for (auto& ds : datasets)
+          for (const auto& ds : datasets)
           {
             output->SetPartition(idx, piece++, ds);
           }

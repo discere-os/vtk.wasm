@@ -83,7 +83,7 @@ bool vtkDGCellSourceResponder::Query(
   pointArrayGroup->SetScalars(conn);
   dgCell->GetCellSpec().Connectivity = conn;
 
-  auto cellArrayGroup = grid->GetAttributes("points"_token);
+  auto* cellArrayGroup = grid->GetAttributes("points"_token);
   cellArrayGroup->SetScalars(coords);
 
   vtkNew<vtkCellAttribute> shape;

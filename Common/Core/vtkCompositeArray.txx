@@ -15,7 +15,7 @@ vtkSmartPointer<vtkCompositeArray<T>> ConcatenateDataArrays(
     return nullptr;
   }
   vtkIdType nComps = -1;
-  for (auto arr : arrays)
+  for (auto* arr : arrays)
   {
     if (arr == nullptr)
     {

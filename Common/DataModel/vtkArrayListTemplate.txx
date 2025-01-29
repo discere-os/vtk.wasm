@@ -107,7 +107,7 @@ inline void ArrayList::AddArrays(vtkIdType numOutPts, vtkDataSetAttributes* inPD
   void *iD, *oD;
   int iNumComp, oNumComp;
 
-  for (auto& i : outPD->RequiredArrays)
+  for (const auto& i : outPD->RequiredArrays)
   {
     iArray = inPD->Data[i];
     oArray = outPD->Data[outPD->TargetIndices[i]];

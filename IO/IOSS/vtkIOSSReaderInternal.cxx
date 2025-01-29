@@ -1748,7 +1748,7 @@ vtkIOSSReaderInternal::CombineTopologies(
     appendedCellArray->AllocateExact(numCells, connectivitySize);
     vtkNew<vtkUnsignedCharArray> cellTypesArray;
     cellTypesArray->SetNumberOfTuples(numCells);
-    auto ptr = cellTypesArray->GetPointer(0);
+    auto* ptr = cellTypesArray->GetPointer(0);
     for (auto& block : topologicalBlocks)
     {
       const int cell_type = block.first;

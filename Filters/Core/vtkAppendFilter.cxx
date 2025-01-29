@@ -147,7 +147,7 @@ int vtkAppendFilter::RequestData(vtkInformation* vtkNotUsed(request),
   vtkInformation* outInfo = outputVector->GetInformationObject(0);
 
   // get the output
-  auto output = vtkUnstructuredGrid::GetData(outInfo);
+  auto* output = vtkUnstructuredGrid::GetData(outInfo);
 
   vtkDebugMacro(<< "Appending data together");
 
@@ -196,22 +196,22 @@ int vtkAppendFilter::RequestData(vtkInformation* vtkNotUsed(request),
           inputUG->GetPolyhedronFaces()->GetNumberOfConnectivityIds();
       }
     }
-    else if (auto polyData = vtkPolyData::SafeDownCast(dataset))
+    else if (auto* polyData = vtkPolyData::SafeDownCast(dataset))
     {
       totalNumberOfCellConnectivity += polyData->GetVerts()->GetNumberOfConnectivityIds();
       totalNumberOfCellConnectivity += polyData->GetLines()->GetNumberOfConnectivityIds();
       totalNumberOfCellConnectivity += polyData->GetPolys()->GetNumberOfConnectivityIds();
       totalNumberOfCellConnectivity += polyData->GetStrips()->GetNumberOfConnectivityIds();
     }
-    else if (auto grid = vtkStructuredGrid::SafeDownCast(dataset))
+    else if (auto* grid = vtkStructuredGrid::SafeDownCast(dataset))
     {
       totalNumberOfCellConnectivity += grid->GetCells()->GetNumberOfConnectivityIds();
     }
-    else if (auto rectGrid = vtkRectilinearGrid::SafeDownCast(dataset))
+    else if (auto* rectGrid = vtkRectilinearGrid::SafeDownCast(dataset))
     {
       totalNumberOfCellConnectivity += rectGrid->GetCells()->GetNumberOfConnectivityIds();
     }
-    else if (auto imageData = vtkImageData::SafeDownCast(dataset))
+    else if (auto* imageData = vtkImageData::SafeDownCast(dataset))
     {
       totalNumberOfCellConnectivity += imageData->GetCells()->GetNumberOfConnectivityIds();
     }
@@ -325,7 +325,7 @@ int vtkAppendFilter::RequestData(vtkInformation* vtkNotUsed(request),
   // Note, not copying global ids is the default behavior.
   // Since paraview/paraview#19961, global point ids can be used for the merging
   // decision. In this case, they can be merged.
-  auto outputPD = output->GetPointData();
+  auto* outputPD = output->GetPointData();
   if (!reallyMergePoints || haveGlobalIdsArray)
   {
     outputPD->CopyAllOn(vtkDataSetAttributes::COPYTUPLE);
@@ -351,8 +351,9 @@ int vtkAppendFilter::RequestData(vtkInformation* vtkNotUsed(request),
       {
         auto& dataset = datasets[idx];
         const auto& pointOffset = pointOffsets[idx];
-        auto globalIdsArray = vtkIdTypeArray::SafeDownCast(dataset->GetPointData()->GetGlobalIds());
-        auto ghostArray = dataset->GetPointData()->GetGhostArray();
+        auto* globalIdsArray =
+          vtkIdTypeArray::SafeDownCast(dataset->GetPointData()->GetGlobalIds());
+        auto* ghostArray = dataset->GetPointData()->GetGhostArray();
         const vtkIdType numberOfPoints = dataset->GetNumberOfPoints();
         std::vector<vtkIdType> ghostPoints;
         ghostPoints.reserve(0.1 * numberOfPoints); // reserve 10% of the points for ghost ones
@@ -490,10 +491,10 @@ int vtkAppendFilter::RequestData(vtkInformation* vtkNotUsed(request),
         const auto& faceConnectivityOffset = faceConnectivityOffsets[idx];
         const auto numberOfCells = dataset->GetNumberOfCells();
 
-        if (auto ug = vtkUnstructuredGrid::SafeDownCast(dataset)) // vtkUnstructuredGrid
+        if (auto* ug = vtkUnstructuredGrid::SafeDownCast(dataset)) // vtkUnstructuredGrid
         {
           // copy cell types
-          auto cellTypes = ug->GetCellTypesArray();
+          auto* cellTypes = ug->GetCellTypesArray();
           std::copy_n(
             cellTypes->GetPointer(0), numberOfCells, cellTypesArray->GetPointer(cellOffset));
           // copy cells
@@ -520,7 +521,7 @@ int vtkAppendFilter::RequestData(vtkInformation* vtkNotUsed(request),
             }
           }
         }
-        else if (auto pd = vtkPolyData::SafeDownCast(dataset)) // vtkPolyData
+        else if (auto* pd = vtkPolyData::SafeDownCast(dataset)) // vtkPolyData
         {
           // copy cell types
           for (vtkIdType i = 0; i < numberOfCells; i++)
@@ -572,8 +573,8 @@ int vtkAppendFilter::RequestData(vtkInformation* vtkNotUsed(request),
             std::fill_n(
               faceLocationsOffsetsArray->GetPointer(cellOffset), numberOfCells, faceOffset);
           }
-          auto pointIdsList = tlPointIdsList.Local();
-          auto newPointIdsList = tlNewPointIdsList.Local();
+          auto* pointIdsList = tlPointIdsList.Local();
+          auto* newPointIdsList = tlNewPointIdsList.Local();
           vtkIdType numPointIds;
           const vtkIdType* pointIds;
           for (vtkIdType cellId = 0; cellId < numberOfCells; ++cellId)
@@ -628,7 +629,7 @@ int vtkAppendFilter::RequestData(vtkInformation* vtkNotUsed(request),
   }
 
   // Since cells are not merged, this filter can easily pass all field arrays, including global ids.
-  auto outputCD = output->GetCellData();
+  auto* outputCD = output->GetCellData();
   outputCD->CopyAllOn(vtkDataSetAttributes::COPYTUPLE);
   vtkAppendFilter::AppendArrays(vtkDataObject::CELL, inputVector, output, totalNumberOfCells);
   this->UpdateProgress(1.00);
@@ -684,7 +685,7 @@ void vtkAppendFilter::AppendArrays(int attributesType, vtkInformationVector** in
   vtkIdType prevOffset = 0;
   for (const auto& dataset : datasets)
   {
-    if (auto inputData = dataset->GetAttributes(attributesType))
+    if (auto* inputData = dataset->GetAttributes(attributesType))
     {
       fieldList.IntersectFieldList(inputData);
       offsets.push_back(prevOffset);
@@ -707,7 +708,7 @@ void vtkAppendFilter::AppendArrays(int attributesType, vtkInformationVector** in
       {
         auto& dataSet = datasets[idx];
         const auto& offset = offsets[idx];
-        auto inputData = dataSet->GetAttributes(attributesType);
+        auto* inputData = dataSet->GetAttributes(attributesType);
         const auto numberOfInputTuples = inputData->GetNumberOfTuples();
         fieldList.CopyData(idx, inputData, 0, numberOfInputTuples, outputData, offset);
       }

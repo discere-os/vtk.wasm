@@ -65,7 +65,7 @@ void vtkOutputWindowDisplayText(const char* message)
 void vtkOutputWindowDisplayErrorText(const char* message)
 {
   vtkLogF(ERROR, "%s", message);
-  if (auto win = vtkOutputWindow::GetInstance())
+  if (auto* win = vtkOutputWindow::GetInstance())
   {
     vtkOutputWindowPrivateAccessor helper_raii(win);
     win->DisplayErrorText(message);
@@ -75,7 +75,7 @@ void vtkOutputWindowDisplayErrorText(const char* message)
 void vtkOutputWindowDisplayWarningText(const char* message)
 {
   vtkLogF(WARNING, "%s", message);
-  if (auto win = vtkOutputWindow::GetInstance())
+  if (auto* win = vtkOutputWindow::GetInstance())
   {
     vtkOutputWindowPrivateAccessor helper_raii(win);
     win->DisplayWarningText(message);
@@ -85,7 +85,7 @@ void vtkOutputWindowDisplayWarningText(const char* message)
 void vtkOutputWindowDisplayGenericWarningText(const char* message)
 {
   vtkLogF(WARNING, "%s", message);
-  if (auto win = vtkOutputWindow::GetInstance())
+  if (auto* win = vtkOutputWindow::GetInstance())
   {
     vtkOutputWindowPrivateAccessor helper_raii(win);
     win->DisplayGenericWarningText(message);
@@ -95,7 +95,7 @@ void vtkOutputWindowDisplayGenericWarningText(const char* message)
 void vtkOutputWindowDisplayDebugText(const char* message)
 {
   vtkLogF(INFO, "%s", message);
-  if (auto win = vtkOutputWindow::GetInstance())
+  if (auto* win = vtkOutputWindow::GetInstance())
   {
     vtkOutputWindowPrivateAccessor helper_raii(win);
     win->DisplayDebugText(message);
@@ -111,7 +111,7 @@ void vtkOutputWindowDisplayErrorText(
   {
     sourceObj->InvokeEvent(vtkCommand::ErrorEvent, const_cast<char*>(vtkmsg.str().c_str()));
   }
-  else if (auto win = vtkOutputWindow::GetInstance())
+  else if (auto* win = vtkOutputWindow::GetInstance())
   {
     vtkLogger::Log(vtkLogger::VERBOSITY_ERROR, fname, lineno, message);
     vtkOutputWindowPrivateAccessor helper_raii(win);
@@ -128,7 +128,7 @@ void vtkOutputWindowDisplayWarningText(
   {
     sourceObj->InvokeEvent(vtkCommand::WarningEvent, const_cast<char*>(vtkmsg.str().c_str()));
   }
-  else if (auto win = vtkOutputWindow::GetInstance())
+  else if (auto* win = vtkOutputWindow::GetInstance())
   {
     vtkLogger::Log(vtkLogger::VERBOSITY_WARNING, fname, lineno, message);
     vtkOutputWindowPrivateAccessor helper_raii(win);
@@ -140,7 +140,7 @@ void vtkOutputWindowDisplayGenericWarningText(const char* fname, int lineno, con
 {
   vtkLogger::Log(vtkLogger::VERBOSITY_WARNING, fname, lineno, message);
 
-  if (auto win = vtkOutputWindow::GetInstance())
+  if (auto* win = vtkOutputWindow::GetInstance())
   {
     vtkOutputWindowPrivateAccessor helper_raii(win);
     std::ostringstream vtkmsg;
@@ -154,7 +154,7 @@ void vtkOutputWindowDisplayDebugText(
 {
   vtkLogger::Log(vtkLogger::VERBOSITY_INFO, fname, lineno, message);
 
-  if (auto win = vtkOutputWindow::GetInstance())
+  if (auto* win = vtkOutputWindow::GetInstance())
   {
     vtkOutputWindowPrivateAccessor helper_raii(win);
     std::ostringstream vtkmsg;

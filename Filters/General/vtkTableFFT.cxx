@@ -73,7 +73,7 @@ struct vtkTableFFT::vtkInternal
         for (vtkIdType i = begin; i < end; ++i, ++inputIt, ++windowIt, ++outputIt)
         {
           auto inComponentIt = inputIt->cbegin();
-          auto outComponentIt = outputIt->begin();
+          auto* outComponentIt = outputIt->begin();
           for (; inComponentIt != inputIt->cend(); ++inComponentIt, ++outComponentIt)
           {
             *outComponentIt = *inComponentIt * *windowIt;

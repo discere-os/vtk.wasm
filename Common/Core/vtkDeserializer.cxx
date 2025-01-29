@@ -110,7 +110,7 @@ bool vtkDeserializer::DeserializeJSON(
         superClassNames = iter->get<std::vector<std::string>>();
       }
     }
-    if (auto ptr = this->ConstructObject(className, superClassNames))
+    if (auto* ptr = this->ConstructObject(className, superClassNames))
     {
       objectBase = vtk::TakeSmartPointer(ptr);
       if (this->Context->GetObjectAtId(identifier) != objectBase)
@@ -188,7 +188,7 @@ vtkDeserializer::ConstructorType vtkDeserializer::GetConstructor(
   // is important for classes that use object factory to create the objects.
 
   bool isDisabledOverrideClass = false;
-  for (auto objectFactory : vtk::Range(vtkObjectFactory::GetRegisteredFactories()))
+  for (auto* objectFactory : vtk::Range(vtkObjectFactory::GetRegisteredFactories()))
   {
     for (int i = 0; i < objectFactory->GetNumberOfOverrides(); ++i)
     {
@@ -203,7 +203,7 @@ vtkDeserializer::ConstructorType vtkDeserializer::GetConstructor(
   {
     for (const auto& superClassName : superClassNames)
     {
-      for (auto objectFactory : vtk::Range(vtkObjectFactory::GetRegisteredFactories()))
+      for (auto* objectFactory : vtk::Range(vtkObjectFactory::GetRegisteredFactories()))
       {
         for (int i = 0; i < objectFactory->GetNumberOfOverrides(); ++i)
         {

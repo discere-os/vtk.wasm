@@ -40,8 +40,8 @@ void AllocatePointAttributes(vtkPointData* inPD, vtkPointData* outPD, vtkIdType 
 {
   for (vtkIdType iArr = 0; iArr < inPD->GetNumberOfArrays(); ++iArr)
   {
-    auto inArr = inPD->GetAbstractArray(iArr);
-    auto outArr = outPD->GetAbstractArray(inArr->GetName());
+    auto* inArr = inPD->GetAbstractArray(iArr);
+    auto* outArr = outPD->GetAbstractArray(inArr->GetName());
     if (!outArr)
     {
       vtkGenericWarningMacro(<< inArr->GetName() << " output array is nullptr");
@@ -174,8 +174,8 @@ struct SpatialDensityStrategy : public WeighingStrategy
       vtkNew<vtkCellSizeFilter> cellSizeFilter;
       cellSizeFilter->SetInputData(ds);
       cellSizeFilter->Update();
-      auto output = vtkDataSet::SafeDownCast(cellSizeFilter->GetOutputDataObject(0));
-      auto cData = output->GetCellData();
+      auto* output = vtkDataSet::SafeDownCast(cellSizeFilter->GetOutputDataObject(0));
+      auto* cData = output->GetCellData();
       if (!cData || !cData->HasArray("VertexCount") || !cData->HasArray("Length") ||
         !cData->HasArray("Area") || !cData->HasArray("Volume"))
       {
@@ -379,27 +379,27 @@ void WeightAttributes(vtkPointData* inPD, vtkPointData* outPD, vtkDoubleArray* w
   WeighingWorklet worker;
   for (vtkIdType iArr = 0; iArr < inPD->GetNumberOfArrays(); ++iArr)
   {
-    auto inArr = inPD->GetArray(iArr);
+    auto* inArr = inPD->GetArray(iArr);
     // if not data array check for abstract
     if (!inArr)
     {
-      auto inAbsArr = inPD->GetAbstractArray(iArr);
+      auto* inAbsArr = inPD->GetAbstractArray(iArr);
       if (!inAbsArr)
       {
         vtkGenericWarningMacro("One of the arrays in the point data is nullptr.");
         continue;
       }
-      auto outAbsArr = outPD->GetAbstractArray(inAbsArr->GetName());
+      auto* outAbsArr = outPD->GetAbstractArray(inAbsArr->GetName());
       if (!outAbsArr)
       {
         vtkGenericWarningMacro("Output array " << inAbsArr->GetName() << " is nullptr.");
         continue;
       }
       // if string array go to dedicated path
-      auto inStrArr = vtkStringArray::SafeDownCast(inAbsArr);
+      auto* inStrArr = vtkStringArray::SafeDownCast(inAbsArr);
       if (inStrArr)
       {
-        auto outStrArr = vtkStringArray::SafeDownCast(outAbsArr);
+        auto* outStrArr = vtkStringArray::SafeDownCast(outAbsArr);
         if (!outStrArr)
         {
           vtkGenericWarningMacro("Output array " << inStrArr->GetName()
@@ -412,7 +412,7 @@ void WeightAttributes(vtkPointData* inPD, vtkPointData* outPD, vtkDoubleArray* w
       worker(inAbsArr, outAbsArr, weights, ptMap);
       continue;
     }
-    auto outArr = outPD->GetArray(inArr->GetName());
+    auto* outArr = outPD->GetArray(inArr->GetName());
     if (!outArr)
     {
       vtkGenericWarningMacro(
@@ -421,8 +421,8 @@ void WeightAttributes(vtkPointData* inPD, vtkPointData* outPD, vtkDoubleArray* w
     }
     if (!Dispatcher::Execute(inArr, outArr, worker, weights, ptMap))
     {
-      auto inBitArr = vtkBitArray::SafeDownCast(inArr);
-      auto outBitArr = vtkBitArray::SafeDownCast(outArr);
+      auto* inBitArr = vtkBitArray::SafeDownCast(inArr);
+      auto* outBitArr = vtkBitArray::SafeDownCast(outArr);
       if (inBitArr && outBitArr)
       {
         worker(inBitArr, outBitArr, weights, ptMap);
@@ -581,8 +581,8 @@ int vtkCleanUnstructuredGrid::RequestData(vtkInformation* vtkNotUsed(request),
   ::WeighingStrategyFactory factory;
   auto strategy = factory(static_cast<DataWeighingType>(this->PointDataWeighingStrategy));
   auto weights = strategy->ComputeWeights(input, ptMap);
-  auto inPD = input->GetPointData();
-  auto outPD = output->GetPointData();
+  auto* inPD = input->GetPointData();
+  auto* outPD = output->GetPointData();
   ::AllocatePointAttributes(inPD, outPD, output->GetNumberOfPoints());
   ::WeightAttributes(inPD, outPD, weights, ptMap);
 

@@ -169,7 +169,7 @@ public:
     vtkWindow->SetFrameBlitModeToNoBlit();
     auto loadFunc = [](void*, const char* name) -> vtkOpenGLRenderWindow::VTKOpenGLAPIProc
     {
-      if (auto context = QOpenGLContext::currentContext())
+      if (auto* context = QOpenGLContext::currentContext())
       {
         if (auto* symbol = context->getProcAddress(name))
         {

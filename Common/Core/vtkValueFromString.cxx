@@ -89,7 +89,7 @@ std::size_t FromStringInternal(const char* begin, const char* end, T& output) no
     return 0;
   }
 
-  auto it = begin;
+  const auto* it = begin;
 
   // Handle sign
   bool minus_sign = false;

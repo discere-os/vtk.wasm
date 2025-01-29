@@ -57,7 +57,7 @@ bool IsPChar(char c)
 // Scheme -> Authority -> Path -> Query -> Fragment
 const char* ExtractScheme(const char* uri, const char* end, vtkURIComponent& output)
 {
-  const auto schemeEnd = std::find_if_not(uri, end,
+  const auto* const schemeEnd = std::find_if_not(uri, end,
     [](char c)
     { return std::isalnum(static_cast<unsigned char>(c)) || c == '+' || c == '-' || c == '.'; });
 
@@ -77,7 +77,7 @@ const char* ExtractAuthority(const char* uri, const char* end, vtkURIComponent& 
   {
     uri += 2;
 
-    const auto authEnd =
+    const auto* const authEnd =
       std::find_if(uri, end, [](char c) { return c == '/' || c == '#' || c == '?'; });
 
     output = std::string{ uri, authEnd };
@@ -90,7 +90,7 @@ const char* ExtractAuthority(const char* uri, const char* end, vtkURIComponent& 
 
 const char* ExtractPath(const char* uri, const char* end, vtkURIComponent& output)
 {
-  const auto pathEnd = std::find_if(uri, end, [](char c) { return c == '#' || c == '?'; });
+  const auto* const pathEnd = std::find_if(uri, end, [](char c) { return c == '#' || c == '?'; });
 
   output = std::string{ uri, pathEnd }; // always defined, but may be empty
 
@@ -99,7 +99,7 @@ const char* ExtractPath(const char* uri, const char* end, vtkURIComponent& outpu
 
 const char* ExtractQuery(const char* uri, const char* end, vtkURIComponent& output)
 {
-  const auto queryEnd = std::find_if(uri, end, [](char c) { return c == '#'; });
+  const auto* const queryEnd = std::find_if(uri, end, [](char c) { return c == '#'; });
 
   if (uri == queryEnd) // empty query
   {
@@ -245,14 +245,14 @@ AuthorityInfo ExtractAuthorityInfo(const char* auth, const char* end)
 {
   AuthorityInfo output;
 
-  const auto userInfoEnd = std::find(auth, end, '@');
+  const auto* const userInfoEnd = std::find(auth, end, '@');
   if (userInfoEnd != end) // user info provided
   {
     output.UserInfo = std::string{ auth, userInfoEnd };
     auth = userInfoEnd;
   }
 
-  const auto hostEnd = std::find(auth, end, ':');
+  const auto* const hostEnd = std::find(auth, end, ':');
   output.Host = std::string{ auth, hostEnd };
 
   if (hostEnd != end)
@@ -654,7 +654,7 @@ vtkSmartPointer<vtkURI> vtkURI::Parse(const char* uri, std::size_t size)
     return nullptr;
   }
 
-  const auto end = uri + size;
+  const auto* const end = uri + size;
 
   vtkURIComponent scheme;
   uri = ExtractScheme(uri, end, scheme);

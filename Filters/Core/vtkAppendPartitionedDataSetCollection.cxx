@@ -60,8 +60,8 @@ int vtkAppendPartitionedDataSetCollection::RequestData(vtkInformation* vtkNotUse
     return 1;
   }
   // get the output info object
-  auto input0 = vtkPartitionedDataSetCollection::GetData(inputVector[0], 0);
-  auto output = vtkPartitionedDataSetCollection::GetData(outputVector, 0);
+  auto* input0 = vtkPartitionedDataSetCollection::GetData(inputVector[0], 0);
+  auto* output = vtkPartitionedDataSetCollection::GetData(outputVector, 0);
   if (numInputs == 1)
   {
     // trivial case.
@@ -81,7 +81,7 @@ int vtkAppendPartitionedDataSetCollection::RequestData(vtkInformation* vtkNotUse
   // perform some checks
   for (int i = 1; i < numInputs; ++i)
   {
-    auto inputI = vtkPartitionedDataSetCollection::GetData(inputVector[0], i);
+    auto* inputI = vtkPartitionedDataSetCollection::GetData(inputVector[0], i);
     // check if the number of partitions match
     if (inputI->GetNumberOfPartitionedDataSets() != numPartitions)
     {
@@ -124,7 +124,7 @@ int vtkAppendPartitionedDataSetCollection::RequestData(vtkInformation* vtkNotUse
       vtkErrorMacro("Failed to generate hierarchy for input " << i << ".");
       return 0;
     }
-    auto dataAssemblyI = inputI->GetDataAssembly();
+    auto* dataAssemblyI = inputI->GetDataAssembly();
 
     // check that the hierarchy paths correspond to the same data assembly paths for each PDC
     if (dataAssembly0 && dataAssemblyI)
@@ -168,15 +168,15 @@ int vtkAppendPartitionedDataSetCollection::RequestData(vtkInformation* vtkNotUse
   // append the partitioned datasets
   for (unsigned int j = 0; j < numPartitions; ++j)
   {
-    auto outputPDS = output->GetPartitionedDataSet(j);
+    auto* outputPDS = output->GetPartitionedDataSet(j);
     // initialize the output partitioned dataset
     outputPDS->SetNumberOfPartitions(0);
     if (this->AppendMode == AppendModes::APPEND_PARTITIONS)
     {
       for (int i = 0; i < numInputs; ++i)
       {
-        auto inputI = vtkPartitionedDataSetCollection::GetData(inputVector[0], i);
-        auto inputPDS = inputI->GetPartitionedDataSet(j);
+        auto* inputI = vtkPartitionedDataSetCollection::GetData(inputVector[0], i);
+        auto* inputPDS = inputI->GetPartitionedDataSet(j);
         for (unsigned int k = 0; k < inputPDS->GetNumberOfPartitions(); ++k)
         {
           outputPDS->SetPartition(
@@ -190,10 +190,10 @@ int vtkAppendPartitionedDataSetCollection::RequestData(vtkInformation* vtkNotUse
       auto appendFieldData = [](std::vector<vtkDataObject*> inputDOs,
                                vtkDataObject* outputDO) -> void
       {
-        auto outputFD = outputDO->GetFieldData();
-        for (auto inputDO : inputDOs)
+        auto* outputFD = outputDO->GetFieldData();
+        for (auto* inputDO : inputDOs)
         {
-          auto inputFD = inputDO->GetFieldData();
+          auto* inputFD = inputDO->GetFieldData();
           const int numArrays = inputFD->GetNumberOfArrays();
           for (int a = 0; a < numArrays; ++a)
           {
@@ -210,8 +210,8 @@ int vtkAppendPartitionedDataSetCollection::RequestData(vtkInformation* vtkNotUse
       std::vector<vtkDataObject*> leavesToAppend;
       for (int i = 0; i < numInputs; ++i)
       {
-        auto inputI = vtkPartitionedDataSetCollection::GetData(inputVector[0], i);
-        auto inputPDS = inputI->GetPartitionedDataSet(j);
+        auto* inputI = vtkPartitionedDataSetCollection::GetData(inputVector[0], i);
+        auto* inputPDS = inputI->GetPartitionedDataSet(j);
         for (unsigned int k = 0; k < inputPDS->GetNumberOfPartitions(); ++k)
         {
           if (inputPDS->GetPartitionAsDataObject(k))
@@ -222,7 +222,7 @@ int vtkAppendPartitionedDataSetCollection::RequestData(vtkInformation* vtkNotUse
       }
       // collect the data object types
       std::unordered_set<int> dataObjectTypes;
-      for (auto leaf : leavesToAppend)
+      for (auto* leaf : leavesToAppend)
       {
         dataObjectTypes.insert(leaf->GetDataObjectType());
       }
@@ -259,12 +259,12 @@ int vtkAppendPartitionedDataSetCollection::RequestData(vtkInformation* vtkNotUse
         if (appendSupported)
         {
           appender->SetContainerAlgorithm(this);
-          for (auto leaf : leavesToAppend)
+          for (auto* leaf : leavesToAppend)
           {
             appender->AddInputDataObject(leaf);
           }
           appender->Update();
-          auto outputDO = appender->GetOutputDataObject(0);
+          auto* outputDO = appender->GetOutputDataObject(0);
           if (this->AppendFieldData)
           {
             appendFieldData(leavesToAppend, outputDO);

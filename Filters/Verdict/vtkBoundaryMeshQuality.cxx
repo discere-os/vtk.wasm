@@ -56,13 +56,13 @@ int vtkBoundaryMeshQuality::FillInputPortInformation(int vtkNotUsed(port), vtkIn
 int vtkBoundaryMeshQuality::RequestData(vtkInformation* vtkNotUsed(request),
   vtkInformationVector** inputVector, vtkInformationVector* outputVector)
 {
-  auto input = vtkDataSet::GetData(inputVector[0]);
-  auto output = vtkPolyData::GetData(outputVector);
+  auto* input = vtkDataSet::GetData(inputVector[0]);
+  auto* output = vtkPolyData::GetData(outputVector);
 
-  auto inputUG = vtkUnstructuredGridBase::SafeDownCast(input);
-  auto inputSG = vtkStructuredGrid::SafeDownCast(input);
-  auto inputRG = vtkRectilinearGrid::SafeDownCast(input);
-  auto inputID = vtkImageData::SafeDownCast(input);
+  auto* inputUG = vtkUnstructuredGridBase::SafeDownCast(input);
+  auto* inputSG = vtkStructuredGrid::SafeDownCast(input);
+  auto* inputRG = vtkRectilinearGrid::SafeDownCast(input);
+  auto* inputID = vtkImageData::SafeDownCast(input);
 
   if (inputUG)
   {
@@ -107,7 +107,7 @@ int vtkBoundaryMeshQuality::RequestData(vtkInformation* vtkNotUsed(request),
   geometryFilter->Update();
   output->ShallowCopy(geometryFilter->GetOutput());
 
-  const auto originalCellIds = vtkIdTypeArray::FastDownCast(
+  auto* const originalCellIds = vtkIdTypeArray::FastDownCast(
     output->GetCellData()->GetArray(geometryFilter->GetOriginalCellIdsName()));
   if (!originalCellIds)
   {
@@ -123,7 +123,7 @@ int vtkBoundaryMeshQuality::RequestData(vtkInformation* vtkNotUsed(request),
   surfaceCellCentersFilter->CopyArraysOff();
   surfaceCellCentersFilter->VertexCellsOff();
   surfaceCellCentersFilter->Update();
-  auto outputCellCenters =
+  auto* outputCellCenters =
     vtkDoubleArray::SafeDownCast(surfaceCellCentersFilter->GetOutput()->GetPoints()->GetData());
   if (!outputCellCenters)
   {
@@ -146,7 +146,7 @@ int vtkBoundaryMeshQuality::RequestData(vtkInformation* vtkNotUsed(request),
   volumeCellCentersFilter->CopyArraysOff();
   volumeCellCentersFilter->VertexCellsOff();
   volumeCellCentersFilter->Update();
-  auto inputCellCenters =
+  auto* inputCellCenters =
     vtkDoubleArray::SafeDownCast(volumeCellCentersFilter->GetOutput()->GetPoints()->GetData());
   if (!inputCellCenters)
   {
@@ -188,8 +188,8 @@ int vtkBoundaryMeshQuality::RequestData(vtkInformation* vtkNotUsed(request),
             }
           }
           const auto originalCellId = originalCellIds->GetValue(cellId);
-          const auto faceCenter = outputCellCenters->GetPointer(3 * cellId);
-          const auto cellCenter = inputCellCenters->GetPointer(3 * originalCellId);
+          auto* const faceCenter = outputCellCenters->GetPointer(3 * cellId);
+          auto* const cellCenter = inputCellCenters->GetPointer(3 * originalCellId);
           distanceArray[cellId] =
             std::sqrt(vtkMath::Distance2BetweenPoints(faceCenter, cellCenter));
         }
@@ -224,7 +224,7 @@ int vtkBoundaryMeshQuality::RequestData(vtkInformation* vtkNotUsed(request),
 
   if (this->DistanceFromCellCenterToFacePlane)
   {
-    const auto outputNormals = vtkFloatArray::FastDownCast(output->GetCellData()->GetNormals());
+    auto* const outputNormals = vtkFloatArray::FastDownCast(output->GetCellData()->GetNormals());
     if (!outputNormals)
     {
       vtkErrorMacro("Failed to get output normals.");
@@ -257,8 +257,8 @@ int vtkBoundaryMeshQuality::RequestData(vtkInformation* vtkNotUsed(request),
           }
           const auto originalCellId = originalCellIds->GetValue(cellId);
           outputNormals->GetTuple(cellId, faceNormal);
-          const auto faceCenter = outputCellCenters->GetPointer(3 * cellId);
-          const auto cellCenter = inputCellCenters->GetPointer(3 * originalCellId);
+          auto* const faceCenter = outputCellCenters->GetPointer(3 * cellId);
+          auto* const cellCenter = inputCellCenters->GetPointer(3 * originalCellId);
           distanceArray[cellId] = vtkPlane::DistanceToPlane(faceCenter, faceNormal, cellCenter);
         }
       });
@@ -272,7 +272,7 @@ int vtkBoundaryMeshQuality::RequestData(vtkInformation* vtkNotUsed(request),
 
   if (this->AngleFaceNormalAndCellCenterToFaceCenterVector)
   {
-    const auto outputNormals = vtkFloatArray::FastDownCast(output->GetCellData()->GetNormals());
+    auto* const outputNormals = vtkFloatArray::FastDownCast(output->GetCellData()->GetNormals());
     if (!outputNormals)
     {
       vtkErrorMacro("Failed to get output normals.");
@@ -307,8 +307,8 @@ int vtkBoundaryMeshQuality::RequestData(vtkInformation* vtkNotUsed(request),
             }
           }
           const auto originalCellId = originalCellIds->GetValue(cellId);
-          const auto faceCenter = outputCellCenters->GetPointer(3 * cellId);
-          const auto cellCenter = inputCellCenters->GetPointer(3 * originalCellId);
+          auto* const faceCenter = outputCellCenters->GetPointer(3 * cellId);
+          auto* const cellCenter = inputCellCenters->GetPointer(3 * originalCellId);
           outputNormals->GetTuple(cellId, normal);
           // compute normal from cell center to face center
           vtkMath::Subtract(faceCenter, cellCenter, cellCenterToFaceCenterVector);

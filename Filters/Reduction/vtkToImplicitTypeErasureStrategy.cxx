@@ -127,7 +127,7 @@ struct TypeErasureReductor
     auto maxElem = pair.second;
     VType span = *maxElem - *minElem;
     double nBytes = static_cast<double>(vtkMath::CeilLog2(span)) / 8.0;
-    auto itSize = std::upper_bound(BYTE_SIZES.begin(), BYTE_SIZES.end(), nBytes);
+    const auto* itSize = std::upper_bound(BYTE_SIZES.begin(), BYTE_SIZES.end(), nBytes);
     switch (*itSize)
     {
       case 1:

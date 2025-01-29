@@ -444,7 +444,7 @@ struct ExtractCells
       {
         break;
       }
-      auto& batch = this->Batches[batchNum];
+      const auto& batch = this->Batches[batchNum];
 
       vtkIdType* cellMap = this->CellMap + batch.BeginId;
       vtkIdType cellConnIdx = batch.Data.CellsConnectivityOffset;

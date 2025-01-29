@@ -96,11 +96,11 @@ struct RemapPointIdsWorker
 bool CopyConnectivity(vtkUnstructuredGrid* input, vtkUnstructuredGrid* output,
   const std::vector<vtkIdType>& pointMap, vtkRemoveUnusedPoints* filter)
 {
-  auto inCellArray = input->GetCells();
-  auto inConnectivity = inCellArray->GetConnectivityArray();
-  auto inOffsets = inCellArray->GetOffsetsArray();
-  auto inFaces = input->GetPolyhedronFaces();
-  auto inFaceLocations = input->GetPolyhedronFaceLocations();
+  auto* inCellArray = input->GetCells();
+  auto* inConnectivity = inCellArray->GetConnectivityArray();
+  auto* inOffsets = inCellArray->GetOffsetsArray();
+  auto* inFaces = input->GetPolyhedronFaces();
+  auto* inFaceLocations = input->GetPolyhedronFaceLocations();
 
   vtkSmartPointer<vtkDataArray> outConnectivity;
   outConnectivity.TakeReference(inConnectivity->NewInstance());
@@ -118,7 +118,7 @@ bool CopyConnectivity(vtkUnstructuredGrid* input, vtkUnstructuredGrid* output,
   vtkSmartPointer<vtkCellArray> outFaces;
   if (inFaces)
   {
-    auto inFacesConnectivity = inFaces->GetConnectivityArray();
+    auto* inFacesConnectivity = inFaces->GetConnectivityArray();
     vtkSmartPointer<vtkDataArray> outFacesConnectivity;
     outFacesConnectivity.TakeReference(inFacesConnectivity->NewInstance());
     outFacesConnectivity->SetNumberOfComponents(inFacesConnectivity->GetNumberOfComponents());
@@ -162,8 +162,8 @@ vtkRemoveUnusedPoints::~vtkRemoveUnusedPoints()
 int vtkRemoveUnusedPoints::RequestData(vtkInformation* vtkNotUsed(request),
   vtkInformationVector** inputVector, vtkInformationVector* outputVector)
 {
-  auto input = vtkUnstructuredGrid::GetData(inputVector[0], 0);
-  auto output = vtkUnstructuredGrid::GetData(outputVector, 0);
+  auto* input = vtkUnstructuredGrid::GetData(inputVector[0], 0);
+  auto* output = vtkUnstructuredGrid::GetData(outputVector, 0);
   const auto numPoints = input->GetNumberOfPoints();
   const auto numCells = input->GetNumberOfCells();
   output->GetPointData()->CopyAllOn();

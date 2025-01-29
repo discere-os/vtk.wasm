@@ -1113,19 +1113,19 @@ bool vtkAxisAlignedTransformFilter::Dispatch(
     int rotationMatrix[3][3];
     this->GetRotationMatrix(RotationAxis, RotationAngle, rotationMatrix);
 
-    if (auto imgData = vtkImageData::SafeDownCast(inputDataObject))
+    if (auto* imgData = vtkImageData::SafeDownCast(inputDataObject))
     {
-      auto output = vtkImageData::SafeDownCast(outputDataObject);
+      auto* output = vtkImageData::SafeDownCast(outputDataObject);
       return this->ProcessImageData(imgData, output, rotationMatrix);
     }
-    else if (auto rg = vtkRectilinearGrid::SafeDownCast(inputDataObject))
+    else if (auto* rg = vtkRectilinearGrid::SafeDownCast(inputDataObject))
     {
-      auto output = vtkRectilinearGrid::SafeDownCast(outputDataObject);
+      auto* output = vtkRectilinearGrid::SafeDownCast(outputDataObject);
       return this->ProcessRectilinearGrid(rg, output, rotationMatrix);
     }
-    else if (auto htg = vtkHyperTreeGrid::SafeDownCast(inputDataObject))
+    else if (auto* htg = vtkHyperTreeGrid::SafeDownCast(inputDataObject))
     {
-      auto output = vtkHyperTreeGrid::SafeDownCast(outputDataObject);
+      auto* output = vtkHyperTreeGrid::SafeDownCast(outputDataObject);
       return this->ProcessHTG(htg, output, rotationMatrix);
     }
     else

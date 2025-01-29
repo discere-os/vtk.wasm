@@ -300,7 +300,7 @@ public:
         if ((i + j) % 2)
         {
           void* dptr = this->WordsTexture->GetScalarPointer(i, j, 0);
-          auto ptr = reinterpret_cast<unsigned char*>(dptr);
+          auto* ptr = reinterpret_cast<unsigned char*>(dptr);
           ptr[0] = 255;
           ptr[1] = 0;
           ptr[2] = 0;

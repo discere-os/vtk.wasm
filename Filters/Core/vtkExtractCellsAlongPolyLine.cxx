@@ -608,8 +608,8 @@ int ExtractCells(vtkExtractCellsAlongPolyLine* self, vtkDataSet* input, vtkPoint
   locator->SetDataSet(input);
   locator->BuildLocator();
 
-  auto linesUG = vtkUnstructuredGrid::SafeDownCast(lines);
-  auto linesPD = vtkPolyData::SafeDownCast(lines);
+  auto* linesUG = vtkUnstructuredGrid::SafeDownCast(lines);
+  auto* linesPD = vtkPolyData::SafeDownCast(lines);
 
   if (!linesUG && !linesPD)
   {
@@ -627,7 +627,7 @@ int ExtractCells(vtkExtractCellsAlongPolyLine* self, vtkDataSet* input, vtkPoint
 
   vtkUnsignedCharArray* lineCellTypes = linesUG ? linesUG->GetCellTypesArray() : nullptr;
 
-  auto inputUG = vtkUnstructuredGrid::SafeDownCast(input);
+  auto* inputUG = vtkUnstructuredGrid::SafeDownCast(input);
 
   // We take a fast path when input is an unstructured grid, as we can read the cell arrays directly
   // on intersected cells.
@@ -682,7 +682,7 @@ int ExtractCells(vtkExtractCellsAlongPolyLine* self, vtkDataSet* input, vtkPoint
     inputToOutputPointIdMap.insert({ sortedIntersectedCellPointIds->GetId(pointId), pointId });
   }
 
-  auto inputPS = vtkPointSet::SafeDownCast(input);
+  auto* inputPS = vtkPointSet::SafeDownCast(input);
   vtkPoints* inputPoints = inputPS ? inputPS->GetPoints() : nullptr;
 
   // Handling of output points precision
@@ -837,9 +837,9 @@ int vtkExtractCellsAlongPolyLine::RequestData(
     return 0;
   }
 
-  auto input = vtkDataSet::SafeDownCast(inputInfo->Get(vtkDataObject::DATA_OBJECT()));
-  auto linesPS = vtkPointSet::SafeDownCast(samplerInfo->Get(vtkDataObject::DATA_OBJECT()));
-  auto output = vtkUnstructuredGrid::SafeDownCast(outInfo->Get(vtkDataObject::DATA_OBJECT()));
+  auto* input = vtkDataSet::SafeDownCast(inputInfo->Get(vtkDataObject::DATA_OBJECT()));
+  auto* linesPS = vtkPointSet::SafeDownCast(samplerInfo->Get(vtkDataObject::DATA_OBJECT()));
+  auto* output = vtkUnstructuredGrid::SafeDownCast(outInfo->Get(vtkDataObject::DATA_OBJECT()));
 
   if (!output || !input || !linesPS)
   {
@@ -848,11 +848,11 @@ int vtkExtractCellsAlongPolyLine::RequestData(
   }
 
   vtkCellArray* cells;
-  if (auto linesPD = vtkPolyData::SafeDownCast(linesPS))
+  if (auto* linesPD = vtkPolyData::SafeDownCast(linesPS))
   {
     cells = linesPD->GetLines();
   }
-  else if (auto linesUG = vtkUnstructuredGrid::SafeDownCast(linesPS))
+  else if (auto* linesUG = vtkUnstructuredGrid::SafeDownCast(linesPS))
   {
     cells = linesUG->GetCells();
   }

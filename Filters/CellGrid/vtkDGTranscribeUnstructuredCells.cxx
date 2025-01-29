@@ -541,7 +541,7 @@ bool vtkDGTranscribeUnstructuredCells::TranscribeMatchingCells(
   auto* shape = query->Output->GetShapeAttribute();
   if (shape)
   {
-    auto coords = query->Output->GetAttributes("coordinates"_hash)->GetVectors();
+    auto* coords = query->Output->GetAttributes("coordinates"_hash)->GetVectors();
     vtkCellAttribute::CellTypeInfo cellTypeInfo;
     cellTypeInfo.DOFSharing = "CG"_token;
     cellTypeInfo.FunctionSpace = "HGRAD"_token;

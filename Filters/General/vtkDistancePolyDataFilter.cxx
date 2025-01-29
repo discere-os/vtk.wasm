@@ -159,7 +159,7 @@ void vtkDistancePolyDataFilter::GetPolyDataDistance(vtkPolyData* mesh, vtkPolyDa
     vtkSMPTools::For(0, numCells,
       [&](vtkIdType begin, vtkIdType end)
       {
-        auto cell = TLCell.Local();
+        auto* cell = TLCell.Local();
         int subId;
         double pcoords[3], x[3], weights[VTK_MAXIMUM_NUMBER_OF_POINTS];
         for (vtkIdType cellId = begin; cellId < end; cellId++)

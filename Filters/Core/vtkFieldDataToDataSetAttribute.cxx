@@ -151,7 +151,7 @@ int vtkFieldDataToDataSetAttribute::RequestData(
     {
       outAttribute->AddArray(forwarder.Result);
     }
-    else if (auto stringArray =
+    else if (auto* stringArray =
                vtkStringArray::SafeDownCast(originFieldData->GetAbstractArray(idx)))
     {
       vtkWarningMacro("string arrays are not supported, skipping " << stringArray->GetName());

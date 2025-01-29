@@ -1019,7 +1019,7 @@ int vtk3DLinearGridCrinkleExtractor::RequestData(
       {
         break;
       }
-      auto ds = inIter->GetCurrentDataObject();
+      auto* ds = inIter->GetCurrentDataObject();
       if ((grid = vtkUnstructuredGrid::SafeDownCast(ds)))
       {
         output = vtkUnstructuredGrid::New();
@@ -1053,8 +1053,8 @@ int vtk3DLinearGridCrinkleExtractor::GetOutputPointsPrecision() const
 //------------------------------------------------------------------------------
 bool vtk3DLinearGridCrinkleExtractor::CanFullyProcessDataObject(vtkDataObject* object)
 {
-  auto ug = vtkUnstructuredGrid::SafeDownCast(object);
-  auto cd = vtkCompositeDataSet::SafeDownCast(object);
+  auto* ug = vtkUnstructuredGrid::SafeDownCast(object);
+  auto* cd = vtkCompositeDataSet::SafeDownCast(object);
 
   if (ug)
   {
@@ -1084,7 +1084,7 @@ bool vtk3DLinearGridCrinkleExtractor::CanFullyProcessDataObject(vtkDataObject* o
     iter->SkipEmptyNodesOn();
     for (iter->InitTraversal(); !iter->IsDoneWithTraversal(); iter->GoToNextItem())
     {
-      auto leafDS = iter->GetCurrentDataObject();
+      auto* leafDS = iter->GetCurrentDataObject();
       if (!CanFullyProcessDataObject(leafDS))
       {
         supported = false;

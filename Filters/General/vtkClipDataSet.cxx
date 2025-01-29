@@ -575,7 +575,7 @@ void vtkClipDataSet::FillIntactCells(vtkDataSet* input, int numOutputs,
   vtkSmartPointer<vtkCellArray> conn[2], vtkCellData* outCD[2], vtkCellData* inCD,
   vtkSmartPointer<vtkUnsignedCharArray> types[2])
 {
-  auto ug = vtkUnstructuredGrid::SafeDownCast(input);
+  auto* ug = vtkUnstructuredGrid::SafeDownCast(input);
   vtkSmartPointer<vtkGenericCell> cell = vtkSmartPointer<vtkGenericCell>::New();
   for (int i = 0; i < numOutputs; ++i)
   {

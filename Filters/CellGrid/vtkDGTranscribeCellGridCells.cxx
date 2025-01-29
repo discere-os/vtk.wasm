@@ -220,10 +220,10 @@ void vtkDGTranscribeCellGridCells::GenerateConnectivity(
   auto* locator = request->GetLocator();
   auto& pointMap = request->GetConnectivityTransform(cellTypeToken);
   auto& pointCounts = request->GetConnectivityCount();
-  auto shapeAtt = request->GetInput()->GetShapeAttribute();
+  auto* shapeAtt = request->GetInput()->GetShapeAttribute();
   auto shapeInfo = shapeAtt->GetCellTypeInfo(cellTypeToken);
-  auto shapePoints = shapeInfo.GetArrayForRoleAs<vtkDataArray>("values"_token);
-  auto shapeConn = shapeInfo.GetArrayForRoleAs<vtkDataArray>("connectivity"_token);
+  auto* shapePoints = shapeInfo.GetArrayForRoleAs<vtkDataArray>("values"_token);
+  auto* shapeConn = shapeInfo.GetArrayForRoleAs<vtkDataArray>("connectivity"_token);
   // Insert points, add to map, and write output-cell connectivity
   // NB: We currently assume the shape attribute uses a constant (vertices) or HGRAD
   //     function space. If not, we would need to interpolate values here instead of
@@ -331,7 +331,7 @@ void vtkDGTranscribeCellGridCells::GeneratePointData(
     //       (by creating cell-data, not point-data, arrays).
     auto* outputArray = request->GetOutputArray(inCellAtt);
     auto rawCalc = interpolateProto->PrepareForGrid(cellType, inCellAtt);
-    auto dgCalc = vtkDGInterpolateCalculator::SafeDownCast(rawCalc);
+    auto* dgCalc = vtkDGInterpolateCalculator::SafeDownCast(rawCalc);
     vtkNew<vtkDoubleArray> interpResult;
     int nc = inCellAtt->GetNumberOfComponents();
     interpResult->SetNumberOfComponents(nc);

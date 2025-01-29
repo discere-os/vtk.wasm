@@ -34,7 +34,7 @@ static nlohmann::json Serialize_vtkColorTransferFunction(
   state["ColorSpace"] = object->GetColorSpace();
   state["HSVWrap"] = object->GetHSVWrap();
   state["Scale"] = object->GetScale();
-  if (auto ptr = object->GetNanColor())
+  if (auto* ptr = object->GetNanColor())
   {
     auto& dst = state["NanColor"] = json::array();
     for (int i = 0; i < 3; ++i)
@@ -43,7 +43,7 @@ static nlohmann::json Serialize_vtkColorTransferFunction(
     }
   }
   state["NanOpacity"] = object->GetNanOpacity();
-  if (auto ptr = object->GetBelowRangeColor())
+  if (auto* ptr = object->GetBelowRangeColor())
   {
     auto& dst = state["BelowRangeColor"] = json::array();
     for (int i = 0; i < 3; ++i)
@@ -52,7 +52,7 @@ static nlohmann::json Serialize_vtkColorTransferFunction(
     }
   }
   state["UseBelowRangeColor"] = object->GetUseBelowRangeColor();
-  if (auto ptr = object->GetAboveRangeColor())
+  if (auto* ptr = object->GetAboveRangeColor())
   {
     auto& dst = state["AboveRangeColor"] = json::array();
     for (int i = 0; i < 3; ++i)

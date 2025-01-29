@@ -1020,44 +1020,44 @@ bool vtkAxisAlignedReflectionFilter::ProcessLeaf(
   }
   vtkMath::TensorFromSymmetricTensor(mirrorSymmetricTensorDir, mirrorTensorDir);
 
-  if (auto ug = vtkUnstructuredGrid::SafeDownCast(inputDataObject))
+  if (auto* ug = vtkUnstructuredGrid::SafeDownCast(inputDataObject))
   {
-    auto output = vtkUnstructuredGrid::SafeDownCast(outputDataObject);
+    auto* output = vtkUnstructuredGrid::SafeDownCast(outputDataObject);
     vtkReflectionUtilities::ProcessUnstructuredGrid(ug, output, constant, mirrorDir,
       mirrorSymmetricTensorDir, mirrorTensorDir, false, this->ReflectAllInputArrays, this);
   }
-  else if (auto imgData = vtkImageData::SafeDownCast(inputDataObject))
+  else if (auto* imgData = vtkImageData::SafeDownCast(inputDataObject))
   {
-    auto output = vtkImageData::SafeDownCast(outputDataObject);
+    auto* output = vtkImageData::SafeDownCast(outputDataObject);
     ProcessImageData(
       imgData, output, constant, mirrorDir, mirrorSymmetricTensorDir, mirrorTensorDir);
   }
-  else if (auto rg = vtkRectilinearGrid::SafeDownCast(inputDataObject))
+  else if (auto* rg = vtkRectilinearGrid::SafeDownCast(inputDataObject))
   {
-    auto output = vtkRectilinearGrid::SafeDownCast(outputDataObject);
+    auto* output = vtkRectilinearGrid::SafeDownCast(outputDataObject);
     ProcessRectilinearGrid(
       rg, output, constant, mirrorDir, mirrorSymmetricTensorDir, mirrorTensorDir);
   }
-  else if (auto esg = vtkExplicitStructuredGrid::SafeDownCast(inputDataObject))
+  else if (auto* esg = vtkExplicitStructuredGrid::SafeDownCast(inputDataObject))
   {
-    auto output = vtkExplicitStructuredGrid::SafeDownCast(outputDataObject);
+    auto* output = vtkExplicitStructuredGrid::SafeDownCast(outputDataObject);
     ProcessExplicitStructuredGrid(
       esg, output, constant, mirrorDir, mirrorSymmetricTensorDir, mirrorTensorDir);
   }
-  else if (auto sg = vtkStructuredGrid::SafeDownCast(inputDataObject))
+  else if (auto* sg = vtkStructuredGrid::SafeDownCast(inputDataObject))
   {
-    auto output = vtkStructuredGrid::SafeDownCast(outputDataObject);
+    auto* output = vtkStructuredGrid::SafeDownCast(outputDataObject);
     ProcessStructuredGrid(
       sg, output, constant, mirrorDir, mirrorSymmetricTensorDir, mirrorTensorDir);
   }
-  else if (auto pd = vtkPolyData::SafeDownCast(inputDataObject))
+  else if (auto* pd = vtkPolyData::SafeDownCast(inputDataObject))
   {
-    auto output = vtkPolyData::SafeDownCast(outputDataObject);
+    auto* output = vtkPolyData::SafeDownCast(outputDataObject);
     ProcessPolyData(pd, output, constant, mirrorDir, mirrorSymmetricTensorDir, mirrorTensorDir);
   }
-  else if (auto htg = vtkHyperTreeGrid::SafeDownCast(inputDataObject))
+  else if (auto* htg = vtkHyperTreeGrid::SafeDownCast(inputDataObject))
   {
-    auto output = vtkHyperTreeGrid::SafeDownCast(outputDataObject);
+    auto* output = vtkHyperTreeGrid::SafeDownCast(outputDataObject);
     ProcessHtg(htg, output, mirrorDir, mirrorSymmetricTensorDir, mirrorTensorDir);
   }
   else

@@ -30,7 +30,7 @@ struct ThreadedCheckingWorklet
   template <class Iterator>
   void operator()(Iterator begin, Iterator end)
   {
-    for (auto it = begin; it != end; ++it)
+    for (auto* it = begin; it != end; ++it)
     {
       if (std::abs(static_cast<double>(*it - this->Value)) > this->Tolerance)
       {

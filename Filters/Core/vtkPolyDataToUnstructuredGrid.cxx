@@ -77,7 +77,7 @@ struct BuildCellTypesImpl
     vtkSMPTools::For(0, numCells,
       [&](vtkIdType begin, vtkIdType end)
       {
-        auto types = cellTypes->GetPointer(offset);
+        auto* types = cellTypes->GetPointer(offset);
         for (vtkIdType cellId = begin; cellId < end; ++cellId)
         {
           types[cellId] = static_cast<unsigned char>(typer(state.GetCellSize(cellId)));
@@ -103,7 +103,7 @@ struct BuildConnectivityImpl
       [&](vtkIdType begin, vtkIdType end)
       {
         auto inConnPtr = inConnectivity->GetPointer(0);
-        auto outConnPtr = outConnectivity->GetPointer(connectivityOffset);
+        auto* outConnPtr = outConnectivity->GetPointer(connectivityOffset);
         std::copy(inConnPtr + begin, inConnPtr + end, outConnPtr + begin);
       });
     // transform offset values
@@ -111,7 +111,7 @@ struct BuildConnectivityImpl
       [&](vtkIdType begin, vtkIdType end)
       {
         auto inOffPtr = inOffsets->GetPointer(0);
-        auto outOffPtr = outOffSets->GetPointer(offset);
+        auto* outOffPtr = outOffSets->GetPointer(offset);
         std::transform(inOffPtr + begin, inOffPtr + end, outOffPtr + begin,
           [&connectivityOffset](IdType val) -> vtkIdType { return val + connectivityOffset; });
       });
@@ -123,8 +123,8 @@ struct BuildConnectivityImpl
 int vtkPolyDataToUnstructuredGrid::RequestData(
   vtkInformation*, vtkInformationVector** inputVector, vtkInformationVector* outputVector)
 {
-  auto input = vtkPolyData::GetData(inputVector[0], 0);
-  auto output = vtkUnstructuredGrid::GetData(outputVector, 0);
+  auto* input = vtkPolyData::GetData(inputVector[0], 0);
+  auto* output = vtkUnstructuredGrid::GetData(outputVector, 0);
 
   if (!input || input->GetNumberOfPoints() == 0)
   {

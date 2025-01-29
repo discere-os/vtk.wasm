@@ -261,7 +261,7 @@ static void vtkWrapSerDes_WriteArgumentDeserializer(
   if (isVTKSmartPointer || (isVTKObject && isPointer))
   {
     fprintf(fp,
-      "    auto arg_%d = "
+      "    auto* arg_%d = "
       "reinterpret_cast<%s*>(objectFromContext%d.GetPointer());\n",
       paramId, className, paramId);
     free(className);
@@ -822,7 +822,7 @@ void vtkWrapSerDes_DefineFunctions(FILE* fp, ClassInfo* classInfo, const Hierarc
       "\'%s::%s\' takes the specified arguments.\") + args.dump();\n",
       classInfo->Name, theFunc->Name);
     fprintf(fp, "  result[\"Success\"] = false;\n");
-    fprintf(fp, "  auto context = invoker->GetContext();\n");
+    fprintf(fp, "  auto* context = invoker->GetContext();\n");
     fprintf(fp, "  (void)context;\n");
     fprintf(fp, "  (void)object;\n");
     fprintf(fp, "  (void)args;\n");

@@ -32,15 +32,15 @@ int vtkConvertToMultiBlockDataSet::FillInputPortInformation(int /*port*/, vtkInf
 int vtkConvertToMultiBlockDataSet::RequestData(
   vtkInformation*, vtkInformationVector** inputVector, vtkInformationVector* outputVector)
 {
-  auto input = vtkDataObject::GetData(inputVector[0], 0);
-  auto output = vtkMultiBlockDataSet::GetData(outputVector, 0);
+  auto* input = vtkDataObject::GetData(inputVector[0], 0);
+  auto* output = vtkMultiBlockDataSet::GetData(outputVector, 0);
   return this->Execute(input, output) ? 1 : 0;
 }
 
 //----------------------------------------------------------------------------
 bool vtkConvertToMultiBlockDataSet::Execute(vtkDataObject* input, vtkMultiBlockDataSet* output)
 {
-  if (auto inputCD = vtkCompositeDataSet::SafeDownCast(input))
+  if (auto* inputCD = vtkCompositeDataSet::SafeDownCast(input))
   {
     output->CopyStructure(inputCD);
     auto iter = vtk::TakeSmartPointer(inputCD->NewIterator());

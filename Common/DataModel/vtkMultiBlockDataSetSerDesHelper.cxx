@@ -25,7 +25,7 @@ static nlohmann::json Serialize_vtkMultiBlockDataSet(
 {
   using json = nlohmann::json;
   json state;
-  auto object = vtkMultiBlockDataSet::SafeDownCast(objectBase);
+  auto* object = vtkMultiBlockDataSet::SafeDownCast(objectBase);
   if (auto f = serializer->GetHandler(typeid(vtkMultiBlockDataSet::Superclass)))
   {
     state = f(object, serializer);
@@ -53,7 +53,7 @@ static void Deserialize_vtkMultiBlockDataSet(
   const nlohmann::json& state, vtkObjectBase* objectBase, vtkDeserializer* deserializer)
 {
   using json = nlohmann::json;
-  auto object = vtkMultiBlockDataSet::SafeDownCast(objectBase);
+  auto* object = vtkMultiBlockDataSet::SafeDownCast(objectBase);
   if (auto f = deserializer->GetHandler(typeid(vtkMultiBlockDataSet::Superclass)))
   {
     f(state, object, deserializer);

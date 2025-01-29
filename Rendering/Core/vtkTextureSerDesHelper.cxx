@@ -26,7 +26,7 @@ static nlohmann::json Serialize_vtkTexture(vtkObjectBase* objectBase, vtkSeriali
 {
   using json = nlohmann::json;
   json state;
-  auto object = vtkTexture::SafeDownCast(objectBase);
+  auto* object = vtkTexture::SafeDownCast(objectBase);
   if (auto f = serializer->GetHandler(typeid(vtkTexture::Superclass)))
   {
     state = f(object, serializer);
@@ -53,7 +53,7 @@ static nlohmann::json Serialize_vtkTexture(vtkObjectBase* objectBase, vtkSeriali
 
   state["CubeMap"] = object->GetCubeMap();
   state["UseSRGBColorSpace"] = object->GetUseSRGBColorSpace();
-  if (auto ptr = object->GetBorderColor())
+  if (auto* ptr = object->GetBorderColor())
   {
     auto& dst = state["BorderColor"] = json::array();
     for (int i = 0; i < 4; ++i)
@@ -68,7 +68,7 @@ static nlohmann::json Serialize_vtkTexture(vtkObjectBase* objectBase, vtkSeriali
 static void Deserialize_vtkTexture(
   const nlohmann::json& state, vtkObjectBase* objectBase, vtkDeserializer* deserializer)
 {
-  auto object = vtkTexture::SafeDownCast(objectBase);
+  auto* object = vtkTexture::SafeDownCast(objectBase);
   // Cubemap property changes the number of input ports.
   // deserialize it before Deserialize_vtkAlgorithm gets to see the state.
   VTK_DESERIALIZE_VALUE_FROM_STATE(CubeMap, bool, state, object);

@@ -33,7 +33,7 @@ template <typename ValueType, typename ArrayTypeX, typename ArrayTypeY, typename
 void vtkStructuredTPointBackend<ValueType, ArrayTypeX, ArrayTypeY, ArrayTypeZ, DataDescription,
   UseDirMatrix>::TransformIndexToPhysicalPoint(int i, int j, int k, ValueType* out) const
 {
-  auto mdata = this->IndexToPhysicalMatrix.data();
+  const auto* mdata = this->IndexToPhysicalMatrix.data();
   out[0] = mdata[0] * i + mdata[1] * j + mdata[2] * k + mdata[3];
   out[1] = mdata[4] * i + mdata[5] * j + mdata[6] * k + mdata[7];
   out[2] = mdata[8] * i + mdata[9] * j + mdata[10] * k + mdata[11];

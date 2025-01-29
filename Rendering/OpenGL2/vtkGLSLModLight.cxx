@@ -44,7 +44,7 @@ void vtkGLSLModLight::PrintSelf(ostream& os, vtkIndent indent)
 vtkGLSLModLight::LightStatsBasic vtkGLSLModLight::GetBasicLightStats(
   vtkOpenGLRenderer* renderer, vtkActor* actor)
 {
-  auto property = actor->GetProperty();
+  auto* property = actor->GetProperty();
   const bool lightsEnabled = property->GetLighting();
   // if lighting is enabled, get the lighting information from opengl renderer.
   LightStatsBasic stats = {};
@@ -85,7 +85,7 @@ bool vtkGLSLModLight::ReplaceShaderValues(vtkOpenGLRenderer* renderer, std::stri
   }
 
   // Generate code to handle different types of lights.
-  auto info = actor->GetPropertyKeys();
+  auto* info = actor->GetPropertyKeys();
   if (info && info->Has(vtkLightingMapPass::RENDER_NORMALS()))
   {
     vtkShaderProgram::Substitute(fragmentShader, "//VTK::Light::Impl",
@@ -766,7 +766,7 @@ bool vtkGLSLModLight::SetShaderParameters(vtkOpenGLRenderer* renderer, vtkShader
   program->SetUniform3f("color_specular", ppty->GetSpecularColor());
   program->SetUniformi("enable_specular", ppty->GetLighting());
   program->SetUniformf("power_specular", ppty->GetSpecularPower());
-  if (auto bfPpty = actor->GetBackfaceProperty())
+  if (auto* bfPpty = actor->GetBackfaceProperty())
   {
     program->SetUniformf("intensity_opacity_bf", bfPpty->GetOpacity());
     program->SetUniformf("intensity_ambient_bf", bfPpty->GetAmbient());

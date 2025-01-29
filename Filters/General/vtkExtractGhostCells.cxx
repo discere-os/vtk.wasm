@@ -41,8 +41,8 @@ int vtkExtractGhostCells::FillInputPortInformation(int vtkNotUsed(port), vtkInfo
 int vtkExtractGhostCells::RequestData(
   vtkInformation*, vtkInformationVector** inputVector, vtkInformationVector* outputVector)
 {
-  auto inputDO = vtkDataObject::GetData(inputVector[0], 0);
-  auto outputUG = vtkUnstructuredGrid::GetData(outputVector, 0);
+  auto* inputDO = vtkDataObject::GetData(inputVector[0], 0);
+  auto* outputUG = vtkUnstructuredGrid::GetData(outputVector, 0);
 
   if (!inputDO)
   {

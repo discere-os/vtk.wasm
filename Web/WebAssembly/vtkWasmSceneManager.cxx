@@ -64,10 +64,10 @@ void vtkWasmSceneManager::PrintSelf(ostream& os, vtkIndent indent)
 //-------------------------------------------------------------------------------
 bool vtkWasmSceneManager::SetSize(vtkTypeUInt32 identifier, int width, int height)
 {
-  auto object = this->GetObjectAtId(identifier);
-  if (auto renderWindow = vtkRenderWindow::SafeDownCast(object))
+  auto* object = this->GetObjectAtId(identifier);
+  if (auto* renderWindow = vtkRenderWindow::SafeDownCast(object))
   {
-    if (auto iren = renderWindow->GetInteractor())
+    if (auto* iren = renderWindow->GetInteractor())
     {
       iren->UpdateSize(width, height);
       return true;
@@ -79,8 +79,8 @@ bool vtkWasmSceneManager::SetSize(vtkTypeUInt32 identifier, int width, int heigh
 //-------------------------------------------------------------------------------
 bool vtkWasmSceneManager::Render(vtkTypeUInt32 identifier)
 {
-  auto object = this->GetObjectAtId(identifier);
-  if (auto renderWindow = vtkRenderWindow::SafeDownCast(object))
+  auto* object = this->GetObjectAtId(identifier);
+  if (auto* renderWindow = vtkRenderWindow::SafeDownCast(object))
   {
     renderWindow->Render();
     return true;
@@ -91,7 +91,7 @@ bool vtkWasmSceneManager::Render(vtkTypeUInt32 identifier)
 //-------------------------------------------------------------------------------
 bool vtkWasmSceneManager::ResetCamera(vtkTypeUInt32 identifier)
 {
-  auto object = this->GetObjectAtId(identifier);
+  auto* object = this->GetObjectAtId(identifier);
   if (auto renderer = vtkRenderer::SafeDownCast(object))
   {
     renderer->ResetCamera();
@@ -103,7 +103,8 @@ bool vtkWasmSceneManager::ResetCamera(vtkTypeUInt32 identifier)
 //-------------------------------------------------------------------------------
 bool vtkWasmSceneManager::StartEventLoop(vtkTypeUInt32 identifier)
 {
-  auto object = this->GetObjectAtId(identifier);
+  vtkRenderWindowInteractor::InteractorManagesTheEventLoop = false;
+  auto* object = this->GetObjectAtId(identifier);
   if (auto* renderWindow = vtkRenderWindow::SafeDownCast(object))
   {
     if (auto* interactor =
@@ -135,8 +136,8 @@ bool vtkWasmSceneManager::StartEventLoop(vtkTypeUInt32 identifier)
 //-------------------------------------------------------------------------------
 bool vtkWasmSceneManager::StopEventLoop(vtkTypeUInt32 identifier)
 {
-  auto object = this->GetObjectAtId(identifier);
-  if (auto renderWindow = vtkRenderWindow::SafeDownCast(object))
+  auto* object = this->GetObjectAtId(identifier);
+  if (auto* renderWindow = vtkRenderWindow::SafeDownCast(object))
   {
     auto interactor = renderWindow->GetInteractor();
     std::cout << "Stopping event loop id=" << identifier
@@ -160,7 +161,7 @@ struct CallbackBridge
 unsigned long vtkWasmSceneManager::AddObserver(
   vtkTypeUInt32 identifier, std::string eventName, ObserverCallbackF callback)
 {
-  auto object = vtkObject::SafeDownCast(this->GetObjectAtId(identifier));
+  auto* object = vtkObject::SafeDownCast(this->GetObjectAtId(identifier));
   if (object == nullptr)
   {
     return 0;
@@ -186,7 +187,7 @@ unsigned long vtkWasmSceneManager::AddObserver(
 bool vtkWasmSceneManager::RemoveObserver(vtkTypeUInt32 identifier, unsigned long tag)
 {
 
-  auto object = vtkObject::SafeDownCast(this->GetObjectAtId(identifier));
+  auto* object = vtkObject::SafeDownCast(this->GetObjectAtId(identifier));
   if (object == nullptr)
   {
     return false;

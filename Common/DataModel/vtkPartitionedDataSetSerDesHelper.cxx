@@ -25,7 +25,7 @@ static nlohmann::json Serialize_vtkPartitionedDataSet(
 {
   using json = nlohmann::json;
   json state;
-  auto object = vtkPartitionedDataSet::SafeDownCast(objectBase);
+  auto* object = vtkPartitionedDataSet::SafeDownCast(objectBase);
   if (auto f = serializer->GetHandler(typeid(vtkPartitionedDataSet::Superclass)))
   {
     state = f(object, serializer);
@@ -53,7 +53,7 @@ static void Deserialize_vtkPartitionedDataSet(
   const nlohmann::json& state, vtkObjectBase* objectBase, vtkDeserializer* deserializer)
 {
   using json = nlohmann::json;
-  auto object = vtkPartitionedDataSet::SafeDownCast(objectBase);
+  auto* object = vtkPartitionedDataSet::SafeDownCast(objectBase);
   if (auto f = deserializer->GetHandler(typeid(vtkPartitionedDataSet::Superclass)))
   {
     f(state, object, deserializer);

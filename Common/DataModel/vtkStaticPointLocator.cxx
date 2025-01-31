@@ -139,18 +139,14 @@ struct vtkBucketList
   }
 
   //-----------------------------------------------------------------------------
-  // Return the distance from a query point x to the center of a specified
-  // bin/bucket
-  double GetDistanceToBucketCenter(const double x[3], int i, int j, int k)
+  // Return the center of the bucket/bin at (i,j,k).
+  void GetBucketCenter(int i, int j, int k, double center[3])
   {
-    double b[3];
-    b[0] = this->bX + this->hX2 + i * this->hX;
-    b[1] = this->bY + this->hY2 + j * this->hY;
-    b[2] = this->bZ + this->hZ2 + k * this->hZ;
-
-    return vtkMath::Distance2BetweenPoints(x, b);
+    center[0] = this->bX + this->hX2 + i * this->hX;
+    center[1] = this->bY + this->hY2 + j * this->hY;
+    center[2] = this->bZ + this->hZ2 + k * this->hZ;
   }
-};
+}; // vtkBucketList
 
 //------------------------------------------------------------------------------
 // Utility class to store an array of ijk values
@@ -1615,7 +1611,9 @@ struct ShellIterator
     // pruning is generally not worth it for small levels.
     if (level >= LEVEL_QUERY_THRESHOLD)
     {
-      double bucketDist = sqrt(this->Buckets->GetDistanceToBucketCenter(x, i, j, k));
+      double center[3];
+      this->Buckets->GetBucketCenter(i, j, k, center);
+      double bucketDist = sqrt(vtkMath::Distance2BetweenPoints(x, center));
       if (((bucketDist - this->R) * (bucketDist - this->R)) > maxR2 ||
         ((bucketDist + this->R) * (bucketDist + this->R)) < minR2)
       {

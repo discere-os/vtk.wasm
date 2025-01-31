@@ -11,11 +11,11 @@
  * cell is a convex polygon (i.e., a Voronoi tile), although options exist
  * for producing other outputs including a 2D Delaunay triangulation.
  *
- * The 2D Voronoi tessellation is a tiling of space, where each Voronoi tile
- * represents the region nearest to one of the input points (the tile
- * generators). Voronoi tessellations are fundamental constructs in
- * computational geometry (and many other fields), and are the dual of
- * Delaunay triangulations.
+ * The 2D Voronoi tessellation is a tiling of space with convex polygons,
+ * where each Voronoi tile represents the region nearest to one of the input
+ * points (the tile generators). Voronoi tessellations are fundamental
+ * constructs in computational geometry (and many other fields), and are the
+ * dual of Delaunay triangulations.
  *
  * The input to this filter is a list of points specified in 3D, even though
  * the tessellation is 2D. Thus the tessellation is constructed in the x-y
@@ -125,6 +125,7 @@
  *
  * @sa
  * vtkDelaunay2D vtkTransformFilter vtkStaticPointLocator2D
+ * vtkDelaunay3D vtkVoonoi3D vtkJitterPoints
  */
 
 #ifndef vtkVoronoi2D_h
@@ -132,6 +133,7 @@
 
 #include "vtkAbstractTransform.h" // For transforming input points
 #include "vtkFiltersCoreModule.h" // For export macro
+#include "vtkIdTypeArray.h"       // for PointsOfInterest
 #include "vtkPolyDataAlgorithm.h"
 #include "vtkWrappingHints.h" // For VTK_MARSHALAUTO
 #include "vtkSmartPointer.h"         // For self-destructing data members
@@ -219,6 +221,29 @@ public:
   ///@}
 
   /**
+   * Specify how to generate point scalars for the outputs. Note: generating
+   * point scalars can have a performance impact, typically used for debugging
+   * (e.g., when used along with specification of a point od interest).
+   */
+  enum GeneratePointScalarsStrategy
+  {
+    NO_POINT_SCALARS = 0, // Don't produce any point scalars (default)
+    FLOWER_RADII = 1      // Output cell scalars are the generating point id
+  };
+
+  ///@{
+  /**
+   * Indicate whether to create a point scalar array as part of the surface
+   * output. Options include generating no scalars; or generating the radii
+   * associated with Voronoi flowers.
+   */
+  vtkSetMacro(GeneratePointScalars, int);
+  vtkGetMacro(GeneratePointScalars, int);
+  void SetGeneratePointScalarsToNone() { this->SetGeneratePointScalars(NO_POINT_SCALARS); }
+  void SetGeneratePointScalarsToFlowerRadii() { this->SetGeneratePointScalars(FLOWER_RADII); }
+  ///@}
+
+  /**
    * The following enums are used to control the production of auxiliary
    * scalar data associated with each Voronoi tile and/or Delaunay
    * point. These auxiliary scalars can be used to produce additional
@@ -227,22 +252,24 @@ public:
    * data (to the Delaunay output #1). (Recall for each input point, a Voronoi
    * tile is generated, which is also a Delaunay vertex; hence the number of
    * output tiles equals the number of output Delaunay vertices [assuming that
-   * RegionIds are not used for culling]).  By default (NONE) no auxiliary
-   * scalar data is produced.  Otherwise scalars corresponding to point ids
-   * (POINT_IDS), region ids (REGION_IDS), the number of sides for each
-   * Voronoi tile (NUMBER_SIDES), or the thread id producing the tile
+   * RegionIds are not used for culling]).  By default (NO_CELL_SCALARS) no
+   * auxiliary scalar data is produced.  Otherwise scalars corresponding to
+   * generating point ids (POINT_IDS), region ids (REGION_IDS), the number of sides for
+   * each Voronoi tile (NUMBER_SIDES), or the thread id producing the tile
    * (THREAD_IDS) is also possible. Note that REGION_IDS are only possible
    * when a single-component, point data array is provided on input. Also
    * note that the THREAD_IDS scalars will likey vary between threaded
-   * executions.
+   * executions. Finally, RANDOM assigns one of 64 scalar values [0,64) to
+   * the output tiles.
    */
-  enum GenerateScalarsStrategy
+  enum GenerateCellScalarsStrategy
   {
-    NONE = 0,
+    NO_CELL_SCALARS = 0,
     POINT_IDS = 1,
     REGION_IDS = 2,
     NUMBER_SIDES = 3,
-    THREAD_IDS = 4
+    THREAD_IDS = 4,
+    RANDOM = 5
   };
 
   ///@{
@@ -254,13 +281,14 @@ public:
    * generated. Note that different algorithm executions likely generate
    * different thread ids as execution order is unpredictable.
    */
-  vtkSetClampMacro(GenerateScalars, int, NONE, THREAD_IDS);
-  vtkGetMacro(GenerateScalars, int);
-  void SetGenerateScalarsToNone() { this->SetGenerateScalars(NONE); }
-  void SetGenerateScalarsToPointIds() { this->SetGenerateScalars(POINT_IDS); }
-  void SetGenerateScalarsToRegionIds() { this->SetGenerateScalars(REGION_IDS); }
-  void SetGenerateScalarsToNumberOfSides() { this->SetGenerateScalars(NUMBER_SIDES); }
-  void SetGenerateScalarsToThreadIds() { this->SetGenerateScalars(THREAD_IDS); }
+  vtkSetClampMacro(GenerateCellScalars, int, NO_CELL_SCALARS, RANDOM);
+  vtkGetMacro(GenerateCellScalars, int);
+  void SetGenerateCellScalarsToNone() { this->SetGenerateCellScalars(NO_CELL_SCALARS); }
+  void SetGenerateCellScalarsToPointIds() { this->SetGenerateCellScalars(POINT_IDS); }
+  void SetGenerateCellScalarsToRegionIds() { this->SetGenerateCellScalars(REGION_IDS); }
+  void SetGenerateCellScalarsToNumberOfSides() { this->SetGenerateCellScalars(NUMBER_SIDES); }
+  void SetGenerateCellScalarsToThreadIds() { this->SetGenerateCellScalars(THREAD_IDS); }
+  void SetGenerateCellScalarsToRandom() { this->SetGenerateCellScalars(RANDOM); }
   ///@}
 
   ///@{
@@ -373,18 +401,22 @@ public:
   /**
    * These methods are for debugging or instructional purposes. When the
    * point of interest is specified (i.e., set to a non-negative number) then
-   * the algorithm will only process this single point (whose id is the
-   * PointOfInterest). The maximum number of clips (the
-   * MaximumNumberOfTileClips) can be specified. If
-   * MaximumNumberOfTileClips=0, then the initial tile (single point within
-   * the bounding box) is produced; if =1 then the split with the closest
-   * point is produced; and so on. By default the PointOfInterest is set to
-   * (-1), and the number of clips is unlimited (i.e.,
-   * MaximumNumberOfTileClips=VTK_ID_MAX and therefore automatically limited
-   * by the algorithm).
+   * the algorithm will process this single point (whose id is the
+   * PointOfInterest). When PointsOfInterest is specified thorugh a supplied
+   * vtkIdTypeArray (this is in addition to the PointOfInterest), then only
+   * those hulls in the PointOfInterst + PointsOfInterestArray will be
+   * produced. The maximum number of clips (the MaximumNumberOfTileClips) can
+   * be specified. If MaximumNumberOfTileClips=0, then the initial tile
+   * (single point within the bounding box) is produced; if =1 then the split
+   * with the closest point is produced; and so on. By default the
+   * PointOfInterest is set to (-1), and the number of clips is unlimited
+   * (i.e., MaximumNumberOfTileClips=VTK_ID_MAX and therefore automatically
+   * limited by the algorithm).
    */
   vtkSetClampMacro(PointOfInterest, vtkIdType, -1, VTK_ID_MAX);
   vtkGetMacro(PointOfInterest, vtkIdType);
+  vtkSetObjectMacro(PointsOfInterest, vtkIdTypeArray);
+  vtkGetObjectMacro(PointsOfInterest, vtkIdTypeArray);
   vtkSetClampMacro(MaximumNumberOfTileClips, vtkIdType, 1, VTK_ID_MAX);
   vtkGetMacro(MaximumNumberOfTileClips, vtkIdType);
   ///@}
@@ -462,12 +494,14 @@ protected:
   vtkTypeBool Validate;
   double Padding;
   vtkTypeBool PassPointData;
-  int GenerateScalars;
+  int GeneratePointScalars;
+  int GenerateCellScalars;
   int ProjectionPlaneMode; // selects the plane in 3D where the tessellation will be computed
   vtkSmartPointer<vtkStaticPointLocator2D> Locator;
   vtkSmartPointer<vtkAbstractTransform> Transform;
   bool GenerateDelaunayTriangulation;
   vtkIdType PointOfInterest;
+  vtkSmartPointer<vtkIdTypeArray> PointsOfInterest; // list of points of interest
   vtkIdType MaximumNumberOfTileClips;
   vtkTypeBool GenerateVoronoiFlower;
   vtkSmartPointer<vtkSpheres> Spheres;

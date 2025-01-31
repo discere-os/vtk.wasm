@@ -1292,47 +1292,29 @@ struct VHull
 //======= batches of data.
 
 // Class to manage batches of points. This is used to improve threaded
-// performance and reduce memory. Note the "exception" when a subset of items
-// is to be processed in a single batch (e.g., single point of interest).
+// performance and reduce memory.
 struct BatchManager
 {
-  vtkIdType Num;         // Number of total items to process
-  vtkIdType BatchSize;   // The desired batch size (clamped by Num)
-  vtkIdType NumBatches;  // The total number of batches to process
-  vtkIdType SubRange[2]; // Define a subrange of items to process
+  vtkIdType Num;        // Number of total items to process
+  vtkIdType BatchSize;  // The desired batch size (clamped by Num)
+  vtkIdType NumBatches; // The total number of batches to process
   BatchManager(vtkIdType num, vtkIdType batchSize)
     : Num(num)
     , BatchSize(batchSize)
   {
     this->NumBatches = static_cast<vtkIdType>(ceil(static_cast<double>(num) / batchSize));
-    this->SubRange[0] = this->SubRange[1] = (-1); // indicate no subrange
   }
   BatchManager(const BatchManager& batchManager)
   {
     this->Num = batchManager.Num;
     this->BatchSize = batchManager.BatchSize;
     this->NumBatches = batchManager.NumBatches;
-    this->SubRange[0] = batchManager.SubRange[0];
-    this->SubRange[1] = batchManager.SubRange[1];
   }
-  void SetSubRange(vtkIdType minRange, vtkIdType maxRange)
-  {
-    this->SubRange[0] = minRange;
-    this->SubRange[1] = maxRange;
-  }
-  vtkIdType GetNumberOfBatches() const { return (this->SubRange[0] < 0 ? this->NumBatches : 1); }
+  vtkIdType GetNumberOfBatches() const { return this->NumBatches; }
   vtkIdType GetBatchItemRange(vtkIdType batchNum, vtkIdType& startId, vtkIdType& endId) const
   {
-    if (this->SubRange[0] < 0)
-    {
-      startId = batchNum * this->BatchSize;
-      endId = startId + this->BatchSize;
-    }
-    else
-    {
-      startId = this->SubRange[0];
-      endId = this->SubRange[1];
-    }
+    startId = batchNum * this->BatchSize;
+    endId = startId + this->BatchSize;
     endId = (endId > this->Num ? this->Num : endId);
     return (endId - startId);
   }
@@ -2007,15 +1989,6 @@ struct VOutput
 
     return spoke;
   }
-
-  // Initialize random sequence. It should be repeatable for testing.
-  // However this approach is not repeatable - really needs to be
-  // processed in deterministic batches.
-  void Initialize() { this->LocalGenerator.Local()->Initialize(128); }
-
-  // Needed because Intitialize() is defined.
-  void Reduce() {}
-
 }; // VOutput
 
 // Class responsible for generating output polydata.
@@ -2118,7 +2091,6 @@ struct VSurface : public VOutput
         }
         if (this->CellScalars)
         {
-          auto& localGen = this->LocalGenerator.Local();
           vtkIdType s;
           switch (this->GenerateCellScalars)
           {
@@ -2138,6 +2110,7 @@ struct VSurface : public VOutput
               s = threadId;
               break;
             case vtkVoronoi3D::RANDOM:
+              auto& localGen = this->LocalGenerator.Local();
               // Make this repeatable, seed based on prim id
               if (firstRandomScalar)
               {
@@ -2501,6 +2474,28 @@ int vtkVoronoi3D::RequestData(vtkInformation* vtkNotUsed(request),
   }
 
   return 1;
+}
+
+//------------------------------------------------------------------------------
+vtkIdType vtkVoronoi3D::FindHull(double x[3])
+{
+  // Make sure the filter has executed (i.e., a locator is available), and the
+  // request is within the bounding box of the input points.
+  if (this->Locator == nullptr)
+  {
+    return (-1);
+  }
+
+  double bounds[6];
+  this->Locator->GetBounds(bounds);
+  if (x[0] < bounds[0] || x[0] > bounds[1] || x[1] < bounds[2] || x[1] > bounds[3] ||
+    x[2] < bounds[4] || x[2] > bounds[5])
+  {
+    return -1;
+  }
+
+  // Now simply request the closest point.
+  return this->Locator->FindClosestPoint(x);
 }
 
 //------------------------------------------------------------------------------

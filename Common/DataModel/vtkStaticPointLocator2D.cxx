@@ -1101,7 +1101,7 @@ namespace // anonymous
 // These classes and methods are in support of FindNPointsInAnnulus().
 
 // Iterate over the boundary of a footprint of bins. Takes into account both
-// inner and outer radius, i.e. culling bins that are not within the shell.
+// inner and outer radius, i.e. culling bins that are not within the annulus.
 template <typename TIds>
 struct AnnulusIterator
 {
@@ -1112,8 +1112,8 @@ struct AnnulusIterator
   int Level;     // The level of iterator expansion, level==0 is center
   double X[2];   // The center of the iterator in physical space
   int Center[2]; // The center of the iterator in index space
-  double MinR2;  // Minimum radius of shell
-  double MaxR2;  // Maximum radius of shell
+  double MinR2;  // Minimum radius of annulus
+  double MaxR2;  // Maximum radius of annulus
 
   // Keep track of iteration
   int I, J;
@@ -1163,13 +1163,13 @@ struct AnnulusIterator
       return (this->I + this->J * this->Divs[0]);
     }
 
-    // Begin iteration until first bin on the shell is discovered.
+    // Begin iteration until first bin on the annulus is discovered.
     for (this->J = this->Min[1]; this->J <= this->Max[1]; ++this->J)
     {
       for (this->I = this->Min[0]; this->I <= this->Max[0]; ++this->I)
       {
-        // We are iterating over the shell at current level. The shell
-        // surface requires one of I,J,K to have a value == level.
+        // We are iterating over the annulus at current level. The annulus
+        // circle requires one of I,J to have a value == level.
         if (std::abs(this->I - this->Center[0]) == this->Level ||
           std::abs(this->J - this->Center[1]) == this->Level)
         {
@@ -1181,7 +1181,7 @@ struct AnnulusIterator
     return -1;
   }
 
-  // Return the next bin in the iteration sequence over the shell at the
+  // Return the next bin in the iteration sequence over the annulus at the
   // current level.
   vtkIdType NextBin()
   {
@@ -1191,9 +1191,9 @@ struct AnnulusIterator
       return (-1);
     }
 
-    // Begin iteration until a bin on the shell is discovered. Note that
-    // I,J,K should have been previously set. However, we need to move to the
-    // next possible bin, meaning incrementing I,J,K.
+    // Begin iteration until a bin on the annulus is discovered. Note that
+    // I,J should have been previously set. However, we need to move to the
+    // next possible bin, meaning incrementing I,J.
     while (this->J <= this->Max[1])
     {
       // Forward increment
@@ -1203,7 +1203,7 @@ struct AnnulusIterator
         this->I = this->Min[0];
         this->J++;
       }
-      // Check if on shell boundary
+      // Check if on annulus boundary
       if (this->J <= this->Max[1] &&
         (this->I == (this->Center[0] + this->Level) || this->I == (this->Center[0] - this->Level) ||
           this->J == (this->Center[1] + this->Level) || this->J == (this->Center[1] - this->Level)))
@@ -1236,7 +1236,7 @@ struct AnnulusIterator
       vtkIdType ptId = ids[i].PtId;
       this->DataSet->GetPoint(ptId, pt);
       double d2 = Distance2BetweenPoints2D(x, pt);
-      if (d2 > minR2) // not culled by minimum shell radius
+      if (d2 > minR2) // not culled by minimum annulus radius
       {
         // In gathering mode, maxR2 increasing
         if (res.size() < N)
@@ -1288,11 +1288,11 @@ struct AnnulusIterator
     {
       vtkIdType ptId = ids[i].PtId;
       this->DataSet->GetPoint(ptId, pt);
-      double d2 = vtkMath::Distance2BetweenPoints(x, pt);
+      double d2 = Distance2BetweenPoints2D(x, pt);
       if (d2 > minR2 && d2 <= maxR2)
       {
         res.emplace_back(IdTuple(ptId, d2));
-      } // if within shell footprint
+      } // if within annulus footprint
     }   // for all points in this bin
   }
 }; // AnnulusIterator
@@ -1323,7 +1323,7 @@ double BucketList2D<TIds>::FindNPointsInAnnulus(
   int center[2];
   this->GetBucketIndices(x, center);
 
-  // Traverse and gather points in the bucket/bins contained in the shell
+  // Traverse and gather points in the bucket/bins contained in the annulus
   // request. We hold the information in the res results vector.
   std::vector<IdTuple> res;
   double minR = sqrt(minR2);
@@ -1334,7 +1334,7 @@ double BucketList2D<TIds>::FindNPointsInAnnulus(
   N = (numPts < N ? numPts : N);
 
   // Gather N points if possible and determine maxR2. Make sure all points within maxR2
-  // have been found. We use a shell iterator to grow a "rectangular" shell from the center bin.
+  // have been found. We use a annulus iterator to grow a "rectangular" annulus from the center bin.
   // Skip over bins inside the inner radius minR2. The bin index is updated during iteration,
   // a binIdx<0 is returned when the iteration is exhausted.
   vtkIdType binIdx;
@@ -1357,7 +1357,7 @@ double BucketList2D<TIds>::FindNPointsInAnnulus(
   }
   int level = currentLevel - 1; // reset to the last successfully processed
 
-  // We have determined maxR2 and ~N points in the request shell
+  // We have determined maxR2 and ~N points in the request annulus
   // (minDist2 < p_d2 <= maxDist2). Now gather any other remaining points
   // within the request. It's typical that the number of points returned is
   // >N.
@@ -1369,10 +1369,8 @@ double BucketList2D<TIds>::FindNPointsInAnnulus(
   double xMin[2], xMax[2];
   xMin[0] = x[0] - maxR;
   xMin[1] = x[1] - maxR;
-  xMin[2] = x[2] - maxR;
   xMax[0] = x[0] + maxR;
   xMax[1] = x[1] + maxR;
-  xMax[2] = x[2] + maxR;
 
   // Find the rectangular footprint in the locator
   int ijMin[2], ijMax[2];
@@ -1380,7 +1378,7 @@ double BucketList2D<TIds>::FindNPointsInAnnulus(
   this->GetBucketIndices(xMax, ijMax);
 
   // Add points within the footprint (defined by (center,level) and the
-  // spherical shell (minDist2,maxDist2].  Points within the (center+level)
+  // spherical annulus (minDist2,maxDist2].  Points within the (center+level)
   // footprint have already been processed, so don't add them again.
   vtkIdType jOffset;
   for (int j = ijMin[1]; j <= ijMax[1]; ++j)

@@ -127,6 +127,7 @@
  * vtkVoronoi2D vtkDelaunay2D vtkDelaunay3D vtkSurfaceNets3D
  * vtkSurfaceNets2D vtkGeneralizedSurfaceNets3D
  * vtkConstrainedSmoothingFilter vtkWindowedSincPolyDataFilter
+ * vtkJitterPoints vtkLabeledImagePointSampler
  */
 
 #ifndef vtkVoronoi3D_h
@@ -218,10 +219,9 @@ public:
 
   ///@{
   /**
-   * Indicate whether to create a cell scalar array as part of the surface
-   * output. Options include generating no scalars; using input point ids, or
-   * defining scalars by execution thread ids. By default point ids cell
-   * scalars are generated.
+   * Indicate whether to create a point scalar array as part of the surface
+   * output. Options include generating no scalars; or generating the radii
+   * associated with Voronoi flowers.
    */
   vtkSetMacro(GeneratePointScalars, int);
   vtkGetMacro(GeneratePointScalars, int);
@@ -270,6 +270,19 @@ public:
   void SetGenerateCellScalarsToPrimIds() { this->SetGenerateCellScalars(PRIM_IDS); }
   void SetGenerateCellScalarsToThreadIds() { this->SetGenerateCellScalars(THREAD_IDS); }
   void SetGenerateCellScalarsToRandom() { this->SetGenerateCellScalars(RANDOM); }
+  ///@}
+
+  ///@{
+  /**
+   * The following method: FindHull() - can be used to locate/query the
+   * Voronoi hull containing a point x (i.e., given that a Voronoi hull Vi is
+   * a region of closest proximity to the generating point x).  FindHull()
+   * returns the tile id/point id of a query location x.  Note that if the
+   * query point x is outside of the bounds of the input point set, an id
+   * value <0 is returned. Also, these methods are only valid after the
+   * filter executes.
+   */
+  vtkIdType FindHull(double x[3]);
   ///@}
 
   ///@{

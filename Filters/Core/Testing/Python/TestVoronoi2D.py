@@ -78,9 +78,10 @@ ptActor.GetProperty().SetPointSize(3)
 #
 voronoi = vtkVoronoi2D()
 voronoi.SetInputData(profile)
-voronoi.SetGenerateScalarsToNone()
-voronoi.SetGenerateScalarsToThreadIds()
-voronoi.SetGenerateScalarsToPointIds()
+voronoi.SetGenerateCellScalarsToNone()
+voronoi.SetGenerateCellScalarsToThreadIds()
+voronoi.SetGenerateCellScalarsToPointIds()
+voronoi.SetGenerateCellScalarsToRandom()
 voronoi.SetPointOfInterest(PointOfInterest)
 voronoi.SetGenerateVoronoiFlower(GenerateFlower)
 voronoi.GetLocator().SetNumberOfPointsPerBucket(PointsPerBucket)
@@ -101,10 +102,12 @@ print("   Number of threads used: {0}".format(voronoi.GetNumberOfThreadsUsed()))
 mapper = vtkPolyDataMapper()
 mapper.SetInputConnection(voronoi.GetOutputPort())
 #mapper.SetInputConnection(voronoi.GetOutputPort(1))
-if voronoi.GetGenerateScalars() == 1:
+if voronoi.GetGenerateCellScalars() == 1:
     mapper.SetScalarRange(0,NPts)
-elif voronoi.GetGenerateScalars() == 2:
+elif voronoi.GetGenerateCellScalars() == 2:
     mapper.SetScalarRange(0,voronoi.GetNumberOfThreadsUsed())
+elif voronoi.GetGenerateCellScalars() == 5:
+    mapper.SetScalarRange(0,64)
 print("Scalar Range: {}".format(mapper.GetScalarRange()))
 
 actor = vtkActor()
@@ -139,7 +142,7 @@ fActor.GetProperty().SetColor(0,0,1)
 # Add the actors to the renderer, set the background and size
 #
 ren1.AddActor(actor)
-ren1.AddActor(ptActor)
+#ren1.AddActor(ptActor)
 if PointOfInterest >= 0:
     ren1.AddActor(sphereActor)
     if GenerateFlower > 0:

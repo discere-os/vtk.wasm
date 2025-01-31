@@ -530,35 +530,20 @@ using SpokerIterator = SpokeType::iterator;
 // is to be processed in a single batch (e.g., single point of interest).
 struct BatchManager
 {
-  vtkIdType Num;         // Number of total items to process
-  vtkIdType BatchSize;   // The desired batch size (clamped by Num)
-  vtkIdType NumBatches;  // The total number of batches to process
-  vtkIdType SubRange[2]; // Define a subrange of items to process
+  vtkIdType Num;        // Number of total items to process
+  vtkIdType BatchSize;  // The desired batch size (clamped by Num)
+  vtkIdType NumBatches; // The total number of batches to process
   BatchManager(vtkIdType num, vtkIdType batchSize)
     : Num(num)
     , BatchSize(batchSize)
   {
     this->NumBatches = static_cast<vtkIdType>(ceil(static_cast<double>(num) / batchSize));
-    this->SubRange[0] = this->SubRange[1] = (-1); // indicate no subrange
   }
-  void SetSubRange(vtkIdType minRange, vtkIdType maxRange)
-  {
-    this->SubRange[0] = minRange;
-    this->SubRange[1] = maxRange;
-  }
-  vtkIdType GetNumberOfBatches() { return (this->SubRange[0] < 0 ? this->NumBatches : 1); }
+  vtkIdType GetNumberOfBatches() { return this->NumBatches; }
   vtkIdType GetBatchItemRange(vtkIdType batchNum, vtkIdType& startId, vtkIdType& endId) const
   {
-    if (this->SubRange[0] < 0)
-    {
-      startId = batchNum * this->BatchSize;
-      endId = startId + this->BatchSize;
-    }
-    else
-    {
-      startId = this->SubRange[0];
-      endId = this->SubRange[1];
-    }
+    startId = batchNum * this->BatchSize;
+    endId = startId + this->BatchSize;
     endId = (endId > this->Num ? this->Num : endId);
     return (endId - startId);
   }
@@ -630,59 +615,6 @@ vtkIdType GetNumberOfSpokes(const WheelsType& offsets, vtkIdType id)
   return (offsets[id + 1] - offsets[id]);
 }
 
-// Special function to produce the output when a single Voronoi tile is
-// requested (i.e., a point of interest).
-void GeneratePOITile(vtkIdType poi, const WheelsType& wheels, ThreadMapType& threadMap, double* pts,
-  double z, vtkIdType* conn, vtkIdType* offsets, vtkIdType* scalars, int scalarMode,
-  vtkDataArray* regionIds)
-{
-  // Get the localData for the single thread that processed the tile.
-  LocalDataType& localData = *(threadMap[0]);
-  auto pItr = localData.LocalPoints.begin();
-  vtkIdType totalTilePts = GetNumberOfSpokes(wheels, 0);
-
-  // First copy all the tile points in this tile
-  for (auto i = 0; i < totalTilePts; ++i, ++pItr)
-  {
-    *pts++ = pItr->X;
-    *pts++ = pItr->Y;
-    *pts++ = z;
-  } // for all points in this batch
-
-  // Generate the cell array using the more efficient
-  // vtkCellArray::SetData() method.
-  vtkIdType pId = 0;
-  std::generate(conn, conn + totalTilePts, [&] { return pId++; });
-
-  // Now generate the cell offsets for this run of contiguous tiles.
-  offsets[0] = 0;
-
-  // Generate cell scalars if requested
-  if (scalars != nullptr)
-  {
-    // If requested, thread id
-    if (scalarMode == vtkVoronoi2D::THREAD_IDS)
-    {
-      scalars[0] = 0;
-    }
-    // the generating point id
-    else if (scalarMode == vtkVoronoi2D::POINT_IDS)
-    {
-      scalars[0] = poi;
-    }
-    // Region ids for output tiles
-    else if (scalarMode == vtkVoronoi2D::REGION_IDS && regionIds)
-    {
-      scalars[0] = regionIds->GetComponent(poi, 0);
-    }
-    // the number of sides of the voronoi tile
-    else // if ( scalarMode == vtkVoronoi2D::NUMBER_SIDES )
-    {
-      scalars[0] = totalTilePts;
-    }
-  } // if cell/tile scalars generated
-}
-
 // Functor used to generate the filter's Voronoi output. The threading is
 // across the n threads used to compute the Voronoi tiles. So this is
 // effectively a parallel copy to the output polydata.
@@ -698,6 +630,9 @@ struct ProduceVoronoiOutput
   vtkIdType* Scalars;
   int ScalarMode;
   vtkDataArray* RegionIds;
+
+  // Optionally generate random numbers for cell scalars.
+  vtkSMPThreadLocalObject<vtkMinimalStandardRandomSequence> LocalGenerator;
 
   ProduceVoronoiOutput(const BatchManager& batcher, WheelsType& wheels, ThreadMapType& threadMap,
     double* pts, double z, vtkIdType* conn, vtkIdType* offsets, vtkIdType* scalars, int scalarMode,
@@ -788,11 +723,22 @@ struct ProduceVoronoiOutput
             }
           }
           // the number of sides of the voronoi tile
-          else // if ( this->ScalarMode == vtkVoronoi2D::NUMBER_SIDES )
+          else if (this->ScalarMode == vtkVoronoi2D::NUMBER_SIDES)
           {
             for (auto i = 0; i < numBatchPts; ++i)
             {
               *scalars++ = GetNumberOfSpokes(wheels, ptId + i);
+            }
+          }
+          else // if ( this->ScalarMode == vtkVoronoi2D::RANDOM )
+          {
+            // We want the "random" values to be reproducible / invariant,
+            // so seed with starting batch point id.
+            auto& localGen = this->LocalGenerator.Local();
+            localGen->Initialize(ptId);
+            for (auto i = 0; i < numBatchPts; ++i)
+            {
+              *scalars++ = static_cast<vtkIdType>(localGen->GetNextRangeValue(0, 64));
             }
           }
         } // if cell/tile scalars generated
@@ -865,7 +811,6 @@ struct VoronoiTiles
   const BatchManager& Batcher;      // Controls processing of tile generating points
   vtkIdType NPts;                   // The number of input (Voronoi tile generation) points
   const double* Points;             // Input points
-  vtkIdType PointOfInterest;        // When processing just a single point
   vtkDataArray* RegionIds;          // Optional region ids to control tessellation
   vtkStaticPointLocator2D* Locator; // Used to (quickly) find nearby points
   double PaddedBounds[4];           // the expanded domain over which Voronoi is calculated
@@ -901,13 +846,12 @@ struct VoronoiTiles
   vtkSMPThreadLocalObject<vtkDoubleArray> Radii2;
   vtkSMPThreadLocal<LocalDataType> LocalData;
 
-  VoronoiTiles(BatchManager& batcher, vtkIdType npts, double* points, vtkIdType poi,
-    vtkDataArray* regionIds, vtkStaticPointLocator2D* loc, double padding, vtkPolyData* output,
-    int scalarMode, vtkPolyData* delOutput, vtkIdType maxClips, vtkVoronoi2D* filter)
+  VoronoiTiles(BatchManager& batcher, vtkIdType npts, double* points, vtkDataArray* regionIds,
+    vtkStaticPointLocator2D* loc, double padding, vtkPolyData* output, int scalarMode,
+    vtkPolyData* delOutput, vtkIdType maxClips, vtkVoronoi2D* filter)
     : Batcher(batcher)
     , NPts(npts)
     , Points(points)
-    , PointOfInterest(poi)
     , RegionIds(regionIds)
     , Locator(loc)
     , Padding(padding)
@@ -946,9 +890,6 @@ struct VoronoiTiles
     this->PruneSpokes = filter->GetPruneSpokes();
     double pruneTol = filter->GetPruneTolerance();
     this->PruneTol2 = pruneTol * pruneTol;
-
-    // Setup point of interest (for debugging)
-    this->PointOfInterest = filter->GetPointOfInterest();
 
     // Delaunay triangulation computed later (if requested). Note that the
     // input points are the output points of the Delaunay triangulation, so
@@ -1122,24 +1063,20 @@ struct VoronoiTiles
 
     // If Voronoi output is requested, produce the output convex polygons
     // (tiles) and associated points.
-    bool poi = (this->PointOfInterest >= 0 && this->PointOfInterest < this->NPts);
     int outputType = this->Filter->GetOutputType();
     if (outputType == vtkVoronoi2D::VORONOI || outputType == vtkVoronoi2D::VORONOI_AND_DELAUNAY)
     {
-      // When generating a single tile at a PointOfInterest, adjust the tile
-      // counts. Otherwise the number of tiles is the number of input points.
-      vtkIdType totalTiles = (poi ? 1 : this->NPts);
-
       // Now copy the data into the global filter output. Points are placed in
       // the x-y plane.
       const double z = this->Points[2];
       this->NewPoints->SetNumberOfPoints(totalPoints);
       double* pts = vtkDoubleArray::FastDownCast(this->NewPoints->GetData())->GetPointer(0);
 
-      // Structures for cell definitions. Directly create the offsets
-      // and connectivity for efficiency.
+      // Structures for cell definitions. Directly create the offsets and
+      // connectivity for efficiency. Be mindful of point of interest
+      // effects.
       vtkNew<vtkIdTypeArray> offsets;
-      offsets->SetNumberOfTuples(totalTiles + 1);
+      offsets->SetNumberOfTuples(this->NPts + 1);
       vtkIdType* offsetsPtr = offsets->GetPointer(0);
       vtkNew<vtkIdTypeArray> connectivity;
       connectivity->SetNumberOfTuples(totalPoints);
@@ -1150,29 +1087,18 @@ struct VoronoiTiles
       vtkIdType* scalars = nullptr;
       if (this->Scalars)
       {
-        this->Scalars->SetNumberOfTuples(totalTiles);
+        this->Scalars->SetNumberOfTuples(this->NPts);
         scalars = this->Scalars->GetPointer(0);
       }
 
-      // Process the data differently if a point of interest tile
-      // is requested. Else, thread the output.
-      if (poi)
-      {
-        this->Wheels[1] = totalPoints; // end the output cell array after 1 cell
-        GeneratePOITile(this->PointOfInterest, this->Wheels, threadMap, pts, z, connectivityPtr,
-          offsetsPtr, scalars, this->ScalarMode, this->RegionIds);
-      }
-      else
-      {
-        // Parallel copy the Voronoi-related local thread data (points, cells,
-        // scalars) into the filter output.
-        ProduceVoronoiOutput vorOutput(this->Batcher, this->Wheels, threadMap, pts, z,
-          connectivityPtr, offsetsPtr, scalars, this->ScalarMode, this->RegionIds);
-        vtkSMPTools::For(0, this->NumThreadsUsed, vorOutput);
-      }
+      // Parallel copy the Voronoi-related local thread data (points, cells,
+      // scalars) into the filter output.
+      ProduceVoronoiOutput vorOutput(this->Batcher, this->Wheels, threadMap, pts, z,
+        connectivityPtr, offsetsPtr, scalars, this->ScalarMode, this->RegionIds);
+      vtkSMPTools::For(0, this->NumThreadsUsed, vorOutput);
 
       // Terminate the output offset array
-      offsetsPtr[totalTiles] = totalPoints;
+      offsetsPtr[this->NPts] = totalPoints;
     } // If Voronoi tiles output desired
 
     // Composite the Delaunay info if requested. For each input generation
@@ -1180,8 +1106,7 @@ struct VoronoiTiles
     // spokes are placed in a contiguous array with the wheel offset
     // referring to the start of each group of spokes associated with the
     // generating ptId.
-    if (!poi &&
-      (outputType == vtkVoronoi2D::DELAUNAY || outputType == vtkVoronoi2D::VORONOI_AND_DELAUNAY))
+    if ((outputType == vtkVoronoi2D::DELAUNAY || outputType == vtkVoronoi2D::VORONOI_AND_DELAUNAY))
     {
       this->Spokes.resize(this->NumSpokes);
 
@@ -1732,14 +1657,10 @@ int VoronoiTiles::Execute(vtkStaticPointLocator2D* loc, vtkIdType numPts, double
   // Set up batch processing: either all of the points, or a point of
   // interest.
   BatchManager batcher(numPts, filter->GetBatchSize());
-  if (pointOfInterest >= 0 && pointOfInterest < numPts)
-  {
-    batcher.SetSubRange(pointOfInterest, pointOfInterest + 1);
-  }
 
   // Generate the Voronoi tessellation
-  VoronoiTiles vt(batcher, numPts, points, pointOfInterest, regionIds, loc, padding, output, sMode,
-    delOutput, maxClips, filter);
+  VoronoiTiles vt(
+    batcher, numPts, points, regionIds, loc, padding, output, sMode, delOutput, maxClips, filter);
   vtkSMPTools::For(0, batcher.GetNumberOfBatches(), vt);
   maxSides = vt.MaxSides;
 
@@ -1763,13 +1684,15 @@ vtkVoronoi2D::vtkVoronoi2D()
   this->OutputType = VORONOI; // Voronoi tessellation placed in output 0
   this->Validate = false;
   this->PassPointData = true;
-  this->GenerateScalars = NONE;
+  this->GeneratePointScalars = NO_POINT_SCALARS;
+  this->GenerateCellScalars = NO_CELL_SCALARS;
   this->Padding = 0.001;
   this->Locator = vtkSmartPointer<vtkStaticPointLocator2D>::New();
   this->Locator->SetNumberOfPointsPerBucket(2);
   this->Transform = nullptr;
   this->ProjectionPlaneMode = XY_PLANE;
   this->PointOfInterest = (-1);
+  // this->PointsOfInterest empty on instantiation
   this->MaximumNumberOfTileClips = VTK_ID_MAX;
   this->GenerateVoronoiFlower = false;
   this->Spheres = vtkSmartPointer<vtkSpheres>::New();
@@ -1852,12 +1775,12 @@ int vtkVoronoi2D::RequestData(vtkInformation* vtkNotUsed(request),
 
   // If auxiliary scalars are to be generated, create the
   // scalars now. This affects both the Voronoi and Delaunay output.
-  vtkSmartPointer<vtkIdTypeArray> auxScalars;
-  if (this->GenerateScalars != NONE)
+  vtkSmartPointer<vtkIdTypeArray> auxCellScalars;
+  if (this->GenerateCellScalars != NO_CELL_SCALARS)
   {
-    auxScalars = vtkSmartPointer<vtkIdTypeArray>::New();
-    auxScalars->SetNumberOfComponents(1);
-    auxScalars->SetName("VoronoiScalars");
+    auxCellScalars = vtkSmartPointer<vtkIdTypeArray>::New();
+    auxCellScalars->SetNumberOfComponents(1);
+    auxCellScalars->SetName("VoronoiScalars");
   }
 
   // Construct the Voronoi output (if requested). This is
@@ -1873,9 +1796,9 @@ int vtkVoronoi2D::RequestData(vtkInformation* vtkNotUsed(request),
     {
       output->GetCellData()->PassData(input->GetPointData());
     }
-    if (auxScalars)
+    if (auxCellScalars)
     {
-      int idx = output->GetCellData()->AddArray(auxScalars);
+      int idx = output->GetCellData()->AddArray(auxCellScalars);
       output->GetCellData()->SetActiveAttribute(idx, vtkDataSetAttributes::SCALARS);
     }
   }
@@ -1907,21 +1830,64 @@ int vtkVoronoi2D::RequestData(vtkInformation* vtkNotUsed(request),
     {
       delOutput->GetPointData()->PassData(input->GetPointData());
     }
-    if (auxScalars)
+    if (auxCellScalars)
     {
-      int idx = delOutput->GetPointData()->AddArray(auxScalars);
+      int idx = delOutput->GetPointData()->AddArray(auxCellScalars);
       delOutput->GetPointData()->SetActiveAttribute(idx, vtkDataSetAttributes::SCALARS);
     }
   }
 
-  // If region ids are provided, use these to control the Voronoi tessellation.
-  vtkDataArray* regionIds = this->GetInputArrayToProcess(0, inputVector);
-  if (regionIds)
+  // Region ids can be used to control which input points are processed.
+  // A region id < 0 means that the associated point is "outside" and does
+  // not contribute to the output. We can use this capability to process a
+  // specified "PointOfInterest" (if any). Otherwise, we check the input for
+  // segmented regions via a regions ids array.
+  //
+  // If region ids are provided,  array must be a single component tuple,
+  // signed integer of type vtkIntArray with the number of tuples == number
+  // of input points. (Implementation note: this could be expanded with
+  // templates - not sure its worth the object bloat.)
+  vtkSmartPointer<vtkIntArray> regionIds;
+
+  // Limit processing to points of interested if so specified.
+  if ((this->PointOfInterest >= 0 && this->PointOfInterest < numPts) || this->PointsOfInterest)
   {
-    if (regionIds->GetNumberOfComponents() > 1)
+    regionIds = vtkSmartPointer<vtkIntArray>::New();
+    regionIds->SetName("Points of Interest");
+    regionIds->SetNumberOfTuples(numPts);
+    vtkSMPTools::Fill(regionIds->GetPointer(0), regionIds->GetPointer(0) + numPts, -100);
+    if (this->PointOfInterest >= 0)
     {
-      vtkErrorMacro("Region Ids must have 1 component");
-      regionIds = nullptr;
+      regionIds->SetValue(this->PointOfInterest, numPts); // mark POI in region numPts
+    }
+    if (this->PointsOfInterest)
+    {
+      vtkIdType numPOI = this->PointsOfInterest->GetNumberOfTuples();
+      for (vtkIdType i = 0; i < numPOI; ++i)
+      {
+        vtkIdType poi = this->PointsOfInterest->GetValue(i);
+        if (poi >= 0 && poi < numPts)
+        {
+          regionIds->SetValue(poi, numPts); // mark POI in region numPts
+        }
+      }
+    }
+  }
+  else
+  {
+    vtkDataArray* rIds = this->GetInputArrayToProcess(0, inputVector);
+    regionIds = vtkIntArray::FastDownCast(rIds);
+    if (rIds && !regionIds)
+    {
+      vtkErrorMacro("Region Ids array must be of type vtkIntArray");
+    }
+    if (regionIds)
+    {
+      if (regionIds->GetNumberOfComponents() > 1)
+      {
+        vtkErrorMacro("Region Ids must have 1 component");
+        regionIds = nullptr;
+      }
     }
   }
 
@@ -1929,7 +1895,7 @@ int vtkVoronoi2D::RequestData(vtkInformation* vtkNotUsed(request),
   // Delaunay triangulation.
   double* inPtr = vtkDoubleArray::FastDownCast(tPoints->GetData())->GetPointer(0);
   this->NumberOfThreadsUsed = VoronoiTiles::Execute(this->Locator, numPts, inPtr, regionIds,
-    padding, output, this->GenerateScalars, delOutput, this->PointOfInterest,
+    padding, output, this->GenerateCellScalars, delOutput, this->PointOfInterest,
     this->MaximumNumberOfTileClips, this->MaximumNumberOfSides, this);
 
   vtkDebugMacro(<< "Produced " << output->GetNumberOfCells() << " tiles and "
@@ -1950,18 +1916,17 @@ int vtkVoronoi2D::RequestData(vtkInformation* vtkNotUsed(request),
     vtkInformation* outInfo3 = outputVector->GetInformationObject(2);
     vtkPolyData* output3 = vtkPolyData::SafeDownCast(outInfo3->Get(vtkDataObject::DATA_OBJECT()));
 
-    // Populate a Voronoi tile with the output tile (PointOfIntersect). This
+    // Populate a Voronoi tile with the output tile (PointOfInterest). This
     // assumes a single convex polygon has been output.
     double bds[6], tileX[3], x[3], center[3], factor = 3.5;
-    vtkIdType npts;
-    const vtkIdType* p;
+    vtkNew<vtkIdList> ptIds;
     output->GetBounds(bds);
     output->GetCenter(center);
-    tiles->InitTraversal();
-    tiles->GetNextCell(npts, p);
+    tiles->GetCellAtId(this->PointOfInterest, ptIds);
     VTile tile;
     tPoints->GetPoint(this->PointOfInterest, tileX);
-    tile.Initialize(this->PointOfInterest, tileX, newPts, npts, p);
+    tile.Initialize(
+      this->PointOfInterest, tileX, newPts, ptIds->GetNumberOfIds(), ptIds->GetPointer(0));
 
     // For now generate a zillion points and keep those that intersect the
     // tile.
@@ -1972,6 +1937,7 @@ int vtkVoronoi2D::RequestData(vtkInformation* vtkNotUsed(request),
     vtkIdType i, pid;
     vtkNew<vtkMinimalStandardRandomSequence> random;
     random->Initialize(1177);
+    vtkIdType npts;
     for (i = 0, npts = 0; i < 1000000; ++i)
     {
       x[0] = random->GetNextRangeValue(
@@ -2078,14 +2044,14 @@ void vtkVoronoi2D::GetTileData(vtkIdType tileId, vtkPolyData* tileData)
   tileData->SetPolys(tile);
 
   // Finally, copy the scalar cell (tile) data if created.
-  vtkIdTypeArray* auxScalars =
+  vtkIdTypeArray* auxCellScalars =
     vtkIdTypeArray::FastDownCast(output->GetCellData()->GetArray("VoronoiScalars"));
-  if (auxScalars)
+  if (auxCellScalars)
   {
     vtkNew<vtkIdTypeArray> tileScalar;
     tileScalar->SetNumberOfComponents(1);
     tileScalar->SetNumberOfTuples(1);
-    tileScalar->SetTuple1(0, auxScalars->GetComponent(tileId, 0));
+    tileScalar->SetTuple1(0, auxCellScalars->GetComponent(tileId, 0));
     tileData->GetCellData()->SetScalars(tileScalar);
   }
 }
@@ -2123,12 +2089,14 @@ void vtkVoronoi2D::PrintSelf(ostream& os, vtkIndent indent)
   os << indent << "Output Type: " << this->OutputType << "\n";
   os << indent << "Validate: " << (this->Validate ? "On\n" : "Off\n");
   os << indent << "Pass Point Data: " << (this->PassPointData ? "On\n" : "Off\n");
-  os << indent << "Generate Scalars: " << this->GenerateScalars << "\n";
+  os << indent << "Generate Point Scalars: " << this->GeneratePointScalars << "\n";
+  os << indent << "Generate Cell Scalars: " << this->GenerateCellScalars << "\n";
   os << indent << "Padding: " << this->Padding << "\n";
   os << indent << "Locator: " << this->Locator << "\n";
   os << indent << "Projection Plane Mode: " << this->ProjectionPlaneMode << "\n";
   os << indent << "Transform: " << (this->Transform ? "specified" : "none") << "\n";
   os << indent << "Point Of Interest: " << this->PointOfInterest << "\n";
+  os << indent << "Points Of Interest: " << this->PointsOfInterest << "\n";
   os << indent << "Maximum Number Of Tile Clips: " << this->MaximumNumberOfTileClips << "\n";
   os << indent << "Generate Voronoi Flower: " << (this->GenerateVoronoiFlower ? "On\n" : "Off\n");
   os << indent << "Prune Spokes: " << (this->PruneSpokes ? "On\n" : "Off\n");

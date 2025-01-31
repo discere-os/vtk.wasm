@@ -81,8 +81,8 @@ ptActor.GetProperty().SetPointSize(2)
 #
 voronoi = vtkVoronoi2D()
 voronoi.SetInputData(profile)
-voronoi.SetGenerateScalarsToNone()
-voronoi.SetGenerateScalarsToPointIds()
+voronoi.SetGenerateCellScalarsToNone()
+voronoi.SetGenerateCellScalarsToPointIds()
 voronoi.SetPointOfInterest(PointOfInterest)
 voronoi.SetMaximumNumberOfTileClips(MaxTileClips)
 voronoi.GetLocator().SetNumberOfPointsPerBucket(PointsPerBucket)
@@ -100,9 +100,9 @@ print("   Number of threads used: {0}".format(voronoi.GetNumberOfThreadsUsed()))
 
 mapper = vtkPolyDataMapper()
 mapper.SetInputConnection(voronoi.GetOutputPort())
-if voronoi.GetGenerateScalars() == 1:
+if voronoi.GetGenerateCellScalars() == 1:
     mapper.SetScalarRange(0,NPts)
-elif voronoi.GetGenerateScalars() == 2:
+elif voronoi.GetGenerateCellScalars() == 2:
     mapper.SetScalarRange(0,voronoi.GetNumberOfThreadsUsed())
 print("Scalar Range: {}".format(mapper.GetScalarRange()))
 

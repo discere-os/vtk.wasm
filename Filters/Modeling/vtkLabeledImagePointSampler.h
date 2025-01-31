@@ -6,13 +6,14 @@
  *
  * vtkLabeledImagePointSampler is a utility filter that produces points from
  * a labeled input 3D volume. This can be used to reduce the overall size of
- * the data, and/or convert data for filters like vtkGeneralizedSurfaceNets3D
- * which requires points. The required input volume data is a integer region
- * id point data array (i.e., the labels).  (The filter is akin to dividing
- * cubes, which is a way to represent contours with point clouds.) The output
- * of the filter is represented by a vtkPolyData containing a list of points,
- * and a point data array identifying the region from which each point is
- * generated.
+ * the data, and/or convert data (from a 3D volume to vtkPointSet) for
+ * filters like vtkGeneralizedSurfaceNets3D which requires points. The
+ * required input volume data is a integer region id point data array (i.e.,
+ * the labels).  (The filter is akin to dividing cubes, which is a way to
+ * represent contours with point clouds.) The output of the filter is
+ * represented by the vtkPointSet subclass vtkPolyData containing a list of
+ * points, and a point data array identifying the region from which each
+ * point is generated.
  *
  * The filter produces points in an adaptive manner, more dense near
  * segmented region boundaries, and less dense moving away from region
@@ -22,6 +23,12 @@
  *
  * Regions within the input volume are selected by specifying one or more
  * labels. Optionally, only points within labeled regions can be output.
+ *
+ * In some applications, it may be advantageous to randomly "jitter" the
+ * generated output points. Because a volume is being sampled, it can produce
+ * regularly spaced points which can affect the performance and numerical
+ * stability of certain filters like Voronoi and Delaunay. Use the filter
+ * vtkJitterPoints to accomplish such point perturbations.
  *
  * @warning
  * This filter can produce large numbers of points. It is recommended that
@@ -34,7 +41,7 @@
  * VTK_SMP_IMPLEMENTATION_TYPE) may improve performance significantly.
  *
  * @sa
- * vtkGeneralizedSurfaceNets3D
+ * vtkGeneralizedSurfaceNets3D vtkJitterPoints
  */
 
 #ifndef vtkLabeledImagePointSampler_h
@@ -237,23 +244,6 @@ public:
   vtkBooleanMacro(GenerateVerts, vtkTypeBool);
   ///@}
 
-  ///@
-  /**
-   * Indicate whether to randomly "jitter" the generated points. Because a
-   * volume is being sampled, it can produce regularly spaced points which
-   * can affect the performance and numerical stability of certain filters
-   * like Voronoi.  If enabled, also specify a jitter distance value, which
-   * is a fraction of the input volume size (the volume's diagonal
-   * measure). By default, the jitter distance=0.000001 and jittering is on.
-   */
-  vtkSetMacro(JitterPoints, vtkTypeBool);
-  vtkGetMacro(JitterPoints, vtkTypeBool);
-  vtkBooleanMacro(JitterPoints, vtkTypeBool);
-
-  vtkSetClampMacro(JitterDistance, double, 0.0, 0.5);
-  vtkGetMacro(JitterDistance, double);
-  ///@}
-
   /**
    * Because we delegate to vtkContourValues.
    */
@@ -271,9 +261,6 @@ protected:
   double RandomProbabilityRange[2];
 
   vtkTypeBool GenerateVerts;
-
-  vtkTypeBool JitterPoints;
-  double JitterDistance;
 
   vtkSmartPointer<vtkContourValues> Labels;
 

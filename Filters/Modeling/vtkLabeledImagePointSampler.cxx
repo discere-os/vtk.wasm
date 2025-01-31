@@ -716,61 +716,6 @@ void ProducePoints(int dims[3], double origin[3], double spacing[3], const int* 
 
 } // ProducePoints
 
-// Functor to perform jittering.
-struct JitterPoint
-{
-  double* Pts;
-  double Radius;
-  vtkSMPThreadLocalObject<vtkMinimalStandardRandomSequence> LocalGenerator;
-
-  JitterPoint(double* pts, double radius)
-    : Pts(pts)
-    , Radius(radius)
-  {
-  }
-
-  void Initialize() {}
-
-  void operator()(vtkIdType ptId, vtkIdType endPtId)
-  {
-    double* pts = this->Pts;
-    auto& localGen = LocalGenerator.Local();
-    for (; ptId < endPtId; ++ptId)
-    {
-      localGen->Initialize(ptId); // ensure deterministic output
-      double cosphi = 1 - 2 * localGen->GetNextRangeValue(0, 1);
-      double sinphi = sqrt(1 - cosphi * cosphi);
-      double rho = this->Radius * pow(localGen->GetNextRangeValue(0, 1), 0.33333333);
-      double radius = rho * sinphi;
-      double theta = 2.0 * vtkMath::Pi() * localGen->GetNextRangeValue(0, 1);
-      double* x = pts + 3 * ptId;
-      x[0] = x[0] + radius * cos(theta);
-      x[1] = x[1] + radius * sin(theta);
-      x[2] = x[2] + rho * cosphi;
-    }
-  }
-
-  void Reduce() {}
-
-}; // JitterPoint
-
-// Driver function to jitter points
-void WigglePoints(vtkPoints* newPts, int dims[3], double spacing[3], double jDist)
-{
-  double delX = (dims[0] - 1) * spacing[0];
-  double delY = (dims[1] - 1) * spacing[1];
-  double delZ = (dims[2] - 1) * spacing[2];
-  double vLen = sqrt(delX * delX + delY * delY + delZ * delZ);
-  double jitterRadius = jDist * vLen;
-
-  vtkIdType numPts = newPts->GetNumberOfPoints();
-  double* pts = vtkDoubleArray::FastDownCast(newPts->GetData())->GetPointer(0);
-
-  JitterPoint jitterPoint(pts, jitterRadius);
-  vtkSMPTools::For(0, numPts, jitterPoint);
-
-} // WigglePoints
-
 } // anonymous namespace
 
 //------------------------------------------------------------------------------
@@ -787,9 +732,6 @@ vtkLabeledImagePointSampler::vtkLabeledImagePointSampler()
   this->RandomProbabilityRange[1] = 1.0;
 
   this->GenerateVerts = true;
-
-  this->JitterPoints = true;
-  this->JitterDistance = 0.1;
 
   this->Labels = vtkSmartPointer<vtkContourValues>::New();
 
@@ -912,12 +854,6 @@ int vtkLabeledImagePointSampler::RequestData(
   ptRegions->SetName("Labeled Points");
   ProducePoints(dims, origin, spacing, regionIds, dists, this, newPts, verts, ptRegions);
 
-  // If point jittering requested, do that now.
-  if (this->JitterPoints)
-  {
-    WigglePoints(newPts, dims, spacing, this->JitterDistance);
-  }
-
   // Update the output
   output->SetPoints(newPts);
   if (verts)
@@ -954,8 +890,6 @@ void vtkLabeledImagePointSampler::PrintSelf(ostream& os, vtkIndent indent)
   os << indent << "Random Probability Range: " << (this->RandomProbabilityRange ? "On\n" : "Off\n");
 
   os << indent << "Generate Verts: " << (this->GenerateVerts ? "On\n" : "Off\n");
-  os << indent << "Jitter Points: " << (this->JitterPoints ? "On\n" : "Off\n");
-  os << indent << "Jitter Distance: " << this->JitterDistance << endl;
 }
 
 VTK_ABI_NAMESPACE_END

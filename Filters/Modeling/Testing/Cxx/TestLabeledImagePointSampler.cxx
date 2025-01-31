@@ -11,6 +11,7 @@
 #include "vtkIdTypeArray.h"
 #include "vtkImageData.h"
 #include "vtkIntArray.h"
+#include "vtkJitterPoints.h"
 #include "vtkLabeledImagePointSampler.h"
 #include "vtkMath.h"
 #include "vtkNew.h"
@@ -95,8 +96,6 @@ int TestLabeledImagePointSampler(int argc, char* argv[])
   sampler->SetN(4);
   // sampler->LabeledPointsOnlyOn();
   sampler->GenerateVertsOn();
-  sampler->JitterPointsOn();
-  sampler->SetJitterDistance(0.0000001);
   sampler->RandomizeOn();
 
   timer->StartTimer();
@@ -105,9 +104,22 @@ int TestLabeledImagePointSampler(int argc, char* argv[])
   auto time = timer->GetElapsedTime();
   cout << "Time to sample data: " << time << "\n";
 
+  // Jitter points if desired
+  vtkNew<vtkJitterPoints> jitter;
+  jitter->SetInputConnection(sampler->GetOutputPort());
+  jitter->SetRadius(0.0000001);
+  jitter->RadiusIsAbsoluteOn();
+  jitter->SetJitterToUnconstrained();
+
+  timer->StartTimer();
+  jitter->Update();
+  timer->StopTimer();
+  time = timer->GetElapsedTime();
+  cout << "Time to jitter points: " << time << "\n";
+
   // Voronoi-based surface net
   vtkNew<vtkGeneralizedSurfaceNets3D> vsn;
-  vsn->SetInputConnection(sampler->GetOutputPort());
+  vsn->SetInputConnection(jitter->GetOutputPort());
   vsn->SetLabel(0, 1);
 
   timer->StartTimer();
@@ -122,7 +134,7 @@ int TestLabeledImagePointSampler(int argc, char* argv[])
 
   // General Voronoi
   vtkNew<vtkVoronoi3D> v;
-  v->SetInputConnection(sampler->GetOutputPort());
+  v->SetInputConnection(jitter->GetOutputPort());
   v->SetOutputTypeToSurfaceNet();
   v->SetOutputTypeToBoundary();
   v->ValidateOn();
@@ -138,14 +150,9 @@ int TestLabeledImagePointSampler(int argc, char* argv[])
   time = timer->GetElapsedTime();
   cout << "Time to Voronoi data: " << time << "\n";
 
-  vtkNew<vtkPolyDataWriter> w;
-  w->SetFileName("v.vtk");
-  w->SetInputConnection(sampler->GetOutputPort());
-  //  w->Write();
-
   vtkNew<vtkPolyDataMapper> mapper;
   mapper->SetInputConnection(vsn->GetOutputPort());
-  mapper->SetInputConnection(sampler->GetOutputPort());
+  mapper->SetInputConnection(jitter->GetOutputPort());
   mapper->SetInputConnection(v->GetOutputPort());
   mapper->SetScalarRange(0, 64);
   mapper->SetScalarRange(0, v->GetOutput()->GetNumberOfCells());

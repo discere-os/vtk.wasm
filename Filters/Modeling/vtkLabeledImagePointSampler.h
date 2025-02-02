@@ -100,14 +100,14 @@ public:
 
   ///@{
   /**
-   * The output of the points can be randomized. This can be useful because
-   * the sampling of a regular grid (i.e., the volume) can output points that
-   * are strongly coherent, which is undesirable in some applications.  If
-   * randomize if enabled, the points are output with probability 1/Dist,
-   * where Dist is the distance from a labeled region boundary. The
-   * probability can be further modified by applying the probability range,
-   * which has the effect of clamping the minimum and maximum selection
-   * probabilities. By default, Randomize is true.
+   * The production of output points can be randomized. This can be useful
+   * because the sampling of a regular grid (i.e., the volume) can output
+   * points that are strongly coherent, which is undesirable in some
+   * applications.  If randomize if enabled, the points are output with
+   * probability 1/Dist, where Dist is the distance from a labeled region
+   * boundary. The probability can be further modified by applying the
+   * probability range, which has the effect of clamping the minimum and
+   * maximum selection probabilities. By default, Randomize is true.
    */
   vtkSetMacro(Randomize, vtkTypeBool);
   vtkGetMacro(Randomize, vtkTypeBool);
@@ -130,16 +130,41 @@ public:
 
   ///@{
   /**
-   * Indicate whether to output only points that are labeled (i.e., a label
-   * value has been defined so that generated points do not lie in the
-   * background). If on, then only points interior to labeled regions are
-   * produced. Otherwise, points across the entire volume are generated. This
-   * can be used, in conjunction with the density distribution, to do things
-   * like only generate interior region points near boundaries.
+   * Used to indicate which generated points to output.
    */
-  vtkSetMacro(LabeledPointsOnly, vtkTypeBool);
-  vtkGetMacro(LabeledPointsOnly, vtkTypeBool);
-  vtkBooleanMacro(LabeledPointsOnly, vtkTypeBool);
+  enum OutputLabelsSelection
+  {
+    ALL_POINTS = 0,
+    LABELED_POINTS = 1,
+    UNLABELED_POINTS = 2
+  };
+  /**
+   * Indicate what points to output. By default, all points including both
+   * labeled points, as well as unlabeled points, are produced on output.
+   * However it is possible to output only points in the labeled regions,
+   * or output points in unlabeled regions.
+   */
+  vtkSetClampMacro(OutputType, int, ALL_POINTS, UNLABELED_POINTS);
+  vtkGetMacro(OutputType, int);
+  void SetOutputTypeToAllPoints() { this->SetOutputType(ALL_POINTS); }
+  void SetOutputTypeToLabeledPoints() { this->SetOutputType(LABELED_POINTS); }
+  void SetOutputTypeToUnlabeledPoints() { this->SetOutputType(UNLABELED_POINTS); }
+  ///@}
+
+  ///@{
+  /**
+   * Enable/disable point jittering. By default, the jitter radius is a
+   * fraction of the diagonal length of the input image data. However, an
+   * absolute jitter radius can be specified.
+   */
+  vtkSetMacro(Jitter, vtkTypeBool);
+  vtkGetMacro(Jitter, vtkTypeBool);
+  vtkBooleanMacro(Jitter, vtkTypeBool);
+  vtkSetClampMacro(JitterRadius, double, 0, 0.5);
+  vtkGetMacro(JitterRadius, double);
+  vtkSetMacro(JitterRadiusIsAbsolute, vtkTypeBool);
+  vtkBooleanMacro(JitterRadiusIsAbsolute, vtkTypeBool);
+  vtkGetMacro(JitterRadiusIsAbsolute, vtkTypeBool);
   ///@}
 
   //---------------The following are methods used to set/get and generate
@@ -236,8 +261,8 @@ public:
   /**
    * Specify whether to create output cell vertices (i.e., a Verts
    * vtkCellArray) as well as output points. Cell vertices are necessary for
-   * rendering, but not needed by other filters. Producing vertices (which is
-   * on by default) incurs extra memory and compute time.
+   * rendering, but may not be needed by other filters. Producing vertices
+   * (which is on by default) incurs extra memory and compute time.
    */
   vtkSetMacro(GenerateVerts, vtkTypeBool);
   vtkGetMacro(GenerateVerts, vtkTypeBool);
@@ -255,14 +280,18 @@ protected:
 
   int DensityDistribution;
   int N;
-  vtkTypeBool LabeledPointsOnly;
+  int OutputType;
 
   vtkTypeBool Randomize;
   double RandomProbabilityRange[2];
 
-  vtkTypeBool GenerateVerts;
+  vtkTypeBool Jitter;
+  double JitterRadius;
+  vtkTypeBool JitterRadiusIsAbsolute;
 
   vtkSmartPointer<vtkContourValues> Labels;
+
+  vtkTypeBool GenerateVerts;
 
   int RequestData(vtkInformation*, vtkInformationVector**, vtkInformationVector*) override;
   int FillInputPortInformation(int port, vtkInformation* info) override;

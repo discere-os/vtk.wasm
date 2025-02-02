@@ -54,30 +54,31 @@ struct JitterWorker
           const auto xi = ipts[ptId];
           auto xo = opts[ptId];
 
-          double xIn[3], xOut[3];
-          xIn[0] = static_cast<double>(xi[0]);
-          xIn[1] = static_cast<double>(xi[1]);
-          xIn[2] = static_cast<double>(xi[2]);
+          double x[3];
+          x[0] = static_cast<double>(xi[0]);
+          x[1] = static_cast<double>(xi[1]);
+          x[2] = static_cast<double>(xi[2]);
 
+          localGen->Initialize(ptId); // produce invariant output
           switch (jitterMode)
           {
             case vtkJitterPoints::UNCONSTRAINED:
-              vtkJitterPoints::JitterXYZ(xIn, xOut, radius, localGen);
+              vtkJitterPoints::JitterXYZ(x, x, radius, localGen);
               break;
             case vtkJitterPoints::XY_PLANE:
-              vtkJitterPoints::JitterXY(xIn, xOut, radius, localGen);
+              vtkJitterPoints::JitterXY(x, x, radius, localGen);
               break;
             case vtkJitterPoints::XZ_PLANE:
-              vtkJitterPoints::JitterXZ(xIn, xOut, radius, localGen);
+              vtkJitterPoints::JitterXZ(x, x, radius, localGen);
               break;
             case vtkJitterPoints::YZ_PLANE:
-              vtkJitterPoints::JitterYZ(xIn, xOut, radius, localGen);
+              vtkJitterPoints::JitterYZ(x, x, radius, localGen);
               break;
           }
 
-          xo[0] = xOut[0];
-          xo[1] = xOut[1];
-          xo[2] = xOut[2];
+          xo[0] = x[0];
+          xo[1] = x[1];
+          xo[2] = x[2];
         }
       }); // lambda
   }

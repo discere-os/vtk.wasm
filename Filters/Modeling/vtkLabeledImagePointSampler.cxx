@@ -10,6 +10,7 @@
 #include "vtkInformationIntegerVectorKey.h"
 #include "vtkInformationVector.h"
 #include "vtkIntArray.h"
+#include "vtkJitterPoints.h"
 #include "vtkLabelMapLookup.h"
 #include "vtkMinimalStandardRandomSequence.h"
 #include "vtkObjectFactory.h"
@@ -405,7 +406,7 @@ struct MarkVoxels
   const int* RegionIds;
   int DistType;
   unsigned int N;
-  bool LabeledOnly;
+  int OutputType;
   vtkTypeBool Randomize;
   double RandomRange[2];
   vtkLabeledImagePointSampler* Filter;
@@ -427,7 +428,7 @@ struct MarkVoxels
   {
     this->DistType = filter->GetDensityDistribution();
     this->N = filter->GetN();
-    this->LabeledOnly = filter->GetLabeledPointsOnly();
+    this->OutputType = filter->GetOutputType();
 
     this->NumLabels = filter->GetNumberOfLabels();
     this->LabelValues = filter->GetValues();
@@ -472,7 +473,14 @@ struct MarkVoxels
       for (int i = 0; i < numXVoxels; ++i)
       {
         voxId = startVoxId + i;
-        if (this->LabeledOnly && !lMap->IsLabelValue(this->RegionIds[voxId]))
+        bool isLabel = lMap->IsLabelValue(this->RegionIds[voxId]);
+        if (this->OutputType == vtkLabeledImagePointSampler::LABELED_POINTS && !isLabel)
+        {
+          this->Dists[voxId] = 0;
+          continue;
+        }
+
+        if (this->OutputType == vtkLabeledImagePointSampler::UNLABELED_POINTS && isLabel)
         {
           this->Dists[voxId] = 0;
           continue;
@@ -593,19 +601,27 @@ struct GeneratePoints
   unsigned int* Distances; // distances from region boundaries
   const int* RegionIds;    // input region ids (segmentation labels)
   vtkIdType* EMD;          // x-edge meta data (the number of points per edge)
+  bool Jitter;             // indicate whether to jitter output points
+  double JitterRadius;     // radius of jitter perturbation
   double* OutPts;          // output points
-  int* OutRegionIds;       // output region ids
+  int* OutputRegionIds;    // output region ids
+
+  // For jittering points
+  vtkSMPThreadLocalObject<vtkMinimalStandardRandomSequence> LocalGenerator;
 
   GeneratePoints(int dims[3], double origin[3], double spacing[3], unsigned int* distances,
-    const int* regionIds, vtkIdType* eMD, double* outPts, int* outRegionIds)
+    const int* regionIds, vtkIdType* eMD, bool jitter, double jitterRadius, double* outPts,
+    int* outRegionIds)
     : Dims{ dims[0], dims[1], dims[2] }
     , Origin{ origin[0], origin[1], origin[2] }
     , Spacing{ spacing[0], spacing[1], spacing[2] }
     , Distances(distances)
     , RegionIds(regionIds)
     , EMD(eMD)
+    , Jitter(jitter)
+    , JitterRadius(jitterRadius)
     , OutPts(outPts)
-    , OutRegionIds(outRegionIds)
+    , OutputRegionIds(outRegionIds)
   {
     this->Slice = this->Dims[0] * this->Dims[1];
   }
@@ -616,11 +632,14 @@ struct GeneratePoints
     unsigned int* dists;
     const int* rids;
     double* outPts = this->OutPts;
-    int* outRIds = this->OutRegionIds;
+    int* outRIds = this->OutputRegionIds;
     int* dims = this->Dims;
     double* origin = this->Origin;
     double* spacing = this->Spacing;
     double* x;
+    auto& localGen = LocalGenerator.Local();
+    bool jitter = this->Jitter;
+    double radius = this->JitterRadius;
 
     for (; edgeId < endEdgeId; ++edgeId)
     {
@@ -637,6 +656,11 @@ struct GeneratePoints
       int* ridsOut = outRIds + startPtId;
       int pointCount = 0; // the number of points produced
 
+      if (jitter)
+      {
+        localGen->Initialize(edgeId); // produce invariant output
+      }
+
       // The loop is completed when the number of points produced
       // is equal to the number of points previously counted.
       for (int i = 0; i < dims[0] && pointCount < numEdgePts; ++i)
@@ -646,6 +670,10 @@ struct GeneratePoints
           xOut[0] = origin[0] + i * spacing[0];
           xOut[1] = origin[1] + j * spacing[1];
           xOut[2] = origin[2] + k * spacing[2];
+          if (jitter)
+          {
+            vtkJitterPoints::JitterXYZ(xOut, xOut, radius, localGen);
+          }
           *ridsOut = *(rids + i);
           xOut += 3;
           ridsOut++;
@@ -662,9 +690,10 @@ struct GeneratePoints
 // distance value and selection criterion. Then we count the number of
 // output points (marked=1) using a prefix sum operation, and then write
 // the points out. An option exists to only generate points that reside
-// within a labeled region.
-void ProducePoints(int dims[3], double origin[3], double spacing[3], const int* regionIds,
-  unsigned int* dists, vtkLabeledImagePointSampler* filter, vtkPoints* newPts, vtkCellArray* verts,
+// within labeled and/or unlabeled regions.
+void ProducePoints(int dims[3], double origin[3], double spacing[3], bool jitter,
+  double jitterRadius, const int* regionIds, unsigned int* dists,
+  vtkLabeledImagePointSampler* filter, vtkPoints* newPts, vtkCellArray* verts,
   vtkIntArray* ptRegions)
 {
   // The number of voxels to process.
@@ -693,8 +722,8 @@ void ProducePoints(int dims[3], double origin[3], double spacing[3], const int* 
   newPts->SetNumberOfPoints(numPts);
   double* newPtsPtr = vtkDoubleArray::FastDownCast(newPts->GetData())->GetPointer(0);
   ptRegions->SetNumberOfTuples(numPts);
-  GeneratePoints genPoints(
-    dims, origin, spacing, dists, regionIds, eMD.data(), newPtsPtr, ptRegions->GetPointer(0));
+  GeneratePoints genPoints(dims, origin, spacing, dists, regionIds, eMD.data(), jitter,
+    jitterRadius, newPtsPtr, ptRegions->GetPointer(0));
   vtkSMPTools::For(0, numXEdges, genPoints);
 
   // For rendering, a vertex cell must be generated.
@@ -725,13 +754,17 @@ vtkLabeledImagePointSampler::vtkLabeledImagePointSampler()
 {
   this->DensityDistribution = vtkLabeledImagePointSampler::EXPONENTIAL;
   this->N = 2;
-  this->LabeledPointsOnly = false;
+  this->OutputType = vtkLabeledImagePointSampler::ALL_POINTS;
 
   this->Randomize = true;
   this->RandomProbabilityRange[0] = 0.0;
   this->RandomProbabilityRange[1] = 1.0;
 
   this->GenerateVerts = true;
+
+  this->Jitter = true;
+  this->JitterRadius = 0.001;
+  this->JitterRadiusIsAbsolute = false;
 
   this->Labels = vtkSmartPointer<vtkContourValues>::New();
 
@@ -852,7 +885,13 @@ int vtkLabeledImagePointSampler::RequestData(
   }
   vtkNew<vtkIntArray> ptRegions;
   ptRegions->SetName("Labeled Points");
-  ProducePoints(dims, origin, spacing, regionIds, dists, this, newPts, verts, ptRegions);
+  double jitterRadius = this->JitterRadius;
+  if (!this->JitterRadiusIsAbsolute)
+  {
+    jitterRadius *= input->GetLength();
+  }
+  ProducePoints(dims, origin, spacing, this->Jitter, jitterRadius, regionIds, dists, this, newPts,
+    verts, ptRegions);
 
   // Update the output
   output->SetPoints(newPts);
@@ -884,10 +923,15 @@ void vtkLabeledImagePointSampler::PrintSelf(ostream& os, vtkIndent indent)
 
   os << indent << "Density Distribution: " << this->DensityDistribution << endl;
   os << indent << "N: " << this->N << endl;
-  os << indent << "Labeled Points Only: " << (this->LabeledPointsOnly ? "On\n" : "Off\n");
+  os << indent << "Output Type: " << this->OutputType << "n";
 
   os << indent << "Randomize: " << (this->Randomize ? "On\n" : "Off\n");
   os << indent << "Random Probability Range: " << (this->RandomProbabilityRange ? "On\n" : "Off\n");
+
+  os << indent << "Jitter: " << (this->Jitter ? "On\n" : "Off\n");
+  os << indent << "Jitter Radius: " << this->JitterRadius << "\n";
+  os << indent
+     << "Jitter Radius Is Absolute: " << (this->JitterRadiusIsAbsolute ? "On\n" : "Off\n");
 
   os << indent << "Generate Verts: " << (this->GenerateVerts ? "On\n" : "Off\n");
 }

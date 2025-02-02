@@ -229,6 +229,12 @@ public:
    */
   void GetBucketIds(vtkIdType bNum, vtkIdList* bList);
 
+  /**
+   * Given a bucket/bin located at position (i,j,k), compute the center
+   * of the bucket.
+   */
+  void GetBucketCenter(int i, int j, int k, double center[3]);
+
   ///@{
   /**
    * Set the maximum number of buckets in the locator. By default the value

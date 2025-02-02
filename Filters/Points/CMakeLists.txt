@@ -10,6 +10,7 @@ set(classes
   vtkExtractPointCloudPiece
   vtkExtractPoints
   vtkExtractSurface
+  vtkFillPointCloud
   vtkFitImplicitFunction
   vtkGaussianKernel
   vtkGeneralizedKernel

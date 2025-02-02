@@ -1,0 +1,219 @@
+// SPDX-FileCopyrightText: Copyright (c) Ken Martin, Will Schroeder, Bill Lorensen
+// SPDX-License-Identifier: BSD-3-Clause
+/**
+ * @class   vtkFillPointCloud
+ * @brief   add points to empty regions in an input point cloud
+ *
+ * vtkFillPointCloud adds points to an existing point cloud (i.e., instance
+ * of vtkPointSet), placing points in regions where no input points
+ * exist. The fill operation preserves the input points (and any region
+ * labels if available), and adds new points with a specified region label.
+ * The output of the filter is a dataset of type vtkPolyData.
+ *
+ * This utility class may be used improve the performance of Voronoi and
+ * Delaunay algorithms, and removing undesirable regions of
+ * the tessellation (carve out unimportant space).
+ *
+ * The MaximumNumberOfPoints data member is used to control the density of
+ * the fill operation. Basically, this resolution-related data memeber
+ * affects the binning resolution of an underlying point
+ * locator. (Optionally, the resolution of the point locator can be better
+ * controlled by using manual access and direct modification of the point
+ * locator.)
+ *
+ * The algorithm provides two strategies to filling the point cloud: 1)
+ * uniform binning, and 2) adaptive binning. In both cases, the algorithm
+ * starts by binning the point cloud with a vtkStaticPointLocator class. In a
+ * uniform strategy, new points are added to any locator bins not containing
+ * any points. The placement of the new point is in the center of the empty
+ * bin, with an optional random jitter. In an adaptive approach, the locator
+ * is converted to a 3D image with voxel values indicating bin occupancy or
+ * not. Then, an instance of vtkLabeledImagePointSampler is used to produce
+ * the new / fill points. (Direct access to the internal instance of
+ * vtkLabeledImagePointSampler is provided in case greater control is
+ * desired.)
+ *
+ * All newly added points are assigned an integral region label id (the
+ * FillLabel). Input points, if they are not labeled with input region ids,
+ * are assigned an InLabel. Typically FillLabel <0, and InLabel==0.
+ *
+ * @warning
+ * This class has been threaded with vtkSMPTools. Using TBB or other
+ * non-sequential type (set in the CMake variable
+ * VTK_SMP_IMPLEMENTATION_TYPE) may improve performance significantly.
+ *
+ * @sa
+ * vtkVoronoi2D vtkVoronoi3D vtkDelunay2D vtkDelaunay3D
+ * vtkStaticPointLocator vtkLabeledImagePointSampler
+ */
+
+#ifndef vtkFillPointCloud_h
+#define vtkFillPointCloud_h
+
+#include "vtkFiltersModelingModule.h"    // For export macro
+#include "vtkLabeledImagePointSampler.h" // For adaptive sampling
+#include "vtkPolyDataAlgorithm.h"
+#include "vtkSmartPointer.h"       // For vtkSmartPointer
+#include "vtkStaticPointLocator.h" // For point locator
+
+VTK_ABI_NAMESPACE_BEGIN
+
+class vtkMinimalStandardRandomSequence;
+
+class VTKFILTERSMODELING_EXPORT vtkFillPointCloud : public vtkPolyDataAlgorithm
+{
+public:
+  ///@{
+  /**
+   * Standard methods for instantiating, obtaining type information, and
+   * printing information.
+   */
+  static vtkFillPointCloud* New();
+  vtkTypeMacro(vtkFillPointCloud, vtkPolyDataAlgorithm);
+  void PrintSelf(ostream& os, vtkIndent indent) override;
+  ///@}
+
+  ///@{
+  /**
+   * Specify the fill strategy to use when generating new points.
+   * The uniform simply adds new points to empty bins. Adaptive
+   * strategy uses an instance of vtkLabeledImagePointSampler to
+   * create exponential or interval distributions of added points.
+   */
+  enum FillStrategyOptions
+  {
+    UNIFORM = 0,
+    ADAPTIVE = 1
+  };
+  vtkSetClampMacro(FillStrategy, int, UNIFORM, ADAPTIVE);
+  vtkGetMacro(FillStrategy, int);
+  void SetFillStrategyToUniform() { this->SetFillStrategy(UNIFORM); }
+  void SetFillStrategyToAdaptive() { this->SetFillStrategy(ADAPTIVE); }
+  ///@}
+
+  ///@{
+  /**
+   * Specify the in region label (i.e., apply a label to the existing
+   * input points if "Regions Ids" input labels are not provided).
+   * By default, the in label is set to zero; if Regions Ids are provided
+   * as input, then the in label is not used.
+   */
+  vtkSetMacro(InLabel, int);
+  vtkGetMacro(InLabel, int);
+  ///@}
+
+  ///@{
+  /**
+   * Specify the fill label (i.e., the segmented region label for newly added
+   * points outside of the existing point cloud). By default, it is set to a
+   * negative integral number that typically denotes the point is outside of
+   * the input point cloud.
+   */
+  vtkSetMacro(FillLabel, int);
+  vtkGetMacro(FillLabel, int);
+  ///@}
+
+  ///@{
+  /**
+   * Specify the maximum number of points that can be added to fill the point
+   * cloud.  This is in effect a way to control the resolution of the
+   * resulting combined and filled point cloud. Note that this resolution is
+   * not a continuous measure; it controls the resolution of the underlying
+   * locator which adjusts in a discrete fashion.
+   */
+  vtkSetClampMacro(MaximumNumberOfPoints, int, 1, VTK_INT_MAX);
+  vtkGetMacro(MaximumNumberOfPoints, int);
+  ///@}
+
+  ///@{
+  /**
+   * Indicate whether manual control of the underlying locator is desired.
+   * Enabling this data member means that the MaximumNumberOfPoints has
+   * no effect and the user directly controls the underlying locator. By
+   * default, maual control is disabled.
+   */
+  vtkSetMacro(ManualLocatorControl, vtkTypeBool);
+  vtkGetMacro(ManualLocatorControl, vtkTypeBool);
+  vtkBooleanMacro(ManualLocatorControl, vtkTypeBool);
+  ///@}
+
+  ///@{
+  /**
+   * Enable/disable point jittering. By default, the jitter radius is a
+   * fraction of the shortest x-y-z edge length of vtkStaticPointLocator
+   * bins; alternatively an absolute radius can be specified. By default,
+   * jittering is enabled with a relative jitter radius.
+   */
+  vtkSetMacro(Jitter, vtkTypeBool);
+  vtkGetMacro(Jitter, vtkTypeBool);
+  vtkBooleanMacro(Jitter, vtkTypeBool);
+  vtkSetClampMacro(JitterRadius, double, 0, 0.5);
+  vtkGetMacro(JitterRadius, double);
+  vtkSetMacro(JitterRadiusIsAbsolute, vtkTypeBool);
+  vtkBooleanMacro(JitterRadiusIsAbsolute, vtkTypeBool);
+  vtkGetMacro(JitterRadiusIsAbsolute, vtkTypeBool);
+  ///@}
+
+  ///@{
+  /**
+   * Retrieve the internal locator to manually configure it, for example
+   * specifying the number of points per bucket. This method is generally
+   * used for debugging or testing purposes.
+   */
+  vtkStaticPointLocator* GetLocator() { return this->Locator; }
+  ///@}
+
+  ///@{
+  /**
+   * Retrieve the internal instance of vtkLabeledImagePointSampler in
+   * order to better control the adaptive fill process.
+   */
+  vtkLabeledImagePointSampler* GetPointSampler() { return this->PointSampler; }
+  ///@}
+
+  /**
+   * Get the number of points added. This method only returns useful
+   * information after the filter executes.
+   */
+  vtkIdType GetNumberOfAddedPoints() { return this->NumberOfAddedPoints; }
+
+  /**
+   * Get the MTime of this object also considering the locator and
+   * point sampler.
+   */
+  vtkMTimeType GetMTime() override;
+
+protected:
+  vtkFillPointCloud();
+  ~vtkFillPointCloud() override;
+
+  int FillStrategy;
+  int InLabel;
+  int FillLabel;
+  int MaximumNumberOfPoints;
+  vtkTypeBool Jitter;
+  double JitterRadius;
+  vtkTypeBool JitterRadiusIsAbsolute;
+
+  vtkTypeBool ManualLocatorControl;
+  vtkSmartPointer<vtkStaticPointLocator> Locator; // locator for finding proximal points
+
+  vtkSmartPointer<vtkLabeledImagePointSampler> PointSampler;
+
+  vtkIdType NumberOfAddedPoints;
+
+  // Internal helper method
+  vtkPoints* CreatePointsAndRegions(vtkPointSet* input, vtkInformationVector** inputVector,
+    vtkIdType numNewPts, vtkPolyData* output);
+
+  // Support second input
+  int RequestData(vtkInformation*, vtkInformationVector**, vtkInformationVector*) override;
+  int FillInputPortInformation(int port, vtkInformation* info) override;
+
+private:
+  vtkFillPointCloud(const vtkFillPointCloud&) = delete;
+  void operator=(const vtkFillPointCloud&) = delete;
+};
+
+VTK_ABI_NAMESPACE_END
+#endif

@@ -7,7 +7,8 @@
  * vtkJitterPoints randomly perturbs point positions. It operates on any input
  * vtkPointSet, modifying only the point positions. The amount of perturbation,
  * and the direction of perturbation can be specified. The input topology and
- * point and cell attribute data are preserved on output.
+ * point and cell attribute data are preserved on output - the output dataset
+ * type is the same as the input.
  *
  * This utility class may be used to randomize probes and data. It is very
  * useful for improving the behavior of Voronoi and Delaunay tessellations
@@ -53,7 +54,7 @@ public:
   /**
    * Specify the maximum jitter distance. The jitter radius can be
    * specified as an absolute number, or a fraction of the input
-   * bounding box (diagonal) length. By default, it is a relative
+   * dataset bounding box (diagonal) length. By default, it is a relative
    * number.
    */
   vtkSetClampMacro(Radius, double, 0, VTK_DOUBLE_MAX);

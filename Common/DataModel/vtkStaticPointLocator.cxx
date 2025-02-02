@@ -2392,6 +2392,7 @@ void vtkStaticPointLocator::BuildLocatorInternal()
   this->Divisions[0] = ndivs[0];
   this->Divisions[1] = ndivs[1];
   this->Divisions[2] = ndivs[2];
+
   this->NumberOfBuckets = numBuckets = static_cast<vtkIdType>(ndivs[0]) *
     static_cast<vtkIdType>(ndivs[1]) * static_cast<vtkIdType>(ndivs[2]);
 
@@ -2718,6 +2719,20 @@ void vtkStaticPointLocator::GetBucketIds(vtkIdType bNum, vtkIdList* bList)
   else
   {
     static_cast<BucketList<int>*>(this->Buckets)->GetIds(bNum, bList);
+  }
+}
+
+//------------------------------------------------------------------------------
+// Return the center a specified bucket/bin.
+void vtkStaticPointLocator::GetBucketCenter(int i, int j, int k, double center[3])
+{
+  if (this->LargeIds)
+  {
+    return static_cast<BucketList<vtkIdType>*>(this->Buckets)->GetBucketCenter(i, j, k, center);
+  }
+  else
+  {
+    return static_cast<BucketList<int>*>(this->Buckets)->GetBucketCenter(i, j, k, center);
   }
 }
 

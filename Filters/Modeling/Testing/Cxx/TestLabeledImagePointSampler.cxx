@@ -94,9 +94,12 @@ int TestLabeledImagePointSampler(int argc, char* argv[])
   sampler->SetLabel(0, 1);
   sampler->SetDensityDistributionToExponential();
   sampler->SetN(4);
-  // sampler->LabeledPointsOnlyOn();
+  sampler->SetOutputTypeToLabeledPoints();
+  sampler->SetOutputTypeToUnlabeledPoints();
+  sampler->SetOutputTypeToAllPoints();
   sampler->GenerateVertsOn();
   sampler->RandomizeOn();
+  sampler->JitterOn();
 
   timer->StartTimer();
   sampler->Update();
@@ -120,6 +123,7 @@ int TestLabeledImagePointSampler(int argc, char* argv[])
   // Voronoi-based surface net
   vtkNew<vtkGeneralizedSurfaceNets3D> vsn;
   vsn->SetInputConnection(jitter->GetOutputPort());
+  vsn->SetInputConnection(sampler->GetOutputPort());
   vsn->SetLabel(0, 1);
 
   timer->StartTimer();
@@ -135,6 +139,7 @@ int TestLabeledImagePointSampler(int argc, char* argv[])
   // General Voronoi
   vtkNew<vtkVoronoi3D> v;
   v->SetInputConnection(jitter->GetOutputPort());
+  v->SetInputConnection(sampler->GetOutputPort());
   v->SetOutputTypeToSurfaceNet();
   v->SetOutputTypeToBoundary();
   v->ValidateOn();

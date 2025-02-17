@@ -4,7 +4,7 @@ from vtk.util.misc import vtkGetDataRoot
 VTK_DATA_ROOT = vtkGetDataRoot()
 
 # Control problem size and set debugging parameters
-NPts = 1000000
+NPts = 100000
 #NPts = 10000000
 PointsPerBucket = 4
 
@@ -35,11 +35,12 @@ lissaActor.GetProperty().SetPointSize(2)
 # Fill the points
 filler = vtk.vtkFillPointCloud()
 filler.SetInputConnection(lissa.GetOutputPort())
-filler.JitterOn()
+filler.JitterOff()
 filler.SetJitterRadius(0.05)
 filler.SetInLabel(1)
 filler.SetFillLabel(-100)
 filler.SetFillStrategyToAdaptive()
+filler.SetFillStrategyToUniform()
 filler.SetMaximumNumberOfPoints(100000)
 filler.ManualLocatorControlOn()
 filler.GetLocator().AutomaticOff()

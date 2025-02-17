@@ -373,6 +373,10 @@ struct VPolyhedron
   vtkIdType NumFaces;                         // The number of faces in the face array
   FaceArray Faces;                            // A list of faces forming this polyhedron.
 
+  // These are for managing degeneracies
+  double Tol;
+  double Tol2;
+
   // The polyhedron is initialized with Initialize().
   VPolyhedron()
     : PtId(-1)
@@ -456,6 +460,18 @@ struct VPolyhedron
     this->AddFacePoint(5);
     this->AddFacePoint(7);
     this->AddFacePoint(6);
+
+    // Initial tolerance is determined after first half-space clip.
+    this->Tol = this->Tol2 = (-1); // mark unset
+  }
+
+  // Copy tolerancing information from the sister VPolyhedron. The tolerance
+  // is initially determined from the first half space clip of the bounding
+  // box, and then is used until the hull is completed.
+  void ForwardTolerance(VPolyhedron* vpoly)
+  {
+    this->Tol = vpoly->Tol;
+    this->Tol2 = vpoly->Tol2;
   }
 
   // Compute the bounding Voronoi flower circumcircle (i.e., contains all
@@ -608,12 +624,15 @@ struct VPolyhedron
     double origin[3], double normal[3], vtkIdType neiPtId, VPolyhedron* outPoly)
   {
     // Begin by evaluating all the polyhedra points against the plane.
-    // If they are all "inside" then there is no intersection.
+    // If they are all "inside" (<=0) then there is no intersection. Once we have
+    // a tolerance computed, then we use it to remove degeneracies.
     double val;
     bool intersects = false;
     for (auto pItr = this->Points.begin(); pItr != this->Points.end(); ++pItr)
     {
-      if ((val = this->EvaluatePlane(pItr->X, origin, normal)) > 0)
+      val = this->EvaluatePlane(pItr->X, origin, normal);
+      val = ((val > 0.0 && val < this->Tol) ? 0.0 : val);
+      if (val > 0)
       {
         intersects = true;
       }
@@ -646,7 +665,7 @@ struct VPolyhedron
       // Process the current face. Points in face with Val<=0 are retained.
       // Edges that intersect the plane produce new points. These new points
       // are gathered into a loop to produce one new face.
-      vtkIdType i, v0, v1, pid, numNewPts = 0;
+      vtkIdType i, v0, v1, pid, v, numNewPts = 0;
       double val0, val1, t, x[3];
       for (i = 0; i < npts; ++i)
       {
@@ -676,10 +695,9 @@ struct VPolyhedron
           numNewPts++;
         } // copying point
 
-        double e = std::numeric_limits<double>::epsilon();
-
         // Now check to see if there is a face edge intersection. If so, create
-        // a new point if not already created.
+        // a new point if not already created. Watch out for intersections within
+        // tolerance of the edge end points.
         if ((val0 <= 0.0 && val1 > 0.0) || (val0 > 0.0 && val1 <= 0.0))
         {
           InsertedEdgePointsArray::iterator insItr = std::find(
@@ -688,15 +706,49 @@ struct VPolyhedron
           {
             pid = insItr->Id;
           }
-          else
+          else // Intersect the edge
           {
             t = -val0 / (val1 - val0);
             x[0] = this->Points[v0].X[0] + t * (this->Points[v1].X[0] - this->Points[v0].X[0]);
             x[1] = this->Points[v0].X[1] + t * (this->Points[v1].X[1] - this->Points[v0].X[1]);
             x[2] = this->Points[v0].X[2] + t * (this->Points[v1].X[2] - this->Points[v0].X[2]);
-            pid = outPoly->AddNewPoint(x);
+
+            // See whether this point is on an existing point (within tolerance). If so, use
+            // the existing point. Otherwise, create a new point.
+            double d2;
+            if (t < 0.5) // which edge vertex to check?
+            {
+              d2 = vtkMath::Distance2BetweenPoints(this->Points[v0].X, x);
+              v = v0;
+            }
+            else
+            {
+              d2 = vtkMath::Distance2BetweenPoints(this->Points[v1].X, x);
+              v = v1;
+            }
+
+            if (d2 <= this->Tol2)
+            {
+              pid = v; // already defined pid
+            }
+            else
+            {
+              pid = outPoly->AddNewPoint(x); // safe to create new point
+            }
+
+            //            pid = outPoly->AddNewPoint(x); //safe to create new point
             this->InsertedEdgePoints.emplace_back(EdgeTuple(v0, v1));
             this->InsertedEdgePoints.back().Id = pid;
+
+            // The first intersection is going to be clean (against the bounding box, and with the
+            // closest point). This is a good place to determine the tolerance. This tolerance will
+            // be used until the hull is completely formed.
+            if (this->Tol < 0)
+            {
+              double e = std::numeric_limits<double>::epsilon();
+              this->Tol = 10 * e * sqrt(vtkMath::Distance2BetweenPoints(x, this->X));
+              this->Tol2 = this->Tol * this->Tol;
+            }
           }
 
           // Create a new face if necessary
@@ -1083,6 +1135,8 @@ struct VHull
     bool intersects = this->VP0->IntersectWithPlane(origin, normal, neiPtId, this->VP1);
     if (intersects)
     {
+      // Forward pass the computed tolerance.
+      this->VP1->ForwardTolerance(this->VP0);
       std::swap(this->VP0, this->VP1);
     }
 

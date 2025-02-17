@@ -32,25 +32,30 @@
  * point data region ids array should be of integer type, with region id
  * values>=0. Note that a region id < 0 indicates that the associated point
  * is "outside"; consequently the point will not produce output but will
- * affect neighboring points in terms of producing a boundary face.
+ * affect neighboring points in terms of producing boundary faces.
  *
  * The surface net algorithm can also (optionally) smooth the output
  * polygonal surface. To be faithful to the original algorithm, a
  * vtkConstrainedSmoothingFilter is used; however other smoothing algorithms
- * such as vtkWindowedSincPolyDataFilter may be used (by disabling smoothing
- * and passing the output of the filter to subseguent smoothing filter).
+ * such as vtkWindowedSincPolyDataFilter may be used (by disabling smoothing,
+ * enabling point merging, and passing the output of the filter to subseguent
+ * smoothing filter).
  *
  * There are two common use cases when using this filter. The first case
  * simply produces output surface net faces for the purposes of
  * visualization. In this case the resulting surfaces are not watertight and
- * cannot be smoothed. The second case produces connected, watertight
- * surfaces which can be smoothed. Note that this second case requires a fair
+ * cannot be smoothed (so-called meshless complex of polygons). (Note that
+ * non-smoothed surface nets tend to be choppy depending on the input point
+ * cloud resolution.) The second case produces connected, watertight surface
+ * meshes which can be smoothed. Note that this second case requires a fair
  * amount of work to merge nearly coincident points to produce the watertight
  * surfaces. (Note: a built-in topologically-based point merging process is
  * used. Users can disable the built in point merging process, and use
  * subsequent filters like vtkStaticCleanPolyData to merge coincident points,
  * remove degenerate face primitives, etc, and otherwise process the surfaces
- * with smoothing etc.)
+ * with smoothing etc. vtkStaticCleanPolyData uses a proximal geometric point
+ * merging process requiring a tolerance, this can cause problems in some
+ * cases.)
  *
  * Finally, another important option to the filter is that surfaces
  * corresponding to the domain boundary can be generated. In some cases it is
@@ -73,6 +78,10 @@
  *
  * S. Frisken, “SurfaceNets for Multi-Label Segmentations with Preservation
  * of Sharp Boundaries”, J. Computer Graphics Techniques, 2022.
+ *
+ * These techniques mentioned above are specialized to input 3D labeled (or
+ * segmented) volumes. This filter implementes a generalized version of
+ * surface nets for labeled, unorganized point clouds.
  *
  * @warning
  * Coincident input points are discarded. The Voronoi tessellation requires
@@ -226,7 +235,7 @@ public:
    * Specify whether to merge nearly concident points in order to produce
    * watertight output surfaces. Enabling merging is necessary to perform
    * smoothing. However it does require significant time to compute. By
-   * default this is off.
+   * default this is on.
    */
   vtkGetMacro(MergePoints, vtkTypeBool);
   vtkSetMacro(MergePoints, vtkTypeBool);
@@ -235,20 +244,12 @@ public:
 
   ///@{
   /**
-   * Specify a padding for the bounding box of the input points. A >0 padding
-   * is necessary in order to create valid Voronoi hulls on the boundary of
-   * the tessellation. The padding is specified as a fraction of the diagonal
-   * length of the bounding box of the points.
-   */
-  vtkSetClampMacro(Padding, double, 0.001, 0.25);
-  vtkGetMacro(Padding, double);
-  ///@}
-
-  ///@{
-  /**
    * Indicate whether smoothing should be enabled. By default, after the
-   * surface net is extracted, smoothing occurs using the built-in smoother.
-   * To disable smoothing, invoke SmoothingOff().
+   * surface net is extracted, smoothing occurs using the built-in smoother,
+   * and MergePoints is enabled.  To disable smoothing, invoke
+   * SmoothingOff(). (Note: disabling smoothing can be useful if simply
+   * visualizing the initial surface net, or if you desire to use a different
+   * smoother.)
    */
   vtkSetMacro(Smoothing, vtkTypeBool);
   vtkGetMacro(Smoothing, vtkTypeBool);
@@ -278,6 +279,17 @@ public:
    * SmoothingOff().
    */
   vtkGetSmartPointerMacro(Smoother, vtkConstrainedSmoothingFilter);
+  ///@}
+
+  ///@{
+  /**
+   * Specify a padding for the bounding box of the input points. A >0 padding
+   * is necessary in order to create valid Voronoi hulls on the boundary of
+   * the tessellation. The padding is specified as a fraction of the diagonal
+   * length of the bounding box of the points.
+   */
+  vtkSetClampMacro(Padding, double, 0.001, 0.25);
+  vtkGetMacro(Padding, double);
   ///@}
 
   ///@{

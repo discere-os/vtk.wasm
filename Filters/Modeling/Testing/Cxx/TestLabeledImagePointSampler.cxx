@@ -7,6 +7,7 @@
 // volume.
 
 #include "vtkActor.h"
+#include "vtkFeatureEdges.h"
 #include "vtkGeneralizedSurfaceNets3D.h"
 #include "vtkIdTypeArray.h"
 #include "vtkImageData.h"
@@ -30,6 +31,7 @@
 #include "vtkTesting.h"
 #include "vtkTimerLog.h"
 #include "vtkVoronoi3D.h"
+#include "vtkWindowedSincPolyDataFilter.h"
 
 namespace
 {
@@ -60,7 +62,7 @@ void LabelVoxels(vtkImageData* volume, double R)
 int TestLabeledImagePointSampler(int argc, char* argv[])
 {
   // Create a volume
-  int DIM = 101;
+  int DIM = 201;
   double RADIUS = DIM / 2.5;
   vtkNew<vtkImageData> volume;
   volume->SetDimensions(DIM, DIM, DIM);
@@ -99,7 +101,7 @@ int TestLabeledImagePointSampler(int argc, char* argv[])
   sampler->SetOutputTypeToAllPoints();
   sampler->GenerateVertsOn();
   sampler->RandomizeOn();
-  sampler->JitterOn();
+  sampler->JitterOff();
 
   timer->StartTimer();
   sampler->Update();
@@ -122,12 +124,12 @@ int TestLabeledImagePointSampler(int argc, char* argv[])
 
   // Voronoi-based surface net
   vtkNew<vtkGeneralizedSurfaceNets3D> vsn;
-  vsn->SetInputConnection(jitter->GetOutputPort());
   vsn->SetInputConnection(sampler->GetOutputPort());
+  vsn->SetInputConnection(jitter->GetOutputPort());
   vsn->SetLabel(0, 1);
 
   timer->StartTimer();
-  //  vsn->Update();
+  vsn->Update();
   timer->StopTimer();
   time = timer->GetElapsedTime();
   cout << "Time to surface data: " << time << "\n";
@@ -136,6 +138,33 @@ int TestLabeledImagePointSampler(int argc, char* argv[])
   //  poi->InsertNextValue(236);
   poi->InsertNextValue(245);
 
+  // Smoothing merged points
+  vtkNew<vtkWindowedSincPolyDataFilter> smoother;
+  smoother->SetInputConnection(vsn->GetOutputPort());
+  smoother->SetNumberOfIterations(80);
+  smoother->FeatureEdgeSmoothingOff();
+  smoother->SetPassBand(0.05);
+  // vtkNew<vtkConstrainedSmoothingFilter> smoother;
+  // smoother->SetInputConnection(vsn->GetOutputPort());
+  // smoother->SetNumberOfIterations(40);
+  // smoother->SetConstraintDistance(1);
+  // smoother->SetRelaxationFactor(0.5);
+
+  // Edges
+  vtkNew<vtkFeatureEdges> feats;
+  feats->SetInputConnection(smoother->GetOutputPort());
+  feats->ExtractAllEdgeTypesOff();
+  feats->BoundaryEdgesOn();
+  feats->NonManifoldEdgesOn();
+
+  vtkNew<vtkPolyDataMapper> featsMapper;
+  featsMapper->SetInputConnection(feats->GetOutputPort());
+  featsMapper->ScalarVisibilityOff();
+
+  vtkNew<vtkActor> featsActor;
+  featsActor->SetMapper(featsMapper);
+  featsActor->GetProperty()->SetColor(0, 1, 0);
+
   // General Voronoi
   vtkNew<vtkVoronoi3D> v;
   v->SetInputConnection(jitter->GetOutputPort());
@@ -143,24 +172,25 @@ int TestLabeledImagePointSampler(int argc, char* argv[])
   v->SetOutputTypeToSurfaceNet();
   v->SetOutputTypeToBoundary();
   v->ValidateOn();
-  //  v->SetPointOfInterest(7057);
+  // v->SetPointOfInterest(5905);
+  // v->SetMaximumNumberOfHullClips(7);
   v->SetGenerateCellScalarsToRandom();
-  v->SetGenerateCellScalarsToPrimIds();
-  v->PruneSpokesOn();
-  v->SetPruneTolerance(0.000000001);
+  //  v->SetGenerateCellScalarsToPrimIds();
 
   timer->StartTimer();
-  v->Update();
+  // v->Update();
   timer->StopTimer();
   time = timer->GetElapsedTime();
   cout << "Time to Voronoi data: " << time << "\n";
 
   vtkNew<vtkPolyDataMapper> mapper;
-  mapper->SetInputConnection(vsn->GetOutputPort());
   mapper->SetInputConnection(jitter->GetOutputPort());
   mapper->SetInputConnection(v->GetOutputPort());
+  mapper->SetInputConnection(vsn->GetOutputPort());
+  //  mapper->SetInputConnection(smoother->GetOutputPort());
   mapper->SetScalarRange(0, 64);
-  mapper->SetScalarRange(0, v->GetOutput()->GetNumberOfCells());
+  // mapper->SetScalarRange(0,sampler->GetOutput()->GetNumberOfPoints());
+  //  mapper->SetScalarRange(0,v->GetOutput()->GetNumberOfCells());
   //  mapper->ScalarVisibilityOff();
 
   vtkNew<vtkActor> actor;
@@ -187,6 +217,7 @@ int TestLabeledImagePointSampler(int argc, char* argv[])
   vtkNew<vtkRenderer> ren;
   //  ren->AddActor(snetActor);
   ren->AddActor(actor);
+  ren->AddActor(featsActor);
   //  ren->AddActor(outlineActor);
 
   vtkNew<vtkRenderWindow> renWin;

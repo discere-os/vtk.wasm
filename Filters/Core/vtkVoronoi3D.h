@@ -17,8 +17,8 @@
  * @brief   create a 3D Voronoi tessellation of input points
  *
  * vtkVoronoi3D is a filter that constructs a 3D Voronoi tessellation of a
- * list of input points. The points are presumed to lie within
- * 3D-space. These points may be represented by any dataset of type
+ * list of input points. The points are presumed to lie within 3D-space and
+ * non-coincident. These points may be represented by any dataset of type
  * vtkPointSet and subclasses. Multiple different outputs of the filter are
  * produced depending on the output types selected (as described shortly);
  * for example, an unstructured grid consisting of polyhedral cells, an
@@ -27,37 +27,43 @@
  * be produced.
  *
  * The 3D Voronoi tessellation is a tessellation of space, where each Voronoi
- * n-dimensional tile (in 3D, a polyhedron, also referred to as a point
- * hull, or more simply, hull) represents the region nearest to one of the
- * input points. Voronoi tessellations are important in computational
- * geometry (and many other fields), and form the dual of Delaunay
- * triangulations.
+ * n-dimensional tile (in 3D, a polyhedron, also referred to as a point hull,
+ * or more simply, hull) represents the region nearest to one of the input
+ * points. Voronoi tessellations are important in computational geometry (and
+ * many other fields), and form the dual of Delaunay triangulations. Note that
+ * in this implementation, points may be labeled (or segmented) with an
+ * optional region id, this is useful for specifiying inside / outside, so as
+ * to control the tessellation, as well as creating contours between
+ * regions (a surface net). (Please note that region ids < 0 mean that the associated point
+ * is considered "outside"; this can be used to carve away areas that should
+ * not be tessellated.)
  *
  * This filter is a reference implementation written with simplicity in
  * mind. Additional methods are available for debugging / instructional
  * purposes. This includes producing a single hull under various stages of
- * creation, as well as the Voronoi flower, the error metric controlling
- * Voronoi's point insertion / half-space clipping process.
+ * creation, as well as the Voronoi flower and circumflower, the error metric
+ * controlling Voronoi's point insertion / half-space clipping process.
  *
  * Publications are in preparation to describe the algorithm. A brief summary
  * is as follows. In parallel, each (generating) input point is associated
  * with an initial Voronoi hull, which is simply the bounding box of the
- * point set. A locator is then used to identify nearby points: each neighbor
- * in turn generates a clipping plane positioned halfway between the
+ * input point set. A locator is then used to identify nearby points: each
+ * neighbor in turn generates a clipping plane positioned halfway between the
  * generating point and the neighboring point, and orthogonal to the line
  * connecting them. Clips are readily performed by evaluationg the vertices
  * of the convex Voronoi hull as being on either side (inside,outside) of the
- * clip plane. If an intersection with the Voronoi 3D hull is found, the portion
- * of the hull "outside" the clip line is discarded, resulting in a new
- * convex, Voronoi hull. As each clip occurs, the Voronoi "Flower" error
+ * clip plane. If an intersection with the Voronoi 3D hull is found, the
+ * portion of the hull "outside" the clip line is discarded, resulting in a
+ * new convex, Voronoi hull. As each clip occurs, the Voronoi "Flower" error
  * metric (the union of error spheres) is compared to the extent of the
  * region containing the neighboring clip points. The clip region (along with
- * the points contained in it) is grown by careful expansion When the Voronoi
- * Flower is contained within the clip region, the algorithm terminates and
- * the Voronoi hull is output. Once complete, it is possible to construct the
- * Delaunay triangulation from the Voronoi tessellation. Note that
- * topological and geometric information is used to generate a valid
- * triangulation (e.g., merging points and validating topology).
+ * the points contained in it) is grown by careful expansion, When the
+ * Voronoi circumflower is contained within the clip region, the algorithm
+ * terminates and the Voronoi hull is output. Once complete, it is possible
+ * to construct the Delaunay triangulation from the Voronoi tessellation, or
+ * extract a generalized surface net between regions. Note that topological
+ * and geometric information is used to generate a valid triangulation (e.g.,
+ * merging points and validating topology).
  *
  * The filter produces different outputs depending on how the filter is
  * configured. The filter accepts any vtkPointSet (and derived classes) as
@@ -82,15 +88,16 @@
  * This input region ids array can also be used to create a generalized 3D
  * surface net. (See vtkSurfaceNets3D and vtkSurfaceNets2D for surface nets
  * algorithms specialized to image data; and vtkGeneralizedSurfaceNets3D for
- * a general surface nets algorithm.) A surface net is a type of contour
- * which partitions segmented portions of the input volumetric space into
- * separate regions. (The segmentation process requires the labeling of the
- * input points as a member of a specified region. The segmentation is
- * represented by input scalar point data "region ids".) The resulting
- * surface contour is not necessarily manifold, and typically contains inner
- * structures or "bubbles" demarcating separate portions of the input. (Note
- * that the output surface net can be smoothed by the filters like the
- * vtkConstrainedSmoothingFilter, or vtkWindowedSincPolyDataFilter.)
+ * a general surface nets algorithm based on this Voronoi approach.) A
+ * surface net is a type of contour which partitions segmented portions of
+ * the input volumetric space into separate regions. (The segmentation
+ * process requires the labeling of the input points as a member of a
+ * specified region. The segmentation is represented by integral, input
+ * scalar point data "region ids".) The resulting surface contour is not
+ * necessarily manifold, and typically contains inner structures or "bubbles"
+ * demarcating separate portions of the input. (Note that the output surface
+ * net can be smoothed by the filters like the vtkConstrainedSmoothingFilter,
+ * or vtkWindowedSincPolyDataFilter.)
  *
  * This class can also construct an adjacency graph, composed of edges (the
  * spokes) that connect each Voronoi hull generating point (the wheels) with
@@ -100,11 +107,10 @@
  *
  * An implementation note: this filter is implemented using a parallel
  * algorithm, but produces invariant output in terms of the construction of
- * the geometric primitives (Voronoi cells, adjaency graphs, etc.) Each input
- * generating point of ptId, produces hulls of hullId, where ptId == hullId.
- * This means for debugging purposes, picking output primitives with
- * POINT_IDS enabled provides a means to select the original generating
- * hull.
+ * the geometric primitives (Voronoi cells, adjacency graphs, etc.) Each
+ * input generating point of ptId, produces hulls of hullId, where ptId ==
+ * hullId.  This means for debugging purposes, picking output primitives with
+ * POINT_IDS enabled provides a means to select the original generating hull.
  *
  * @warning
  * Coincident input points are discarded. The Voronoi tessellation requires
@@ -113,10 +119,10 @@
  * @warning
  * This is a novel approach which implements an embarrassingly parallel
  * algorithm. At the core of the algorithm a locator is used to determine
- * points close to a specified position. A vtkStaticPointLocator is used
- * because it is both threaded (when constructed) and supports thread-safe
- * queries. While other locators could be used in principal, they must
- * support thread-safe operations.
+ * points close to a specified position. Currently, a vtkStaticPointLocator
+ * is used because it is both threaded (when constructed) and supports
+ * thread-safe queries. While other locators could be used in principal, they
+ * must support thread-safe operations.
  *
  * @warning
  * This class has been threaded with vtkSMPTools. Using TBB or other
@@ -164,9 +170,10 @@ public:
     VORONOI = 0,           // 3D Voronoi tessellation; output cells are polyhedra (vtkPolyhedron)
     DELAUNAY = 1,          // 3D Delaunay tesselation; cells are tetraheda (vtkTetra)
     ADJACENCY_GRAPH = 2,   // the graph edges connecting neighboring Voronoi hulls
-    POLYGONAL_COMPLEX = 3, // all polygonal faces. Note that duplicate faces are not produced.
+    POLYGONAL_COMPLEX = 3, // all polygonal faces. Note that duplicate faces are not produced
     BOUNDARY = 4,          // produce polygonal faces on the boundary of the Voronoi tessellation
-    SURFACE_NET = 5, // faces forming the surface net (i.e., faces on the boundary between regions)
+    SURFACE_NET =
+      5, // faces forming the surface net (i.e., faces on the boundaries between regions)
   };
 
   /**
@@ -190,7 +197,7 @@ public:
    * tessellation. The padding is specified as a fraction of the diagonal
    * length of the bounding box of the points.
    */
-  vtkSetClampMacro(Padding, double, 0.001, 0.25);
+  vtkSetClampMacro(Padding, double, 0.0001, 0.25);
   vtkGetMacro(Padding, double);
   ///@}
 
@@ -209,7 +216,7 @@ public:
   /**
    * Specify how to generate point scalars for the outputs. Note: generating
    * point scalars can have a performance impact, typically used for debugging
-   * (e.g., when used along with specification of a point od interest).
+   * (e.g., when used along with specification of a point of interest).
    */
   enum GeneratePointScalarsStrategy
   {
@@ -219,7 +226,7 @@ public:
 
   ///@{
   /**
-   * Indicate whether to create a point scalar array as part of the surface
+   * Indicate whether to create a point scalar array as part of the
    * output. Options include generating no scalars; or generating the radii
    * associated with Voronoi flowers.
    */
@@ -233,14 +240,15 @@ public:
    * Specify how to generate cell scalars for the outputs. Note that some
    * output styles (e.g., BOUNDARY) may produce multiple output primitives
    * for each Voronoi hull processed, each of these primitives will take on
-   * the same cell scalar value as the generating hull. So what's effectively
-   * happening here is that a scalar value is assigned to each generating
-   * Voronoi hull, and any surface primitives generated by the hull assume
+   * the same cell scalar value as the generating hull (unless RANDOM is
+   * specified). So what's effectively happening here is that a scalar value
+   * is assigned to each generating Voronoi hull, and any surface primitives
+   * (surface primitives are convex polygons) generated by the hull assume
    * that scalar value. On the other hand, the PRIM_ID option assigns
    * different cell scalar values based on the primitive number (i.e., so
    * primitive faces etc. will have different cell scalar values even if they
-   * originate from the same hull. Finally, random produces up to 64 random
-   * integer values.
+   * originate from the same hull). Finally, random produces up to 64 random
+   * integer values for each output primitive.
    */
   enum GenerateCellScalarsStrategy
   {
@@ -258,8 +266,11 @@ public:
   /**
    * Indicate whether to create a cell scalar array as part of the
    * output. Options include generating no scalars; using input point ids
-   * (and hence output hulls), or defining scalars by execution thread
-   * ids. By default point ids cell scalars are generated.
+   * (and hence output hulls); using input region ids; using the number of
+   * faces produced by each Voronoi hull; defining scalars by execution thread
+   * ids; using primitive (i.e., output polygon id); or generating a random
+   * scalar value [0<=s<64] for each output ptimitive. By default point ids
+   * cell scalars are generated.
    */
   vtkSetMacro(GenerateCellScalars, int);
   vtkGetMacro(GenerateCellScalars, int);
@@ -274,7 +285,7 @@ public:
 
   ///@{
   /**
-   * The following method: FindHull() - can be used to locate/query the
+   * The following method--FindHull()--can be used to locate/query the
    * Voronoi hull containing a point x (i.e., given that a Voronoi hull Vi is
    * a region of closest proximity to the generating point x).  FindHull()
    * returns the tile id/point id of a query location x.  Note that if the
@@ -331,8 +342,8 @@ public:
    * Enable the validation and repair of the Voronoi tesselation (which also
    * affects the Delaunay triangulation if requested). Enabling validation
    * increases computation time. By default, validation is on. Validation
-   * can be disabled but this may result in topological inconsistencies
-   * in the output Delaunay triangulation.
+   * is a necessary condition that must be satisfied to produce a valid
+   * output tessellation.
    */
   vtkSetMacro(Validate, vtkTypeBool);
   vtkGetMacro(Validate, vtkTypeBool);
@@ -357,9 +368,9 @@ public:
    * These methods are for debugging or instructional purposes. When the
    * point of interest is specified (i.e., set to a non-negative number) then
    * the algorithm will process this single point (whose id is the
-   * PointOfInterest). When PointsOfInterest is specified thorugh a supplied
+   * PointOfInterest). When PointsOfInterest is specified through a supplied
    * vtkIdTypeArray (this is in addition to the PointOfInterest), then only
-   * those hulls in the PointOfInterst + PointsOfInterestArray will be
+   * those hulls in the set (PointOfInterest + PointsOfInterestArray) will be
    * produced. The maximum number of clips (the MaximumNumberOfHullClips) can
    * be specified. If MaximumNumberOfHullClips=0, then the initial tile
    * (single point within the bounding box) is produced; if =1 then the split

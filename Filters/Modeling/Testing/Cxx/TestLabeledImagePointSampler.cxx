@@ -182,12 +182,13 @@ int TestLabeledImagePointSampler(int argc, char* argv[])
   timer->StopTimer();
   time = timer->GetElapsedTime();
   cout << "Time to Voronoi data: " << time << "\n";
+  cout << "\tNumber of threads used: " << vsn->GetNumberOfThreadsUsed() << "\n";
 
   vtkNew<vtkPolyDataMapper> mapper;
   mapper->SetInputConnection(jitter->GetOutputPort());
   mapper->SetInputConnection(v->GetOutputPort());
   mapper->SetInputConnection(vsn->GetOutputPort());
-  //  mapper->SetInputConnection(smoother->GetOutputPort());
+  mapper->SetInputConnection(smoother->GetOutputPort());
   mapper->SetScalarRange(0, 64);
   // mapper->SetScalarRange(0,sampler->GetOutput()->GetNumberOfPoints());
   //  mapper->SetScalarRange(0,v->GetOutput()->GetNumberOfCells());

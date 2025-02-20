@@ -8,7 +8,7 @@ NPts = 10000000
 #NPts = 10000000
 PointsPerBucket = 2
 
-# Create the RenderWindow, Renderer and both Actors
+# Create the RenderWindow, Renderer and Actors
 #
 ren1 = vtk.vtkRenderer()
 renWin = vtk.vtkRenderWindow()
@@ -46,6 +46,8 @@ voronoi.SetPadding(0.001)
 voronoi.SetGenerateCellScalarsToPointIds()
 voronoi.GetLocator().SetNumberOfPointsPerBucket(PointsPerBucket)
 voronoi.SetOutputTypeToBoundary()
+voronoi.SetBatchSize(100)
+#voronoi.ValidateOn()
 
 # Time execution
 timer = vtk.vtkTimerLog()

@@ -89,16 +89,7 @@ struct MergeTuple : public TopoTuple
   {
   }
   bool operator!=(const MergeTuple& mt) const { return (this->Ids != mt.Ids); }
-
 }; // MergeTuple
-
-// Used to perform the merging, and provide operations on the merged data.
-struct TopologicalMerge
-{
-  MergeTuple* MergeArray;
-  std::vector<vtkIdType> MergeOffsets;
-
-}; // TopologicalMerge
 
 //======= These structs and methods are for creating and clipping polyhedron.
 //------------------------------------------------------------------------------
@@ -107,8 +98,8 @@ struct TopologicalMerge
 // processing only neighborhood points falling within a distance measure (the
 // Voronoi flower).  The clipping operation is done independently in each
 // thread, and then composited together to produce the filter output.
+//
 //------------------------------------------------------------------------------
-
 // Implementation comment:
 // The size of the polyhedron is assumed to be typically dozens (or fewer)
 // faces.  Consequently the implementation is serial, and relatively
@@ -327,8 +318,8 @@ struct HullVertex
   }
 };
 
-// Collect thread local output. Note that the CellConnType is a frankenstein
-// list of vtkIdType, with format (numPrimPts, backfaceId, p0, p1,
+// Used to collect thread local output. Note that the CellConnType is a
+// frankenstein list of vtkIdType, with format (numPrimPts, backfaceId, p0, p1,
 // ... numPrimPts, backfaceId, p0, p1, ...).  The backfaceId is the region id
 // on the other side of the face used to generate the 2-tuple cell scalars.
 using HullVertexType = std::vector<HullVertex>;
@@ -574,17 +565,17 @@ struct VPolyhedron
   // into the current face (from AddNewFace()).
   void UpdateFaceCount(vtkIdType offset, vtkIdType npts) { this->Faces[offset] = npts; }
 
-  // Prepare to add a batch of points.
-  vtkIdType AddBatchPoints(vtkIdType batchSize)
+  // Prepare to add a batch of N points.
+  vtkIdType AddNFacePoints(vtkIdType batchSize)
   {
     vtkIdType offset = this->Faces.size();
     this->Faces.resize(offset + batchSize);
     return offset;
   }
 
-  // Add a point to previously allocated batch of points. The loop index
-  // loopIdx must be <batchSize.
-  void AddBatchPoint(vtkIdType offset, vtkIdType loopIdx, vtkIdType ptId)
+  // Add a point to previously allocated batch of N points. The loop index
+  // loopIdx must be < batchSize.
+  void AddNthFacePoint(vtkIdType offset, vtkIdType loopIdx, vtkIdType ptId)
   {
     this->Faces[offset + loopIdx] = ptId;
   }
@@ -749,6 +740,11 @@ struct VPolyhedron
 
     // The number of vertices forming the capping polygon.
     npts = this->InsertedEdgePoints.size();
+    if (npts < 3)
+    {
+      cout << "Degenerate loop with: (" << this->PtId << "," << npts << ") verts\n";
+      return true;
+    }
 
     // The fan pivot point, assigned loop index 0. All diagonals across the
     // capping polygon start from the pivot point.
@@ -793,10 +789,10 @@ struct VPolyhedron
     // Finally, create a new face (the capping polygon) with the points
     // inserted in the correct order (using the loop index).
     outPoly->AddNewFace(npts, neiPtId);
-    offset = outPoly->AddBatchPoints(npts);
+    offset = outPoly->AddNFacePoints(npts);
     for (vtkIdType i = 0; i < npts; ++i)
     {
-      outPoly->AddBatchPoint(
+      outPoly->AddNthFacePoint(
         offset, this->InsertedEdgePoints[i].LoopIdx, this->InsertedEdgePoints[i].Id);
       outPoly->SetPointFaces(this->InsertedEdgePoints[i].Id, this->InsertedEdgePoints[i].Faces[0],
         this->InsertedEdgePoints[i].Faces[1], neiPtId);
@@ -982,6 +978,11 @@ struct VHull
     this->VP0 = new VPolyhedron();
     this->VP1 = new VPolyhedron();
   }
+  VHull(const VHull& v)
+  {
+    this->VP0 = new VPolyhedron();
+    this->VP1 = new VPolyhedron();
+  }
   ~VHull()
   {
     delete this->VP0;
@@ -1026,13 +1027,33 @@ struct VHull
   bool InsertPoint(vtkIdType neiPtId, const double neiPt[3])
   {
     double origin[3], normal[3];
-    origin[0] = (neiPt[0] + this->TileX[0]) / 2.0;
-    origin[1] = (neiPt[1] + this->TileX[1]) / 2.0;
-    origin[2] = (neiPt[2] + this->TileX[2]) / 2.0;
-    normal[0] = neiPt[0] - this->TileX[0];
-    normal[1] = neiPt[1] - this->TileX[1];
-    normal[2] = neiPt[2] - this->TileX[2];
+    bool negate = false;
+    if (neiPtId < this->PointId)
+    {
+      origin[0] = (neiPt[0] + this->TileX[0]) / 2.0;
+      origin[1] = (neiPt[1] + this->TileX[1]) / 2.0;
+      origin[2] = (neiPt[2] + this->TileX[2]) / 2.0;
+      normal[0] = neiPt[0] - this->TileX[0];
+      normal[1] = neiPt[1] - this->TileX[1];
+      normal[2] = neiPt[2] - this->TileX[2];
+    }
+    else
+    {
+      origin[0] = (this->TileX[0] + neiPt[0]) / 2.0;
+      origin[1] = (this->TileX[1] + neiPt[1]) / 2.0;
+      origin[2] = (this->TileX[2] + neiPt[2]) / 2.0;
+      normal[0] = this->TileX[0] - neiPt[0];
+      normal[1] = this->TileX[1] - neiPt[1];
+      normal[2] = this->TileX[2] - neiPt[2];
+      negate = true;
+    }
     vtkMath::Normalize(normal);
+    if (negate)
+    {
+      normal[0] = (-normal[0]);
+      normal[1] = (-normal[1]);
+      normal[2] = (-normal[2]);
+    }
 
     // If an intersection occurs, swap the Voronoi polyhedra. Otherwise,
     // retain the current Voronoi polygon. Also update the circumflower
@@ -1096,8 +1117,14 @@ struct VHull
   // points.  Termination of the clipping process occurs when the neighboring
   // points become "far enough" away from the generating point (i.e., the
   // Voronoi Flower error metric is satisfied).
-  bool BuildHull(vtkIdList* pIds, vtkDoubleArray* radii2, const double* pts)
+  bool BuildHull(vtkIdList* pIds, vtkDoubleArray* radii2, const double* pts, vtkIdType maxClips)
   {
+    // Ensure there are clips to be performed.
+    if (maxClips <= 0)
+    {
+      return true;
+    }
+
     const double* v;
     vtkIdType& numClips = this->NumClips;
     vtkIdType ptId, numPts = this->NPts;
@@ -1128,11 +1155,11 @@ struct VHull
     // determine whether points are outside of the flower. Note that in the
     // while() loop below, if the number of points pIds<=0, then all points
     // have been exhausted and the loop is exited.
-    while ((numPtIds = pIds->GetNumberOfIds()) > 0 && annulusMin2 <= R2)
+    while ((numPtIds = pIds->GetNumberOfIds()) > 0 && annulusMin2 <= R2 && numClips < maxClips)
     {
       pIdsPtr = pIds->GetPointer(0);
       radii2Ptr = radii2->GetPointer(0);
-      for (vtkIdType i = 0; i < numPtIds; ++i)
+      for (vtkIdType i = 0; i < numPtIds && numClips < maxClips; ++i)
       {
         ptId = pIdsPtr[i];
         v = pts + 3 * ptId;
@@ -1210,43 +1237,26 @@ struct VHull
 // is to be processed in a single batch (e.g., single point of interest).
 struct BatchManager
 {
-  vtkIdType Num;         // Number of total items to process
-  vtkIdType BatchSize;   // The desired batch size (clamped by Num)
-  vtkIdType NumBatches;  // The total number of batches to process
-  vtkIdType SubRange[2]; // Define a subrange of items to process
+  vtkIdType Num;        // Number of total items to process
+  vtkIdType BatchSize;  // The desired batch size (clamped by Num)
+  vtkIdType NumBatches; // The total number of batches to process
   BatchManager(vtkIdType num, vtkIdType batchSize)
     : Num(num)
     , BatchSize(batchSize)
   {
     this->NumBatches = static_cast<vtkIdType>(ceil(static_cast<double>(num) / batchSize));
-    this->SubRange[0] = this->SubRange[1] = (-1); // indicate no subrange
   }
   BatchManager(const BatchManager& batchManager)
   {
     this->Num = batchManager.Num;
     this->BatchSize = batchManager.BatchSize;
     this->NumBatches = batchManager.NumBatches;
-    this->SubRange[0] = batchManager.SubRange[0];
-    this->SubRange[1] = batchManager.SubRange[1];
   }
-  void SetSubRange(vtkIdType minRange, vtkIdType maxRange)
-  {
-    this->SubRange[0] = minRange;
-    this->SubRange[1] = maxRange;
-  }
-  vtkIdType GetNumberOfBatches() const { return (this->SubRange[0] < 0 ? this->NumBatches : 1); }
+  vtkIdType GetNumberOfBatches() const { return this->NumBatches; }
   vtkIdType GetBatchItemRange(vtkIdType batchNum, vtkIdType& startId, vtkIdType& endId) const
   {
-    if (this->SubRange[0] < 0)
-    {
-      startId = batchNum * this->BatchSize;
-      endId = startId + this->BatchSize;
-    }
-    else
-    {
-      startId = this->SubRange[0];
-      endId = this->SubRange[1];
-    }
+    startId = batchNum * this->BatchSize;
+    endId = startId + this->BatchSize;
     endId = (endId > this->Num ? this->Num : endId);
     return (endId - startId);
   }
@@ -1373,7 +1383,9 @@ struct VCore
   int Divisions[3];               // Internal parameters for computing
   double H[3];                    // Locator bin spacing
   double Padding;                 // The padding distance**2 around the bounding box
-  int NumThreadsUsed;             // Keep track of the number of threads used
+
+  vtkIdType MaxClips; // Control the maximum number of half-space clips
+  int NumThreadsUsed; // Keep track of the number of threads used
 
   // This are used to create the spokes and wheels adjacency graph used to
   // validate the tessllation and produce a Delaunay triangulation.
@@ -1412,12 +1424,13 @@ struct VCore
   vtkSMPThreadLocal<vtkLabelMapLookup<int>*> LMap;
 
   VCore(BatchManager& batcher, vtkPoints* inPts, vtkIntArray* regionIds, vtkStaticPointLocator* loc,
-    double padding, vtkGeneralizedSurfaceNets3D* filter)
+    double padding, vtkIdType maxClips, vtkGeneralizedSurfaceNets3D* filter)
     : Batcher(batcher)
     , InPoints(inPts)
     , RegionIds(regionIds)
     , Locator(loc)
     , Padding(padding)
+    , MaxClips(maxClips)
     , NumThreadsUsed(0)
     , NumSpokes(0)
     , Filter(filter)
@@ -1564,7 +1577,9 @@ struct VCore
 
         // If hull is successfully built, copy the convex hull polyhedron and
         // related information to thread local storage.
-        if (hull.BuildHull(pIds, radii2, this->Points))
+        int maxClips =
+          (this->MaxClips < this->NPts ? this->MaxClips : (this->NPts > 1 ? (this->NPts - 1) : 0));
+        if (hull.BuildHull(pIds, radii2, this->Points, maxClips))
         {
           // Now accumulate the hull-related information in this thread.
           // First gather the neighborhood points (i.e., spokes) that
@@ -1647,7 +1662,7 @@ struct VCore
       VCore::ProduceMergingInfo pmi(this);
       vtkSMPTools::For(0, this->NumThreadsUsed, pmi);
     }
-  }
+  } // Reduce
 
   // If smoothing or merging, build the data structures to support this.
   // We use the topological 4-tuples to merge topologically coincident points.
@@ -1764,14 +1779,15 @@ struct VCore
 
   // A factory method to conveniently instantiate and execute the algorithm core.
   static std::unique_ptr<VCore> Execute(vtkStaticPointLocator* loc, vtkPoints* inPts,
-    vtkIntArray* regionIds, double padding, int& numThreads, vtkGeneralizedSurfaceNets3D* filter)
+    vtkIntArray* regionIds, double padding, vtkIdType maxClips, int& numThreads,
+    vtkGeneralizedSurfaceNets3D* filter)
   {
     // Set up batch processing and process the data. This
     BatchManager batcher(inPts->GetNumberOfPoints(), filter->GetBatchSize());
 
     // Generate the Voronoi tessellation. The core algorithm contains output
     // information used later.
-    std::unique_ptr<VCore> vc(new VCore(batcher, inPts, regionIds, loc, padding, filter));
+    auto vc = std::make_unique<VCore>(batcher, inPts, regionIds, loc, padding, maxClips, filter);
 
     // Threaded process batches of points.
     vtkSMPTools::For(0, batcher.GetNumberOfBatches(), *vc);
@@ -2075,6 +2091,8 @@ vtkGeneralizedSurfaceNets3D::vtkGeneralizedSurfaceNets3D()
   this->Locator = vtkSmartPointer<vtkStaticPointLocator>::New();
   this->Locator->SetNumberOfPointsPerBucket(2);
   this->PointOfInterest = (-1);
+  // this->PointsOfInterest empty on instantiation
+  this->MaximumNumberOfHullClips = VTK_ID_MAX;
   this->BatchSize = 1000;
   this->NumberOfThreadsUsed = 0;
 
@@ -2140,7 +2158,7 @@ int vtkGeneralizedSurfaceNets3D::RequestData(vtkInformation* vtkNotUsed(request)
   double length = input->GetLength();
   double padding = this->Padding * length;
 
-  // Region ids label the input points as belonging to a particular region.
+  // Region ids can be used to control which input points are processed.
   // A region id < 0 means that the associated point is "outside" and does
   // not contribute to the output. We can use this capability to process a
   // specified "PointOfInterest" (if any). Otherwise, we check the input for
@@ -2151,13 +2169,30 @@ int vtkGeneralizedSurfaceNets3D::RequestData(vtkInformation* vtkNotUsed(request)
   // of input points. (Implementation note: this could be expanded with
   // templates - not sure its worth the object bloat.)
   vtkSmartPointer<vtkIntArray> regionIds;
-  if (this->PointOfInterest >= 0 && this->PointOfInterest < numPts)
+
+  // Limit processing to points of interested if so specified.
+  if ((this->PointOfInterest >= 0 && this->PointOfInterest < numPts) || this->PointsOfInterest)
   {
     regionIds = vtkSmartPointer<vtkIntArray>::New();
-    regionIds->SetName("Point of Interest");
+    regionIds->SetName("Points of Interest");
     regionIds->SetNumberOfTuples(numPts);
     vtkSMPTools::Fill(regionIds->GetPointer(0), regionIds->GetPointer(0) + numPts, -100);
-    regionIds->SetValue(this->PointOfInterest, 0); // mark POI in region 0
+    if (this->PointOfInterest >= 0)
+    {
+      regionIds->SetValue(this->PointOfInterest, numPts); // mark POI in region numPts
+    }
+    if (this->PointsOfInterest)
+    {
+      vtkIdType numPOI = this->PointsOfInterest->GetNumberOfTuples();
+      for (vtkIdType i = 0; i < numPOI; ++i)
+      {
+        vtkIdType poi = this->PointsOfInterest->GetValue(i);
+        if (poi >= 0 && poi < numPts)
+        {
+          regionIds->SetValue(poi, numPts); // mark POI in region numPts
+        }
+      }
+    }
   }
   else
   {
@@ -2166,7 +2201,6 @@ int vtkGeneralizedSurfaceNets3D::RequestData(vtkInformation* vtkNotUsed(request)
     if (rIds && !regionIds)
     {
       vtkErrorMacro("Region Ids array must be of type vtkIntArray");
-      return 0;
     }
     if (regionIds)
     {
@@ -2174,7 +2208,6 @@ int vtkGeneralizedSurfaceNets3D::RequestData(vtkInformation* vtkNotUsed(request)
       {
         vtkErrorMacro("Region Ids must have 1 component");
         regionIds = nullptr;
-        return 0;
       }
     }
   }
@@ -2183,8 +2216,8 @@ int vtkGeneralizedSurfaceNets3D::RequestData(vtkInformation* vtkNotUsed(request)
   // (wheels and spokes) data structure. Information is also gathered to allocate
   // memory for the output, and then generate the VTK filter output.
   double* inPtr = vtkDoubleArray::FastDownCast(tPoints->GetData())->GetPointer(0);
-  std::unique_ptr<VCore> vc =
-    VCore::Execute(this->Locator, tPoints, regionIds, padding, this->NumberOfThreadsUsed, this);
+  std::unique_ptr<VCore> vc = VCore::Execute(this->Locator, tPoints, regionIds, padding,
+    this->MaximumNumberOfHullClips, this->NumberOfThreadsUsed, this);
 
   // With the information gathered, now build the surface net.
   VSurface::Execute(vc.get(), output);
@@ -2233,6 +2266,8 @@ void vtkGeneralizedSurfaceNets3D::PrintSelf(ostream& os, vtkIndent indent)
   os << indent << "Padding: " << this->Padding << "\n";
   os << indent << "Locator: " << this->Locator << "\n";
   os << indent << "Point Of Interest: " << this->PointOfInterest << "\n";
+  os << indent << "Points Of Interest: " << this->PointsOfInterest << "\n";
+  os << indent << "Maximum Number Of Hull Clips: " << this->MaximumNumberOfHullClips << "\n";
   os << indent << "Batch Size: " << this->BatchSize << "\n";
 }
 

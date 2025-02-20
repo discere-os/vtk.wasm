@@ -305,11 +305,24 @@ public:
   /**
    * These methods are for debugging or instructional purposes. When the
    * point of interest is specified (i.e., set to a non-negative number) then
-   * the algorithm will only process this single point (whose id is the
-   * PointOfInterest).
+   * the algorithm will process this single point (whose id is the
+   * PointOfInterest). When PointsOfInterest is specified through a supplied
+   * vtkIdTypeArray (this is in addition to the PointOfInterest), then only
+   * those hulls in the PointOfInterest + PointsOfInterestArray will be
+   * produced. The maximum number of clips (the MaximumNumberOfHullClips) can
+   * be specified. If MaximumNumberOfHullClips=0, then the initial tile
+   * (single point within the bounding box) is produced; if =1 then the split
+   * with the closest point is produced; and so on. By default the
+   * PointOfInterest is set to (-1), and the number of clips is unlimited
+   * (i.e., MaximumNumberOfHullClips=VTK_ID_MAX and therefore automatically
+   * limited by the algorithm).
    */
   vtkSetClampMacro(PointOfInterest, vtkIdType, -1, VTK_ID_MAX);
   vtkGetMacro(PointOfInterest, vtkIdType);
+  vtkSetObjectMacro(PointsOfInterest, vtkIdTypeArray);
+  vtkGetObjectMacro(PointsOfInterest, vtkIdTypeArray);
+  vtkSetClampMacro(MaximumNumberOfHullClips, vtkIdType, 1, VTK_ID_MAX);
+  vtkGetMacro(MaximumNumberOfHullClips, vtkIdType);
   ///@}
 
   ///@{
@@ -355,10 +368,12 @@ protected:
   vtkSmartPointer<vtkStaticPointLocator> Locator;          // locator for finding proximal points
 
   // Related to internal Voronoi methods
-  double Padding;            // amount to pad out input points bounding box
-  vtkIdType PointOfInterest; // specify a single input point to process
-  unsigned int BatchSize;    // process data in batches of specified size
-  int NumberOfThreadsUsed;   // report on the number of threads used during processing
+  double Padding;                                   // amount to pad out input points bounding box
+  vtkIdType PointOfInterest;                        // specify a single input point to process
+  vtkSmartPointer<vtkIdTypeArray> PointsOfInterest; // list of points of interest
+  vtkIdType MaximumNumberOfHullClips;               // limit the number of hull clips
+  unsigned int BatchSize;                           // process data in batches of specified size
+  int NumberOfThreadsUsed; // report on the number of threads used during processing
 
   // Satisfy pipeline-related API
   int RequestData(vtkInformation*, vtkInformationVector**, vtkInformationVector*) override;

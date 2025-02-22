@@ -37,12 +37,16 @@ set(classes
   vtkCellAttributeInformation
   vtkFixedParameterProducer
   vtkLagrangePoints
+  vtkReferenceCell
 
   # Calculator implementations
   vtkDGInterpolateCalculator
   vtkDGAttributeInformation
   vtkDGFixedParameterProducer
   vtkDGLagrangePoints
+  vtkDGReferenceCell
+  vtkDGReferenceVert
+  vtkDGReferenceHex
 
   # Cell types
   vtkDGCell

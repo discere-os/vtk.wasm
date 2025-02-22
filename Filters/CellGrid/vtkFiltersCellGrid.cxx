@@ -29,6 +29,8 @@
 #include "vtkDGPyr.h"
 #include "vtkDGQuad.h"
 #include "vtkDGRangeResponder.h"
+#include "vtkDGReferenceHex.h"
+#include "vtkDGReferenceVert.h"
 #include "vtkDGSidesResponder.h"
 #include "vtkDGTet.h"
 #include "vtkDGTranscribeCellGridCells.h"
@@ -179,6 +181,8 @@ bool vtkFiltersCellGrid::RegisterCellsAndResponders()
     vtkNew<vtkDGInterpolateCalculator> dgInterp;
     vtkNew<vtkDGAttributeInformation> dgAttInfo;
     vtkNew<vtkDGFixedParameterProducer> dgFPP;
+    vtkNew<vtkDGReferenceHex> dgRefHex;
+    vtkNew<vtkDGReferenceVert> dgRefVert;
 
     auto* responders = vtkCellMetadata::GetResponders();
 
@@ -204,6 +208,7 @@ bool vtkFiltersCellGrid::RegisterCellsAndResponders()
     registerCalculatorResponder<vtkInterpolateCalculator>(responders, dgInterp.GetPointer());
     registerCalculatorResponder<vtkCellAttributeInformation>(responders, dgAttInfo.GetPointer());
     registerCalculatorResponder<vtkFixedParameterProducer>(responders, dgFPP.GetPointer());
+    responders->RegisterCalculator<vtkDGHex, vtkReferenceCell>(dgRefHex, {});
   }
 
   return true;

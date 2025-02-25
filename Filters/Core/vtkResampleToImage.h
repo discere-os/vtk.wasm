@@ -41,6 +41,17 @@ public:
 
   ///@{
   /**
+   * Set/Get if the filter should use Input bounds and oriented image to sub-sample the data.
+   * Override UseInputBounds
+   * By default it is set to false.
+   */
+  vtkSetMacro(UseInputBoundsAndOrientedImage, bool);
+  vtkGetMacro(UseInputBoundsAndOrientedImage, bool);
+  vtkBooleanMacro(UseInputBoundsAndOrientedImage, bool);
+  ///@}
+
+  ///@{
+  /**
    * Set/Get sampling bounds. If (UseInputBounds == 1) then the sampling
    * bounds won't be used.
    */
@@ -97,6 +108,8 @@ protected:
    */
   static void ComputeDataBounds(vtkDataObject* data, double bounds[6]);
 
+  static void ComputeOrientedDataBounds(vtkDataObject* data, double corner[3], double max[3],	double mid[3], double min[3], double size[3]);
+
   bool UseInputBounds;
   double SamplingBounds[6];
   int SamplingDimensions[3];
@@ -104,6 +117,11 @@ protected:
 private:
   vtkResampleToImage(const vtkResampleToImage&) = delete;
   void operator=(const vtkResampleToImage&) = delete;
+  
+  void ConfigureImageFromBounds(const double samplingBounds[6], bool computeProbingExtent, const double inputBounds[6], vtkImageData* image);
+  void PerformResampling(vtkDataObject* input, vtkImageData* structure, vtkImageData* output);
+
+  bool UseInputBoundsAndOrientedImage = true;
 };
 
 VTK_ABI_NAMESPACE_END

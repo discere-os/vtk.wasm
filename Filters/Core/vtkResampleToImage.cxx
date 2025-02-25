@@ -17,6 +17,10 @@
 #include "vtkSMPTools.h"
 #include "vtkStreamingDemandDrivenPipeline.h"
 #include "vtkUnsignedCharArray.h"
+#include "vtkOBBTree.h"
+#include "vtkMatrix3x3.h"
+#include "vtkMatrix4x4.h"
+#include "vtkTransform.h"
 
 #include <algorithm>
 
@@ -155,8 +159,20 @@ inline void ComputeBoundingExtent(
 
 } // anonymous namespace
 
+//------------------------------------------------------------------------------
 void vtkResampleToImage::PerformResampling(vtkDataObject* input, const double samplingBounds[6],
   bool computeProbingExtent, const double inputBounds[6], vtkImageData* output)
+{
+  // TODO deprec
+  vtkNew<vtkImageData> structure;
+  this->ConfigureImageFromBounds(samplingBounds, computeProbingExtent, inputBounds, structure);
+  this->PerformResampling(input, structure, output);
+
+}
+
+//------------------------------------------------------------------------------
+void vtkResampleToImage::ConfigureImageFromBounds(const double samplingBounds[6],
+  bool computeProbingExtent, const double inputBounds[6], vtkImageData* image)
 {
   if (this->SamplingDimensions[0] <= 0 || this->SamplingDimensions[1] <= 0 ||
     this->SamplingDimensions[2] <= 0)
@@ -179,7 +195,7 @@ void vtkResampleToImage::PerformResampling(vtkDataObject* input, const double sa
   int probingExtent[6];
   if (computeProbingExtent)
   {
-    ComputeBoundingExtent(origin, spacing, inputBounds, probingExtent);
+    ::ComputeBoundingExtent(origin, spacing, inputBounds, probingExtent);
     for (int i = 0; i < 3; ++i)
     {
       probingExtent[2 * i] = vtkMath::Max(probingExtent[2 * i], updateExtent[2 * i]);
@@ -198,11 +214,14 @@ void vtkResampleToImage::PerformResampling(vtkDataObject* input, const double sa
   }
 
   // perform probing
-  vtkNew<vtkImageData> structure;
-  structure->SetOrigin(origin);
-  structure->SetSpacing(spacing);
-  structure->SetExtent(probingExtent);
+  image->SetOrigin(origin);
+  image->SetSpacing(spacing);
+  image->SetExtent(probingExtent);
+}
 
+//------------------------------------------------------------------------------
+void vtkResampleToImage::PerformResampling(vtkDataObject* input, vtkImageData* structure, vtkImageData* output)
+{
   vtkNew<vtkCompositeDataProbeFilter> prober;
   prober->SetContainerAlgorithm(this);
   prober->SetInputData(structure);
@@ -379,26 +398,109 @@ int vtkResampleToImage::RequestData(vtkInformation* vtkNotUsed(request),
   // get the input and output
   vtkDataObject* input = inInfo->Get(vtkDataObject::DATA_OBJECT());
   vtkImageData* output = vtkImageData::SafeDownCast(outInfo->Get(vtkDataObject::DATA_OBJECT()));
+  vtkNew<vtkImageData> structure;
 
-  double samplingBounds[6];
-  if (this->UseInputBounds)
+  if (this->UseInputBoundsAndOrientedImage)
   {
-    ComputeDataBounds(input, samplingBounds);
+    double corner[3];
+    vtkNew<vtkMatrix3x3> directionMatrix;
+    double* directionMatrixPtr = directionMatrix->GetData();
+    double size[3];
+    vtkResampleToImage::ComputeOrientedDataBounds(input, corner, directionMatrixPtr, directionMatrixPtr + 3 , directionMatrixPtr + 6, size);
 
-    // To avoid accidentally sampling outside the dataset due to floating point roundoff,
-    // nudge the bounds inward by epsilon.
-    vtkBoundingBox bbox(samplingBounds);
-    const double epsilon = 1.0e-6;
-    bbox.ScaleAboutCenter(1.0 - epsilon);
-    bbox.GetBounds(samplingBounds);
+
+    double sampling[3];
+    for (int i = 0; i<3; i++)
+    {
+      sampling[i] = this->SamplingDimensions[i];
+    }
+
+    double epsilon = 1e-5;
+
+    // TODO cleanup that logic
+    // 2D case
+/*
+    std::cout<<"Size: " << size[0]<<" "<<size[1]<<" "<<size[2]<<std::endl;
+    std::cout<<"MatrixBefore:"<<std::endl;
+    for (int i = 0; i<3; i++)
+    {
+      std::cout<<directionMatrixPtr[3*i]<<" "<<directionMatrixPtr[3*i+1]<<" "<<directionMatrixPtr[3*i+2]<<std::endl;
+    }*/
+
+
+    if (size[2] <= epsilon)
+    {
+      for (int i = 0; i<3; i++)
+      {
+        // TODO not needed ?
+ //       std::swap(directionMatrixPtr[i], directionMatrixPtr[3+i]);
+      }
+      directionMatrixPtr[6] = 0;
+      directionMatrixPtr[7] = 0;
+      directionMatrixPtr[8] = 1;
+      sampling[2] = 1;
+    }
+
+    /*
+    std::cout<<"Matrix:"<<std::endl;
+    for (int i = 0; i<3; i++)
+    {
+      std::cout<<directionMatrixPtr[3*i]<<" "<<directionMatrixPtr[3*i+1]<<" "<<directionMatrixPtr[3*i+2]<<std::endl;
+    }*/
+
+    directionMatrix->Transpose();
+
+    vtkNew<vtkMatrix3x3> scalingMatrix;
+    for (int i = 0; i < 3; i++)
+    {
+      double scaling = sampling[i] > 1 ? sampling[i] - 1 : 1;
+      scalingMatrix->SetElement(i, i, 1.0/scaling);
+    }
+
+    vtkMatrix3x3::Multiply3x3(directionMatrix, scalingMatrix, directionMatrix);
+
+    structure->SetOrigin(corner);
+    structure->SetSpacing(1,1,1);
+    structure->SetDimensions(sampling[0], sampling[1], sampling[2]);
+    structure->SetDirectionMatrix(directionMatrix);
+    structure->AllocateScalars(VTK_DOUBLE, 1);
+    structure->GetPointData()->GetScalars()->Fill(0);
+
+
+   /* 
+    vtkNew<vtkXMLImageDataWriter> writer;
+    writer->SetInputData(structure);
+    writer->SetFileName("/home/glow/a.vti");
+    writer->Write();
+     */
+
+
   }
   else
   {
-    std::copy(this->SamplingBounds, this->SamplingBounds + 6, samplingBounds);
+    double samplingBounds[6];
+    if (this->UseInputBounds)
+    {
+      vtkResampleToImage::ComputeDataBounds(input, samplingBounds);
+
+      // To avoid accidentally sampling outside the dataset due to floating point roundoff,
+      // nudge the bounds inward by epsilon.
+      vtkBoundingBox bbox(samplingBounds);
+      const double epsilon = 1.0e-6;
+      bbox.ScaleAboutCenter(1.0 - epsilon);
+      bbox.GetBounds(samplingBounds);
+    }
+    else
+    {
+      std::copy(this->SamplingBounds, this->SamplingBounds + 6, samplingBounds);
+    }
+
+    this->ConfigureImageFromBounds(samplingBounds, false, nullptr, structure);
   }
 
-  this->PerformResampling(input, samplingBounds, false, nullptr, output);
+  this->PerformResampling(input, structure, output);
   this->SetBlankPointsAndCells(output);
+  
 
   return 1;
 }
@@ -433,6 +535,20 @@ void vtkResampleToImage::ComputeDataBounds(vtkDataObject* data, double bounds[6]
         bounds[2 * i + 1] = vtkMath::Max(bounds[2 * i + 1], b[2 * i + 1]);
       }
     }
+  }
+}
+
+//------------------------------------------------------------------------------
+void vtkResampleToImage::ComputeOrientedDataBounds(vtkDataObject* data, double corner[3], double max[3],	double mid[3], double min[3], double size[3])
+{
+  if (vtkDataSet::SafeDownCast(data))
+  {
+    vtkOBBTree::ComputeOBB(vtkDataSet::SafeDownCast(data)->GetPoints(), corner, max, mid, min, size);
+  }
+  else
+  {
+    vtkCompositeDataSet* cdata = vtkCompositeDataSet::SafeDownCast(data);
+    // TODO
   }
 }
 VTK_ABI_NAMESPACE_END

@@ -800,7 +800,7 @@ void vtkProbeFilter::ProbeImagePointsInCell(vtkGenericCell* cell, vtkIdType cell
   for (int i = 0; i < 8; i++)
   {
     cellBB.GetCorner(i, corner);
-    if (input->ComputeStructuredCoordinates(corner, ijk, pCoords, tol2))
+    if (input->ComputeStructuredCoordinates(corner, ijk, pCoords, 1e-9))
     {
       found = true;
       for (int j = 0; j < 3; j++)

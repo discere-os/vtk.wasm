@@ -3,12 +3,11 @@
 macro(setup_proj_conf PROJ_NAME)
   set(_PROJ_FOUND TRUE)
   set(LibPROJ_LIBRARY ${${PROJ_NAME}_LIBRARIES})
-  set(LibPROJ_LIBRARIES ${${PROJ_NAME}_LIBRARIES})
   set(LibPROJ_INCLUDE_DIR ${${PROJ_NAME}_INCLUDE_DIRS})
-  set(LibPROJ_INCLUDE_DIRS ${${PROJ_NAME}_INCLUDE_DIRS})
   set(LibPROJ_VERSION ${${PROJ_NAME}_VERSION})
   string(REPLACE "." ";" _VERSION ${LibPROJ_VERSION})
   list(GET _VERSION 0 LibPROJ_MAJOR_VERSION)
+  unset(_VERSION)
   if(TARGET ${PROJ_NAME}::proj)
     add_library(LibPROJ::LibPROJ ALIAS ${PROJ_NAME}::proj)
   endif()
@@ -31,6 +30,7 @@ if(NOT LibPROJ_FOUND AND NOT LibPROJ_NO_FIND_CONFIG_FILE)
 endif()
 
 if(NOT _PROJ_FOUND)
+  unset(_PROJ_FOUND)
   find_path(LibPROJ_INCLUDE_DIR
     NAMES proj_api.h proj.h
     DOC "libproj include directories")
@@ -78,9 +78,6 @@ find_package_handle_standard_args(LibPROJ
   VERSION_VAR LibPROJ_VERSION)
 
 if (LibPROJ_FOUND)
-  set(LibPROJ_INCLUDE_DIRS "${LibPROJ_INCLUDE_DIR}")
-  set(LibPROJ_LIBRARIES "${LibPROJ_LIBRARY}")
-
   if (NOT TARGET LibPROJ::LibPROJ)
     add_library(LibPROJ::LibPROJ UNKNOWN IMPORTED)
     set_target_properties(LibPROJ::LibPROJ PROPERTIES

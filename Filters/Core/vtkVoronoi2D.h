@@ -81,11 +81,11 @@
  * representation referred to as the adjacency graph, represented by the
  * "wheel and spokes" data structure.  When the Voronoi tessellation is
  * generated, connections to the edge neighbors of each Voronoi tile are
- * known as spokes. The radially ordered (in counterclockwise direction)
- * collection of all spokes associated with a tile is known as a wheel. Then
- * to generate the Delaunay triangulation, a parallel traversal of the wheel
- * and spokes (or adjacency) graph is used to extract triangles from the
- * graph.
+ * known as spokes. In 2D, the radially ordered (in counterclockwise
+ * direction) collection of all spokes associated with a tile is known as a
+ * wheel. Then to generate the Delaunay triangulation, a parallel traversal
+ * of the wheel and spokes (or adjacency) graph is used to extract triangles
+ * from the graph.
  *
  * @warning
  * Delaunay degenerate cases (when more than three points are co-circular)
@@ -98,7 +98,7 @@
  * geometrically pruned (i.e., the edge deleted, thereby eliminating a
  * spoke). Alternatively, the adjacency graph can be processed, using topological
  * reasoning, to identify and repair inconsistencies in the resulting mesh,
- * ensuring that a vlid result is produced.
+ * ensuring that a valid result is produced.
  *
  * @warning
  * Coincident input points will likely produce an invalid tessellation. This

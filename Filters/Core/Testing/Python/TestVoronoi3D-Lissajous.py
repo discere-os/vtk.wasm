@@ -40,6 +40,7 @@ voronoi.SetPadding(0.001)
 voronoi.GetLocator().SetNumberOfPointsPerBucket(PointsPerBucket)
 voronoi.SetGenerateCellScalarsToRandom()
 #voronoi.SetGenerateCellScalarsToPrimIds()
+#voronoi.SetGenerateCellScalarsToPointIds()
 voronoi.SetOutputTypeToBoundary()
 voronoi.PruneSpokesOff()
 voronoi.SetPruneTolerance(0.000001)
@@ -72,21 +73,12 @@ surfActor.SetMapper(surfMapper)
 surfActor.GetProperty().SetColor(1,0,0)
 surfActor.GetProperty().EdgeVisibilityOn()
 
-# Muck with the points
-loc = vtk.vtkStaticCleanPolyData()
-loc.SetInputConnection(voronoi.GetOutputPort())
-loc.SetTolerance(0.001)
-loc.Update()
-
-print("Number of cleaned output points: {}".format(loc.GetOutput().GetNumberOfPoints()))
-
 sph = vtk.vtkSphereSource()
 sph.SetThetaResolution(8)
 sph.SetPhiResolution(4)
 sph.SetRadius(0.001)
 
 glyph = vtk.vtkGlyph3D()
-glyph.SetInputConnection(loc.GetOutputPort())
 glyph.SetInputConnection(voronoi.GetOutputPort())
 glyph.SetSourceConnection(sph.GetOutputPort())
 glyph.ScalingOff()
@@ -102,7 +94,7 @@ ptActor.GetProperty().SetColor(0,0,0)
 # Add the actors to the renderer, set the background and size
 #
 ren1.AddActor(surfActor)
-ren1.AddActor(ptActor)
+#ren1.AddActor(ptActor)
 #ren1.AddActor(lissaActor)
 
 ren1.SetBackground(1,1,1)

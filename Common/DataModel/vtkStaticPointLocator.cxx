@@ -65,7 +65,11 @@ struct vtkBucketList
   double hX, hY, hZ, hX2, hY2, hZ2;
   double fX, fY, fZ, bX, bY, bZ;
   vtkIdType xD, yD, zD, xyD;
-  double BinRadius; // circumradius of a single bin/bucket
+
+  // Used for accelerated performance for certain methods
+  double* FastPoints; // fast path for accessing points
+  double BinRadius;   // circumradius of a single bin/bucket
+  int MaxLevel;       // the maximum possible level searches can proceed
 
   // Construction
   vtkBucketList(vtkStaticPointLocator* loc, vtkIdType numPts, int numBuckets)
@@ -101,7 +105,11 @@ struct vtkBucketList
     this->yD = this->Divisions[1];
     this->zD = this->Divisions[2];
     this->xyD = this->Divisions[0] * this->Divisions[1];
+
+    this->FastPoints = nullptr;
     this->BinRadius = sqrt(hX * hX + hY * hY + hZ * hZ) / 2.0;
+    this->MaxLevel = (this->xD > this->yD ? (this->xD > this->zD ? this->xD : this->zD)
+                                          : (this->yD > this->zD ? this->yD : this->zD));
   }
 
   // Virtuals for templated subclasses
@@ -1041,7 +1049,8 @@ struct BucketList : public vtkBucketList
       }
       else if (dataType == VTK_DOUBLE)
       {
-        MapPointsArray<TIds, double> mapper(this, static_cast<double*>(pts));
+        this->FastPoints = static_cast<double*>(pts);
+        MapPointsArray<TIds, double> mapper(this, this->FastPoints);
         vtkSMPTools::For(0, this->NumPts, mapper);
       }
     }
@@ -1429,6 +1438,7 @@ template <typename TIds>
 struct ShellIterator
 {
   vtkDataSet* DataSet; // access dataset points
+  double* FastPoints;  // fast path for points access
   BucketList<TIds>* Buckets;
   int Divs[3];     // Locator divisions
   vtkIdType Slice; // k-plane offsets
@@ -1444,16 +1454,20 @@ struct ShellIterator
   int Min[3], Max[3];
 
   // Use to enable / disable bin culling
-  int LEVEL_QUERY_THRESHOLD = 5;
+  int LEVEL_QUERY_THRESHOLD = 3;
 
   ShellIterator(vtkDataSet* ds, BucketList<TIds>* buckets, int divs[3], double binCircumRadius)
     : DataSet(ds)
+    , FastPoints(buckets->FastPoints)
     , Buckets(buckets)
     , Divs{ divs[0], divs[1], divs[2] }
     , R(binCircumRadius)
   {
     this->Slice = this->Divs[0] * this->Divs[1];
   }
+
+  // Fast path for double points.
+  inline double* GetPoint(vtkIdType ptId, double* pt) { return (this->FastPoints + 3 * ptId); }
 
   // Initialize iterator and return starting bin idx. Also return the
   // starting level of iteration (i.e., non-zero minR2 means that
@@ -1494,17 +1508,20 @@ struct ShellIterator
     // Begin iteration until first bin on the shell is discovered.
     for (this->K = this->Min[2]; this->K <= this->Max[2]; ++this->K)
     {
+      const vtkIdType kOffset = this->K * this->Slice;
+      const int kmCenter = std::abs(this->K - this->Center[2]);
       for (this->J = this->Min[1]; this->J <= this->Max[1]; ++this->J)
       {
+        const vtkIdType jOffset = this->J * this->Divs[0];
+        const int jmCenter = std::abs(this->J - this->Center[1]);
         for (this->I = this->Min[0]; this->I <= this->Max[0]; ++this->I)
         {
+          const int imCenter = std::abs(this->I - this->Center[0]);
           // We are iterating over the shell at current level. The shell
           // surface requires one of I,J,K to have a value == level.
-          if (std::abs(this->I - this->Center[0]) == this->Level ||
-            std::abs(this->J - this->Center[1]) == this->Level ||
-            std::abs(this->K - this->Center[2]) == this->Level)
+          if (imCenter == this->Level || jmCenter == this->Level || kmCenter == this->Level)
           {
-            return (this->I + this->J * this->Divs[0] + this->K * this->Slice);
+            return (this->I + jOffset + kOffset);
           }
         } // over I
       }   // over J
@@ -1569,11 +1586,12 @@ struct ShellIterator
     }
 
     const LocatorTuple<TIds>* ids = this->Buckets->GetIds(binIdx);
-    double pt[3];
+    double *pt, ptTmp[3];
     for (vtkIdType i = 0; i < numIds; ++i)
     {
       vtkIdType ptId = ids[i].PtId;
-      this->DataSet->GetPoint(ptId, pt);
+      pt = this->GetPoint(ptId, ptTmp);
+      //      this->DataSet->GetPoint(ptId, pt);
       double d2 = vtkMath::Distance2BetweenPoints(x, pt);
       if (d2 > minR2) // not culled by minimum shell radius
       {
@@ -1622,11 +1640,12 @@ struct ShellIterator
     }
 
     const LocatorTuple<TIds>* ids = this->Buckets->GetIds(binIdx);
-    double pt[3];
+    double *pt, ptTmp[3];
     for (vtkIdType i = 0; i < numIds; ++i)
     {
       vtkIdType ptId = ids[i].PtId;
-      this->DataSet->GetPoint(ptId, pt);
+      pt = this->GetPoint(ptId, ptTmp);
+      //      this->DataSet->GetPoint(ptId, pt);
       double d2 = vtkMath::Distance2BetweenPoints(x, pt);
       if (d2 > minR2 && d2 <= maxR2)
       {
@@ -1653,6 +1672,7 @@ double BucketList<TIds>::FindNPointsInShell(
 {
   // Clear out any previous results
   result->Reset();
+  if (radii2)
   {
     radii2->Reset();
   }
@@ -1665,10 +1685,11 @@ double BucketList<TIds>::FindNPointsInShell(
   // Traverse and gather points in the bucket/bins contained in the shell
   // request. We hold the information in the res results vector.
   std::vector<IdTuple> res;
+  res.reserve(2 * N);
   double minR = sqrt(minR2);
   double maxR = 0, maxR2 = 0;
 
-  // Determine absolue limits of iteration (based on possible number of points).
+  // Determine absolute limits of iteration (based on possible number of points).
   vtkIdType numPts = this->DataSet->GetNumberOfPoints();
   N = (numPts < N ? numPts : N);
 
@@ -1682,7 +1703,7 @@ double BucketList<TIds>::FindNPointsInShell(
 
   // Loop across levels, accruing points as we go. This will determine the maxR2. It also
   // carves out some inner levels (based on current level) that do not have to be revisited.
-  while (res.size() < N)
+  while (res.size() < N && currentLevel < this->MaxLevel)
   {
     binIdx = siter.Initialize(x, center, currentLevel);
     // Basically iterating over a "rectangular" footprint defined from
@@ -1722,6 +1743,9 @@ double BucketList<TIds>::FindNPointsInShell(
   // spherical shell (minDist2,maxDist2].  Points within the (center+level)
   // footprint have already been processed, so don't add them again.
   vtkIdType jOffset, kOffset;
+  vtkIdType icmLevel = (center[0] - level), icpLevel = (center[0] + level);
+  vtkIdType jcmLevel = (center[1] - level), jcpLevel = (center[1] + level);
+  vtkIdType kcmLevel = (center[2] - level), kcpLevel = (center[2] + level);
   for (int k = ijkMin[2]; k <= ijkMax[2]; ++k)
   {
     kOffset = k * this->xyD;
@@ -1731,9 +1755,8 @@ double BucketList<TIds>::FindNPointsInShell(
       for (int i = ijkMin[0]; i <= ijkMax[0]; ++i)
       {
         // Any bin outside the level processed earlier should be visited.
-        if ((i > (center[0] + level) || i < (center[0] - level)) ||
-          (j > (center[1] + level) || j < (center[1] - level)) ||
-          (k > (center[2] + level) || k < (center[2] - level)))
+        if ((i > icpLevel || i < icmLevel) || (j > jcpLevel || j < jcmLevel) ||
+          (k > kcpLevel || k < kcmLevel))
         {
           binIdx = i + jOffset + kOffset;
           siter.AddPoints(i, j, k, binIdx, level, x, minR2, maxR2, res);

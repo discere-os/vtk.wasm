@@ -4,9 +4,9 @@ from vtk.util.misc import vtkGetDataRoot
 VTK_DATA_ROOT = vtkGetDataRoot()
 
 # Control problem size and set debugging parameters
-NPts = 10000000
+NPts = 1000000
 #NPts = 10000000
-PointsPerBucket = 2
+PointsPerBucket = 4
 
 # Create the RenderWindow, Renderer and Actors
 #
@@ -22,13 +22,19 @@ iren.SetRenderWindow(renWin)
 math = vtk.vtkMath()
 math.RandomSeed(31415)
 points = vtk.vtkPoints()
+points.SetNumberOfPoints(NPts)
+ids = vtk.vtkIdTypeArray()
+ids.SetName("Point Ids")
+ids.SetNumberOfTuples(NPts)
 i = 0
 while i < NPts:
-    points.InsertPoint(i,math.Random(0,1),math.Random(0,2),math.Random(0,4))
+    points.SetPoint(i,math.Random(0,1),math.Random(0,2),math.Random(0,4))
+    ids.SetValue(i,i)
     i = i + 1
 
 profile = vtk.vtkUnstructuredGrid()
 profile.SetPoints(points)
+profile.GetPointData().AddArray(ids)
 
 ptMapper = vtk.vtkDataSetMapper()
 ptMapper.SetInputData(profile)
@@ -46,8 +52,16 @@ voronoi.SetPadding(0.001)
 voronoi.SetGenerateCellScalarsToPointIds()
 voronoi.GetLocator().SetNumberOfPointsPerBucket(PointsPerBucket)
 voronoi.SetOutputTypeToBoundary()
-voronoi.SetBatchSize(100)
+#voronoi.SetOutputTypeToSpeedTest()
+voronoi.SetBatchSize(1000)
+voronoi.PassPointDataOn()
+#voronoi.MergePointsOff()
 #voronoi.ValidateOn()
+
+w = vtk.vtkPolyDataWriter()
+w.SetInputConnection(voronoi.GetOutputPort())
+w.SetFileName("our.vtk")
+#w.Write()
 
 # Time execution
 timer = vtk.vtkTimerLog()

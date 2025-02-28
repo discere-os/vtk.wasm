@@ -38,7 +38,7 @@
  * polygonal surface. To be faithful to the original algorithm, a
  * vtkConstrainedSmoothingFilter is used; however other smoothing algorithms
  * such as vtkWindowedSincPolyDataFilter may be used (by disabling smoothing,
- * enabling point merging, and passing the output of the filter to subseguent
+ * enabling point merging, and passing the output of the filter to subsequent
  * smoothing filter).
  *
  * There are two common use cases when using this filter. The first case

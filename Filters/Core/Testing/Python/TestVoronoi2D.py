@@ -87,7 +87,7 @@ voronoi.SetGenerateVoronoiFlower(GenerateFlower)
 voronoi.GetLocator().SetNumberOfPointsPerBucket(PointsPerBucket)
 voronoi.SetPadding(0.001)
 voronoi.SetOutputTypeToVoronoi()
-#voronoi.SetOutputTypeToDelaunay()
+voronoi.SetOutputTypeToDelaunay()
 
 # Time execution
 timer = vtkTimerLog()
@@ -97,11 +97,12 @@ timer.StopTimer()
 time = timer.GetElapsedTime()
 print("Number of points processed: {0}".format(NPts))
 print("   Time to generate Voronoi tessellation: {0}".format(time))
+print("   Number of output cells: {0}".format(voronoi.GetOutput(1).GetNumberOfCells()))
 print("   Number of threads used: {0}".format(voronoi.GetNumberOfThreadsUsed()))
 
 mapper = vtkPolyDataMapper()
 mapper.SetInputConnection(voronoi.GetOutputPort())
-#mapper.SetInputConnection(voronoi.GetOutputPort(1))
+mapper.SetInputConnection(voronoi.GetOutputPort(1))
 if voronoi.GetGenerateCellScalars() == 1:
     mapper.SetScalarRange(0,NPts)
 elif voronoi.GetGenerateCellScalars() == 2:

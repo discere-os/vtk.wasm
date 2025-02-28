@@ -22,13 +22,19 @@ iren.SetRenderWindow(renWin)
 math = vtk.vtkMath()
 math.RandomSeed(31415)
 points = vtk.vtkPoints()
+points.SetNumberOfPoints(NPts)
+ids = vtk.vtkIdTypeArray()
+ids.SetName("Point Ids")
+ids.SetNumberOfTuples(NPts)
 i = 0
 while i < NPts:
-    points.InsertPoint(i,math.Random(0,1),math.Random(0,2),math.Random(0,4))
+    points.SetPoint(i,math.Random(0,1),math.Random(0,2),math.Random(0,4))
+    ids.SetValue(i,i)
     i = i + 1
 
 profile = vtk.vtkUnstructuredGrid()
 profile.SetPoints(points)
+profile.GetPointData().AddArray(ids)
 
 ptMapper = vtk.vtkDataSetMapper()
 ptMapper.SetInputData(profile)
@@ -46,6 +52,7 @@ voronoi.SetPadding(0.005)
 voronoi.SetGenerateCellScalarsToNone()
 voronoi.GetLocator().SetNumberOfPointsPerBucket(PointsPerBucket)
 voronoi.SetOutputTypeToAdjacencyGraph()
+voronoi.PassPointDataOn()
 
 # Time execution
 timer = vtk.vtkTimerLog()
@@ -59,8 +66,13 @@ print("   Number of threads used: {0}".format(voronoi.GetNumberOfThreadsUsed()))
 print("   Max number of points in any hull: {0}".format(voronoi.GetMaximumNumberOfPoints()))
 print("   Max number of faces in any hull: {0}".format(voronoi.GetMaximumNumberOfFaces()))
 
+print(voronoi.GetOutput())
+
 surfMapper = vtk.vtkPolyDataMapper()
 surfMapper.SetInputConnection(voronoi.GetOutputPort())
+surfMapper.SetScalarRange(0,NPts)
+surfMapper.SetScalarModeToUsePointFieldData()
+surfMapper.SelectColorArray("Point Ids")
 print("Scalar Range: {}".format(surfMapper.GetScalarRange()))
 print("   Number of primitives produced: {}".format(surfMapper.GetInput().GetLines().GetNumberOfCells()))
 

@@ -43,44 +43,42 @@ namespace // anonymous
 
 //======= These structs and methods are for topologically merging points.
 
-// Voronoi hull points can be represented by a four-tuple: the generating
-// points producing the point (which because of the Voronoi/Delunay dual
-// property is a Delunay tetrahedron, with the point at the the circumcenter
-// of the tetrahedron).
-// The struct TopoTuple is the coordinate of a Voronoi hull vertex/point
-// represented in terms of a 4-tuple: the four neighboring generators
+// The struct TopoCoord is the coordinate of a Voronoi hull vertex/point
+// represented in terms of a 4-tuple: the four neighboring Voronoi generators
 // which produce the hull vertex. The components of the 4-tuple are sorted in
 // ascending order. It just so happens that due to the dual relationship of
-// Voronoi and Delaunay, the TopoTuple is a tetrahedron, and the x-y-z point
+// Voronoi and Delaunay, the TopoCoord is a tetrahedron, and the x-y-z point
 // corresponding to the vertex/point position is the circumcenter of the
-// of that tetrahedron.
-struct TopoTuple
+// tetrahedron.
+struct TopoCoord
 {
-  std::array<vtkIdType, 4> Ids; // four points defining a topological tuple / Delaunay tet
+  // Four points defining a topological coord tuple / Delaunay tet. std::array
+  // has some nice properties including being easily sortable.
+  std::array<vtkIdType, 4> Ids;
 
   // Various flavors of constructors
-  TopoTuple()
+  TopoCoord()
     : Ids{ 0 }
   {
   }
-  TopoTuple(vtkIdType ids[3], vtkIdType ptId)
+  TopoCoord(vtkIdType ids[3], vtkIdType ptId)
     : Ids{ ids[0], ids[1], ids[2], ptId }
   {
     std::sort(this->Ids.data(), this->Ids.data() + this->Ids.size());
   }
 
   // Copy constructor assumes that tuple ids are already sorted.
-  TopoTuple(const TopoTuple& tt) { this->Ids = tt.Ids; }
+  TopoCoord(const TopoCoord& tt) { this->Ids = tt.Ids; }
 
   //  Operator< used to support a subsequent sort operation (used for uniquely
   // identifying and producing a Delaunay tetrahedron).
-  bool operator<(const TopoTuple& tuple) const { return this->Ids < tuple.Ids; }
-}; // TopoTuple
+  bool operator<(const TopoCoord& tuple) const { return this->Ids < tuple.Ids; }
+}; // TopoCoord
 
 // The MergeTuple is used to keep track of the hull vertices that produce
-// a corresponding TopoTuple. All hull vertices with the same TopoTuple are
+// a corresponding TopoCoord. All hull vertices with the same TopoCoord are
 // coincident.
-struct MergeTuple : public TopoTuple
+struct MergeTuple : public TopoCoord
 {
   vtkIdType HullVId; // the id of the hull vertex that produced this tuple
 
@@ -323,7 +321,7 @@ struct HullVertex
 // ... numPrimPts, backfaceId, p0, p1, ...).  The backfaceId is the region id
 // on the other side of the face used to generate the 2-tuple cell scalars.
 using HullVertexType = std::vector<HullVertex>;
-using TopoTupleType = std::vector<TopoTuple>;
+using TopoCoordType = std::vector<TopoCoord>;
 using CellConnType = std::vector<vtkIdType>;
 using MergeTupleType = std::vector<MergeTuple>;     // support point merging/smoothing
 using MergeMapType = std::vector<vtkIdType>;        // maps point ids
@@ -387,6 +385,9 @@ struct VPolyhedron
     , X{ 0, 0, 0 }
     , R2(0)
   {
+    this->Points.reserve(128);
+    this->InsertedEdgePoints.reserve(128);
+    this->Faces.reserve(128);
   }
 
   // Empty out the polyhedron.
@@ -684,14 +685,37 @@ struct VPolyhedron
         // a new point if not already created.
         if ((val0 <= 0.0 && val1 > 0.0) || (val0 > 0.0 && val1 <= 0.0))
         {
-          InsertedEdgePointsArray::iterator insItr = std::find(
-            this->InsertedEdgePoints.begin(), this->InsertedEdgePoints.end(), EdgeTuple(v0, v1));
-          if (insItr != this->InsertedEdgePoints.end())
+          bool found = false;
+          pid = -1;
+          EdgeTuple et(v0, v1);
+          if (this->InsertedEdgePoints.size() < 9)
           {
-            pid = insItr->Id;
-            insItr->Faces[1] = neiId; // second face
-          }
+            // Direct linear scan for small sets
+            for (auto& ep : this->InsertedEdgePoints)
+            {
+              if (ep == et)
+              {
+                pid = ep.Id;
+                ep.Faces[1] = neiId; // second face
+                found = true;
+                break;
+              }
+            }
+          } // small set search
           else
+          {
+            // Use std::find for larger sets
+            InsertedEdgePointsArray::iterator insItr =
+              std::find(this->InsertedEdgePoints.begin(), this->InsertedEdgePoints.end(), et);
+            if (insItr != this->InsertedEdgePoints.end())
+            {
+              pid = insItr->Id;
+              insItr->Faces[1] = neiId; // second face
+              found = true;
+            }
+          } // large set search
+
+          if (!found) // Intersect the edge
           {
             t = -val0 / (val1 - val0);
             x[0] = this->Points[v0].X[0] + t * (this->Points[v1].X[0] - this->Points[v0].X[0]);
@@ -755,36 +779,44 @@ struct VPolyhedron
     // capping polygon. These lines define separation planes orthogonal to
     // the clipped polygon. By counting the number of points on one side of
     // the separation plane, we can assign a loop index value.
-    double xxO[3], sepN[3];
-    for (vtkIdType i = 1; i < npts; ++i)
+    if (npts == 3)
     {
-      // Compute the separation plane.
-      double* x = outPoly->Points[this->InsertedEdgePoints[i].Id].X;
-      xxO[0] = x[0] - xO[0];
-      xxO[1] = x[1] - xO[1];
-      xxO[2] = x[2] - xO[2];
-      vtkMath::Cross(xxO, normal, sepN);
-
-      // Now evaluate all other points against the separation plane. We
-      // don't worry about normalizing the separation plane normal because
-      // we just counting values >0.
-      vtkIdType idx = 1; // the index is one to begin with.
-      for (vtkIdType j = 1; j < npts; ++j)
+      this->InsertedEdgePoints[1].LoopIdx = 1;
+      this->InsertedEdgePoints[2].LoopIdx = 2;
+    }
+    else
+    {
+      double xxO[3], sepN[3];
+      for (vtkIdType i = 1; i < npts; ++i)
       {
-        if (i == j)
-        {
-          continue;
-        }
-        double* x = outPoly->Points[this->InsertedEdgePoints[j].Id].X;
-        if (this->EvaluatePlane(x, xO, sepN) > 0)
-        {
-          idx++;
-        }
-      } // point evaluation
+        // Compute the separation plane.
+        double* x = outPoly->Points[this->InsertedEdgePoints[i].Id].X;
+        xxO[0] = x[0] - xO[0];
+        xxO[1] = x[1] - xO[1];
+        xxO[2] = x[2] - xO[2];
+        vtkMath::Cross(xxO, normal, sepN);
 
-      // Assign loop index
-      this->InsertedEdgePoints[i].LoopIdx = idx;
-    } // for all non-origin points forming the capping polygon.
+        // Now evaluate all other points against the separation plane. We
+        // don't worry about normalizing the separation plane normal because
+        // we just counting values >0.
+        vtkIdType idx = 1; // the index is one to begin with.
+        for (vtkIdType j = 1; j < npts; ++j)
+        {
+          if (i == j)
+          {
+            continue;
+          }
+          double* x = outPoly->Points[this->InsertedEdgePoints[j].Id].X;
+          if (this->EvaluatePlane(x, xO, sepN) > 0)
+          {
+            idx++;
+          }
+        } // point evaluation
+
+        // Assign loop index
+        this->InsertedEdgePoints[i].LoopIdx = idx;
+      } // for all non-origin points forming the capping polygon.
+    }   // more than 3 points in the face
 
     // Finally, create a new face (the capping polygon) with the points
     // inserted in the correct order (using the loop index).
@@ -857,7 +889,7 @@ struct VPolyhedron
 
   // See VHull documentation.
   void AddSurfaceInformation(vtkIdType ptId, const Spoke* spokes, int numSpokes,
-    SurfaceInformationType& surfInfo, HullVertexType& localPts, TopoTupleType& localTups,
+    SurfaceInformationType& surfInfo, HullVertexType& localPts, TopoCoordType& localTups,
     CellConnType& localConn)
   {
     // Generate output only if hull faces exist
@@ -882,7 +914,7 @@ struct VPolyhedron
   // output: their points and connectivity. Also, information is gathered
   // about the number of output points and faces, and size of connectivity.
   void AddSurfaceFaces(const Spoke* spokes, int numSpokes, int& numOutputPts, int& numOutputFaces,
-    int& connSize, HullVertexType& hullPts, TopoTupleType& tups, CellConnType& faceConn)
+    int& connSize, HullVertexType& hullPts, TopoCoordType& tups, CellConnType& faceConn)
   {
     // Loop over all the polyhedron faces, checking against the specified type(s).
     vtkIdType* faces = this->Faces.data();
@@ -910,7 +942,7 @@ struct VPolyhedron
           {
             this->Points[faceIds[i]].PtMap = numOutputPts++;
             hullPts.emplace_back(HullVertex(this->Points[faceIds[i]].X));
-            tups.emplace_back(TopoTuple(this->Points[faceIds[i]].Faces, this->PtId));
+            tups.emplace_back(TopoCoord(this->Points[faceIds[i]].Faces, this->PtId));
           }
           faceConn.emplace_back(this->Points[faceIds[i]].PtMap);
         }
@@ -978,6 +1010,7 @@ struct VHull
     this->VP0 = new VPolyhedron();
     this->VP1 = new VPolyhedron();
   }
+  // Copy constructor needed for SMP
   VHull(const VHull& v)
   {
     this->VP0 = new VPolyhedron();
@@ -1220,7 +1253,7 @@ struct VHull
   // later (i.e., prefer one-time memory allocation versus incremental memory
   // allocation).
   void AddSurfaceInformation(vtkIdType ptId, const Spoke* spokes, int numSpokes,
-    SurfaceInformationType& surfInfo, HullVertexType& localPts, TopoTupleType& localTups,
+    SurfaceInformationType& surfInfo, HullVertexType& localPts, TopoCoordType& localTups,
     CellConnType& localConn)
   {
     this->VP0->AddSurfaceInformation(
@@ -1287,7 +1320,7 @@ struct LocalDataType
   BatchInfoType LocalBatches; // the list of batches of generating points processed by this thread
   SpokeType LocalSpokes;      // connecting edges/spokes for each hull
   HullVertexType LocalPoints; // point coordinates defining the hull vertices
-  TopoTupleType LocalTuples;  // points represented in topological tuple space
+  TopoCoordType LocalTuples;  // points represented in topological tuple space
   CellConnType LocalCellConn; // cell connectivity generated by this thread prior to compositing
   SurfaceInformationType LocalSurfaceInformation; // information about surface output
   VHull Hull;                                     // computational 3D Voronoi hull algorithm
@@ -1526,7 +1559,7 @@ struct VCore
     vtkDoubleArray*& radii2 = this->Radii2.Local();
     LocalDataType& localData = this->LocalData.Local();
     HullVertexType& localPts = localData.LocalPoints;
-    TopoTupleType& localTups = localData.LocalTuples;
+    TopoCoordType& localTups = localData.LocalTuples;
     CellConnType& localConn = localData.LocalCellConn;
     WheelsType& wheels = this->Wheels;
     BatchInfoType& lBatches = localData.LocalBatches;
@@ -1696,7 +1729,7 @@ struct VCore
         // the local data
         LocalDataType& localData = *(this->VC->ThreadMap[threadId]);
         HullVertexType::iterator pItr = localData.LocalPoints.begin();
-        TopoTupleType::iterator tItr = localData.LocalTuples.begin();
+        TopoCoordType::iterator tItr = localData.LocalTuples.begin();
         CellConnType::iterator cItr = localData.LocalCellConn.begin();
 
         // Loop over the batches that the current thread processed earlier. The batches
@@ -1863,12 +1896,12 @@ struct VOutput
 }; // VOutput
 
 // Class responsible for generating output polydata.
-struct VSurface : public VOutput
+struct SurfaceOutput : public VOutput
 {
   vtkPolyData* Output;
   std::unique_ptr<PtsWrittenFlags> PtsWritten;
 
-  VSurface(const VCore* vc, vtkPolyData* output)
+  SurfaceOutput(const VCore* vc, vtkPolyData* output)
     : VOutput(vc)
     , Output(output)
   {
@@ -2014,7 +2047,7 @@ struct VSurface : public VOutput
   }       // operator()
 
   // A factory method to instantiate and threaded execute an instance
-  // of VSurface to produce polygonal output.
+  // of SurfaceOutput to produce polygonal output.
   static void Execute(const VCore* vc, vtkPolyData* output)
   {
     // Grab the global surface information.
@@ -2035,18 +2068,18 @@ struct VSurface : public VOutput
     }
 
     // Instantiate the surface output class.
-    VSurface vs(vc, output);
-    vs.OutPoints = vtkDoubleArray::FastDownCast(outPts->GetData())->GetPointer(0);
+    SurfaceOutput so(vc, output);
+    so.OutPoints = vtkDoubleArray::FastDownCast(outPts->GetData())->GetPointer(0);
 
     // The polygonal faces are assembled manually from the connectivity list and
     // offsets.
     vtkNew<vtkIdTypeArray> conn;
     conn->SetNumberOfTuples(info[vc->NPts].ConnSize);
-    vs.Conn = conn->GetPointer(0);
+    so.Conn = conn->GetPointer(0);
     vtkNew<vtkIdTypeArray> offsets;
     offsets->SetNumberOfTuples(info[vc->NPts].NumPrims + 1);
-    vs.ConnOffsets = offsets->GetPointer(0);
-    vs.ConnOffsets[info[vc->NPts].NumPrims] = info[vc->NPts].ConnSize; // cap off the offsets array
+    so.ConnOffsets = offsets->GetPointer(0);
+    so.ConnOffsets[info[vc->NPts].NumPrims] = info[vc->NPts].ConnSize; // cap off the offsets array
 
     // Assemble the output
     vtkNew<vtkCellArray> prims;
@@ -2062,13 +2095,13 @@ struct VSurface : public VOutput
     cellScalars->SetNumberOfTuples(info[vc->NPts].NumPrims);
     int idx = output->GetCellData()->AddArray(cellScalars);
     output->GetCellData()->SetActiveAttribute(idx, vtkDataSetAttributes::SCALARS);
-    vs.CellScalars = cellScalars->GetPointer(0);
+    so.CellScalars = cellScalars->GetPointer(0);
 
     // Now parallel thread the creation of the surface output.
-    vtkSMPTools::For(0, vc->NumThreadsUsed, vs);
+    vtkSMPTools::For(0, vc->NumThreadsUsed, so);
   };
 
-}; // VSurface
+}; // SurfaceOutput
 
 } // anonymous namespace
 
@@ -2220,7 +2253,7 @@ int vtkGeneralizedSurfaceNets3D::RequestData(vtkInformation* vtkNotUsed(request)
     this->MaximumNumberOfHullClips, this->NumberOfThreadsUsed, this);
 
   // With the information gathered, now build the surface net.
-  VSurface::Execute(vc.get(), output);
+  SurfaceOutput::Execute(vc.get(), output);
 
   return 1;
 }

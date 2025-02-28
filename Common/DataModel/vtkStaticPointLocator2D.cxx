@@ -67,6 +67,7 @@ struct vtkBucketList2D
   double fX, fY, bX, bY;
   vtkIdType xD, yD, zD;
   double BinRadius; // circumradius of a single bin/bucket
+  int MaxLevel;     // the maximum possible level searches can proceed
 
   // Construction
   vtkBucketList2D(vtkStaticPointLocator2D* loc, vtkIdType numPts, int numBuckets)
@@ -97,6 +98,8 @@ struct vtkBucketList2D
     this->yD = this->Divisions[1];
     this->zD = 1;
     this->BinRadius = sqrt(hX * hX + hY * hY) / 2.0;
+    this->MaxLevel = (this->xD > this->yD ? (this->xD > this->zD ? this->xD : this->zD)
+                                          : (this->yD > this->zD ? this->yD : this->zD));
   }
 
   // Virtuals for templated subclasses
@@ -1343,7 +1346,7 @@ double BucketList2D<TIds>::FindNPointsInAnnulus(
 
   // Loop across levels, accruing points as we go. This will determine the maxR2. It also
   // carves out some inner levels (based on current level) that do not have to be revisited.
-  while (res.size() < N)
+  while (res.size() < N && currentLevel < this->MaxLevel)
   {
     binIdx = aiter.Initialize(x, center, currentLevel);
     // Basically iterating over a "rectangular" footprint defined from

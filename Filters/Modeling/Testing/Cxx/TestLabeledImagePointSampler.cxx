@@ -62,7 +62,7 @@ void LabelVoxels(vtkImageData* volume, double R)
 int TestLabeledImagePointSampler(int argc, char* argv[])
 {
   // Create a volume
-  int DIM = 201;
+  int DIM = 501;
   double RADIUS = DIM / 2.5;
   vtkNew<vtkImageData> volume;
   volume->SetDimensions(DIM, DIM, DIM);
@@ -95,7 +95,7 @@ int TestLabeledImagePointSampler(int argc, char* argv[])
   sampler->SetInputData(volume);
   sampler->SetLabel(0, 1);
   sampler->SetDensityDistributionToExponential();
-  sampler->SetN(4);
+  sampler->SetN(2);
   sampler->SetOutputTypeToLabeledPoints();
   sampler->SetOutputTypeToUnlabeledPoints();
   sampler->SetOutputTypeToAllPoints();
@@ -133,6 +133,7 @@ int TestLabeledImagePointSampler(int argc, char* argv[])
   timer->StopTimer();
   time = timer->GetElapsedTime();
   cout << "Time to surface data: " << time << "\n";
+  cout << "\tNumber of threads used: " << vsn->GetNumberOfThreadsUsed() << "\n";
 
   vtkNew<vtkIdTypeArray> poi;
   //  poi->InsertNextValue(236);
@@ -181,8 +182,6 @@ int TestLabeledImagePointSampler(int argc, char* argv[])
   // v->Update();
   timer->StopTimer();
   time = timer->GetElapsedTime();
-  cout << "Time to Voronoi data: " << time << "\n";
-  cout << "\tNumber of threads used: " << vsn->GetNumberOfThreadsUsed() << "\n";
 
   vtkNew<vtkPolyDataMapper> mapper;
   mapper->SetInputConnection(jitter->GetOutputPort());
@@ -202,8 +201,8 @@ int TestLabeledImagePointSampler(int argc, char* argv[])
   // Report some stats
   sampler->Update();
   cout << "Number of sampled points: " << sampler->GetOutput()->GetNumberOfPoints() << "\n";
-  cout << "Number of Voronoi points: " << v->GetOutput()->GetNumberOfPoints() << "\n";
-  cout << "Number of Voronoi cells: " << v->GetOutput()->GetNumberOfCells() << "\n";
+  cout << "Number of Voronoi points: " << vsn->GetOutput()->GetNumberOfPoints() << "\n";
+  cout << "Number of Voronoi cells: " << vsn->GetOutput()->GetNumberOfCells() << "\n";
 
   // Bounding box
   vtkNew<vtkOutlineFilter> outline;

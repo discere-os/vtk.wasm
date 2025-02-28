@@ -105,6 +105,20 @@
  * that captures proximal neighborhood information. It has many practical
  * applications such as shortest path computation.
  *
+ * There are two common use cases when using this filter. The first case
+ * simply produces output for the purposes of visualization. In this case the
+ * resulting output meshes are not watertight and cannot be smoothed
+ * (so-called meshless complex of polygons).  The second use case produces
+ * connected, watertight surface meshes which can be processed via downstream
+ * filters. Note that this second case requires a fair amount of work to
+ * merge nearly coincident points to produce the watertight surfaces. (Note:
+ * a built-in topologically-based point merging process is used. Users can
+ * disable the built in point merging process, and use subsequent filters
+ * like vtkStaticCleanPolyData to merge coincident points, remove degenerate
+ * face primitives, etc, and otherwise process the surfaces with smoothing
+ * etc. vtkStaticCleanPolyData uses a proximal geometric point merging
+ * process requiring a tolerance, this can cause problems in some cases.)
+ *
  * An implementation note: this filter is implemented using a parallel
  * algorithm, but produces invariant output in terms of the construction of
  * the geometric primitives (Voronoi cells, adjacency graphs, etc.) Each
@@ -162,25 +176,30 @@ public:
    * Used to control the filter output. Note that output types VORONOI and
    * DELAUNAY produce a vtkUnstructuredGrid output. All other output types
    * produce vtkPolyData. Depending on the selected output type, use the
-   * methods GetUnstructuredGridOutput(), GetPolyDataOutput(), etc. as
+   * methods GetUnstructuredGridOutput() and GetPolyDataOutput() as
    * appropriate.
    */
   enum OutputTypeOptions
   {
-    VORONOI = 0,           // 3D Voronoi tessellation; output cells are polyhedra (vtkPolyhedron)
-    DELAUNAY = 1,          // 3D Delaunay tesselation; cells are tetraheda (vtkTetra)
-    ADJACENCY_GRAPH = 2,   // the graph edges connecting neighboring Voronoi hulls
-    POLYGONAL_COMPLEX = 3, // all polygonal faces. Note that duplicate faces are not produced
-    BOUNDARY = 4,          // produce polygonal faces on the boundary of the Voronoi tessellation
+    VORONOI = 0,         // 3D Voronoi tessellation; output cells are polyhedra (vtkPolyhedron)
+    DELAUNAY = 1,        // 3D Delaunay tesselation; cells are tetraheda (vtkTetra)
+    ADJACENCY_GRAPH = 2, // the graph edges connecting neighboring Voronoi hulls
+    POLYGONAL_COMPLEX =
+      3,          // all polygonal faces including interior. Duplicate faces are not produced.
+    BOUNDARY = 4, // produce polygonal faces on the boundary of the Voronoi tessellation
     SURFACE_NET =
-      5, // faces forming the surface net (i.e., faces on the boundaries between regions)
+      5,            // faces forming the surface net (i.e., faces on the boundaries between regions)
+    SPEED_TEST = 6, // no output, just compute Voronoi hulls (for performance testing)
   };
 
   /**
-   * Specify the type of output the filter creates. Output types VORONOI and DELAUNAY
-   * produce vtkUnstructuredGrid; all other types create vtkPolyData.
+   * Specify the type of output the filter creates. Output types VORONOI and
+   * DELAUNAY produce vtkUnstructuredGrid; all other types create
+   * vtkPolyData. The SPEED_TEST simply computes Voronoi hulls, no
+   * compositing is performed / output generated (this is for performance
+   * benchmarking).
    */
-  vtkSetClampMacro(OutputType, int, VORONOI, SURFACE_NET);
+  vtkSetClampMacro(OutputType, int, VORONOI, SPEED_TEST);
   vtkGetMacro(OutputType, int);
   void SetOutputTypeToVoronoi() { this->SetOutputType(VORONOI); }
   void SetOutputTypeToDelaunay() { this->SetOutputType(DELAUNAY); }
@@ -188,6 +207,7 @@ public:
   void SetOutputTypeToPolygonalComplex() { this->SetOutputType(POLYGONAL_COMPLEX); }
   void SetOutputTypeToBoundary() { this->SetOutputType(BOUNDARY); }
   void SetOutputTypeToSurfaceNet() { this->SetOutputType(SURFACE_NET); }
+  void SetOutputTypeToSpeedTest() { this->SetOutputType(SPEED_TEST); }
   ///@}
 
   ///@{
@@ -203,10 +223,13 @@ public:
 
   ///@{
   /**
-   * Indicate whether to pass input point data through to the filter outputs.
-   * If enabled, input point data is passed through to the VORONOI output as
-   * cell data; the DELAUNAY output as point data; and the ADJACENCY_GRAPH as
-   * point data. By default, passing the input point data is enabled.
+   * Indicate whether to pass input point data through to the filter output.
+   * If enabled, then the input point data is passed (for DELAUNAY output
+   * type) as point data; and passed (for ADJACENCY_GRAPH output type) as
+   * point data). In addition, if the number of output cells is equal to the
+   * number of input points (a common use case), then input point data is
+   * passed through (for VORONOI output type) as cell data. By default,
+   * passing input attribute point data is enabled.
    */
   vtkSetMacro(PassPointData, vtkTypeBool);
   vtkGetMacro(PassPointData, vtkTypeBool);
@@ -221,14 +244,17 @@ public:
   enum GeneratePointScalarsStrategy
   {
     NO_POINT_SCALARS = 0, // Don't produce any point scalars (default)
-    FLOWER_RADII = 1      // Output cell scalars are the generating point id
+    FLOWER_RADII = 1      // Output point scalars are the Voronoi flower radii
   };
 
   ///@{
   /**
    * Indicate whether to create a point scalar array as part of the
-   * output. Options include generating no scalars; or generating the radii
-   * associated with Voronoi flowers.
+   * output. Some options are only available depending on the output type.
+   * When the output type is neither DELAUNAY nor ADJACENCY_GRAPH, then the
+   * radii associated with the Voronoi flowers is output. (Note: when point
+   * merging is on, then the flower radii associated with only one of the
+   * four Voronoi hull points-which are merged-is output.)
    */
   vtkSetMacro(GeneratePointScalars, int);
   vtkGetMacro(GeneratePointScalars, int);
@@ -259,7 +285,7 @@ public:
     PRIM_IDS = 4,        // The ids of face primitives
     THREAD_IDS =
       5,       // Scalars are the thread id used to produce output. This may change between runs.
-    RANDOM = 6 // Scalars are psuedo random numbers between [0,64).
+    RANDOM = 6 // Scalars are pseudo random numbers between [0,64).
   };
 
   ///@{
@@ -269,7 +295,7 @@ public:
    * (and hence output hulls); using input region ids; using the number of
    * faces produced by each Voronoi hull; defining scalars by execution thread
    * ids; using primitive (i.e., output polygon id); or generating a random
-   * scalar value [0<=s<64] for each output ptimitive. By default point ids
+   * scalar value [0<=s<64] for each output primitive. By default point ids
    * cell scalars are generated.
    */
   vtkSetMacro(GenerateCellScalars, int);
@@ -281,6 +307,19 @@ public:
   void SetGenerateCellScalarsToPrimIds() { this->SetGenerateCellScalars(PRIM_IDS); }
   void SetGenerateCellScalarsToThreadIds() { this->SetGenerateCellScalars(THREAD_IDS); }
   void SetGenerateCellScalarsToRandom() { this->SetGenerateCellScalars(RANDOM); }
+  ///@}
+
+  ///@{
+  /**
+   * Specify whether to merge (nearly) concident points in order to produce
+   * compatible output meshes. Visualization of the output is possible
+   * without point merging; however subsequent operations that require
+   * compatible meshes will not work. Note that point merging does require
+   * significant time to compute. By default this is on.
+   */
+  vtkGetMacro(MergePoints, vtkTypeBool);
+  vtkSetMacro(MergePoints, vtkTypeBool);
+  vtkBooleanMacro(MergePoints, vtkTypeBool);
   ///@}
 
   ///@{
@@ -307,7 +346,8 @@ public:
    * degenerate with more than four points laying precisely on the
    * circumsphere). Pruning can be useful to prevent degenerate
    * tessellations. By default, pruning is off (it requires extra work and
-   * typically slows algorithm execution).
+   * typically slows algorithm execution). Consider this an exoerimental
+   * feature.
    */
   vtkSetMacro(PruneSpokes, vtkTypeBool);
   vtkGetMacro(PruneSpokes, vtkTypeBool);
@@ -339,11 +379,11 @@ public:
 
   ///@{
   /**
-   * Enable the validation and repair of the Voronoi tesselation (which also
-   * affects the Delaunay triangulation if requested). Enabling validation
-   * increases computation time. By default, validation is on. Validation
-   * is a necessary condition that must be satisfied to produce a valid
-   * output tessellation.
+   * Enable the validation of the Voronoi tesselation (which also affects the
+   * Delaunay triangulation if requested). Enabling validation increases
+   * computation time. By default, validation is off. Validation is a
+   * necessary condition that must be satisfied to produce a valid output
+   * tessellation.
    */
   vtkSetMacro(Validate, vtkTypeBool);
   vtkGetMacro(Validate, vtkTypeBool);
@@ -420,6 +460,7 @@ protected:
   vtkTypeBool PassPointData; // indicate whether to pass input point data to output
   int GeneratePointScalars;  // indicate whether point scalars are to be produced
   int GenerateCellScalars;   // indicate whether cell scalars are to be produced
+  vtkTypeBool MergePoints;   // merge near coincident points or not
   vtkIdType PointOfInterest; // specify a single input point to process
   vtkSmartPointer<vtkIdTypeArray> PointsOfInterest; // list of points of interest
   vtkIdType MaximumNumberOfHullClips;               // limit the number of hull clips
@@ -427,10 +468,11 @@ protected:
   vtkTypeBool PruneSpokes;                          // indicate whether to prune spokes
   double PruneTolerance;                            // the prune spokes tolerance
   unsigned int BatchSize;                           // process data in batches of specified size
-  int MaximumNumberOfPoints;                        // maximum number of points found in any hull
-  int MaximumNumberOfFaces;                         // maximum number of faces found in any hull
-  int NumberOfThreadsUsed; // report on the number of threads used during processing
-  int NumberOfPrunes;      // If spoke prining is enabled, report number of pruning operations
+
+  int MaximumNumberOfPoints; // maximum number of points found in any hull
+  int MaximumNumberOfFaces;  // maximum number of faces found in any hull
+  int NumberOfThreadsUsed;   // report on the number of threads used during processing
+  int NumberOfPrunes;        // If spoke prining is enabled, report number of pruning operations
 
   // Satisfy pipeline-related API
   int RequestData(vtkInformation*, vtkInformationVector**, vtkInformationVector*) override;

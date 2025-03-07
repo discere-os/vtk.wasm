@@ -1,4 +1,6 @@
 #include "vtkAvmeshReader.h"
+#include <vtkNew.h>
+#include <vtkTestUtilities.h>
 
 #define vtk_assert(x)                                                                              \
   do                                                                                               \
@@ -23,18 +25,17 @@ int TestAvmeshReader(int argc, char* argv[])
 
   vtkMultiBlockDataSet* mb = reader->GetOutput();
 
-  int nblock = mb->GetNumberOfBlocks();
-  vtk_assert(nblock == 4);
+  vtk_assert(mb->GetNumberOfBlocks() == 4);
 
-  flow = mb->GetBlock(0);
+  vtkUnstructuredGrid* flow = mb->GetBlock(0);
   vtk_assert(flow->GetNumberOfPoints() == 16989);
   vtk_assert(flow->GetNumberOfCells() == 41146);
-  // TODO bounds
 
-  wing = mb->GetBlock(1);
+  vtkUnstructuredGrid* wing = mb->GetBlock(1);
   vtk_assert(wing->GetNumberOfPoints() == 570);
   vtk_assert(wing->GetNumberOfCells() == 999);
-  // TODO bounds
+
+  // TODO: check bounds and block names
 
   return EXIT_SUCCESS;
 }

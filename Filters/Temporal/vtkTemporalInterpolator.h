@@ -43,12 +43,12 @@
 #ifndef vtkTemporalInterpolator_h
 #define vtkTemporalInterpolator_h
 
-#include "vtkFiltersHybridModule.h" // For export macro
+#include "vtkFiltersTemporalModule.h" // For export macro
 #include "vtkMultiTimeStepAlgorithm.h"
 
 VTK_ABI_NAMESPACE_BEGIN
 class vtkDataSet;
-class VTKFILTERSHYBRID_EXPORT vtkTemporalInterpolator : public vtkMultiTimeStepAlgorithm
+class VTKFILTERSTEMPORAL_EXPORT vtkTemporalInterpolator : public vtkMultiTimeStepAlgorithm
 {
 public:
   static vtkTemporalInterpolator* New();

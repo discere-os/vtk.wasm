@@ -5,8 +5,8 @@
 
 #include "vtkCellData.h"
 #include "vtkCellIterator.h"
-#include "vtkCompositeDataIterator.h"
 #include "vtkConduitSource.h"
+#include "vtkConnectivityFilter.h"
 #include "vtkImageData.h"
 #include "vtkLogger.h"
 #include "vtkMultiProcessController.h"
@@ -19,7 +19,6 @@
 #include "vtkStructuredGrid.h"
 #include "vtkTestUtilities.h"
 #include "vtkUnstructuredGrid.h"
-#include "vtkVector.h"
 
 #if VTK_MODULE_ENABLE_VTK_ParallelMPI
 #include "vtkMPIController.h"
@@ -33,6 +32,7 @@
 #define VERIFY(x, ...)                                                                             \
   if ((x) == false)                                                                                \
   {                                                                                                \
+    vtkLogScopeFunction(ERROR);                                                                    \
     vtkLogF(ERROR, __VA_ARGS__);                                                                   \
     return false;                                                                                  \
   }
@@ -693,6 +693,39 @@ bool ValidateAscentGhostPointData()
 }
 
 //----------------------------------------------------------------------------
+bool ValidateGhostRequest()
+{
+  conduit_cpp::Node mesh;
+  CreateUniformMesh(3, 3, 3, mesh);
+  vtkNew<vtkConduitSource> source;
+  source->SetNode(conduit_cpp::c_node(&mesh));
+  source->Update();
+
+  auto output = vtkPartitionedDataSet::SafeDownCast(source->GetOutputDataObject(0));
+  auto img = vtkDataSet::SafeDownCast(output->GetPartition(0));
+
+  VERIFY(!img->HasAnyGhostCells(), "unexpected ghost cells");
+
+  auto controller = vtkMultiProcessController::GetGlobalController();
+  int numProcesses = controller->GetNumberOfProcesses();
+  auto rank = controller->GetLocalProcessId();
+
+  vtkNew<vtkConnectivityFilter> ghostConsummer;
+  ghostConsummer->SetInputConnection(source->GetOutputPort());
+  ghostConsummer->UpdatePiece(rank, numProcesses, 1);
+
+  // Conduit Source now should have generated ghost cells
+  output = vtkPartitionedDataSet::SafeDownCast(source->GetOutputDataObject(0));
+  img = vtkDataSet::SafeDownCast(output->GetPartition(0));
+  if (controller && numProcesses > 1)
+  {
+    VERIFY(img->GetCellGhostArray() != nullptr, "expected ghost cells");
+  }
+
+  return true;
+}
+
+//----------------------------------------------------------------------------
 bool ValidateRectilinearGridWithDifferentDimensions()
 {
   conduit_cpp::Node mesh;
@@ -1321,7 +1354,8 @@ int TestConduitSource(int argc, char** argv)
       ValidateMeshTypeStructured() && ValidateMeshTypeUnstructured() && ValidateFieldData() &&
       ValidateRectilinearGridWithDifferentDimensions() && Validate1DRectilinearGrid() &&
       ValidateMeshTypeMixed() && ValidateMeshTypeMixed2D() && ValidateMeshTypeAMR(amrFile) &&
-      ValidateAscentGhostCellData() && ValidateAscentGhostPointData() && ValidateMeshTypePoints()
+      ValidateAscentGhostCellData() && ValidateAscentGhostPointData() && ValidateMeshTypePoints() &&
+      ValidateGhostRequest()
 
     ? EXIT_SUCCESS
     : EXIT_FAILURE;

@@ -28,6 +28,8 @@
 #include <memory> // for std::unique_ptr
 
 VTK_ABI_NAMESPACE_BEGIN
+class vtkDataObjectTree;
+
 class VTKIOCATALYSTCONDUIT_EXPORT vtkConduitSource : public vtkDataObjectAlgorithm
 {
 public:
@@ -116,6 +118,21 @@ protected:
 private:
   vtkConduitSource(const vtkConduitSource&) = delete;
   void operator=(const vtkConduitSource&) = delete;
+
+  /**
+   * Returns true if output object has at least one leaf that has
+   * either GhostPoints or GhostCells array defined
+   */
+  bool HasAnyGhostArray(vtkDataObjectTree* output);
+
+  /**
+   * Generates ghosts element as needed on output.
+   * If output already has ghost, do nothing (see HasGhost): we do not
+   * want to erase ghost set from the conduit nodes.
+   * Otherwise, if numberOfLayer is at least 1 the pipeline requires ghost:
+   * use a vtkGhostCellsGenerator to create them.
+   */
+  void HandleGhostRequest(vtkDataObject* output, int numberOfLayer);
 
   class vtkInternals;
   std::unique_ptr<vtkInternals> Internals;

@@ -6,6 +6,10 @@
 #include "vtkConduitToDataObject.h"
 #include "vtkConvertToMultiBlockDataSet.h"
 #include "vtkDataAssembly.h"
+#include "vtkDataObjectTree.h"
+#include "vtkDataObjectTreeRange.h"
+#include "vtkDataSet.h"
+#include "vtkGhostCellsGenerator.h"
 #include "vtkInformation.h"
 #include "vtkInformationVector.h"
 #include "vtkLogger.h"
@@ -233,6 +237,44 @@ int vtkConduitSource::RequestDataObject(
 }
 
 //----------------------------------------------------------------------------
+bool vtkConduitSource::HasAnyGhostArray(vtkDataObjectTree* tree)
+{
+  auto leaves = vtk::Range(tree, vtk::DataObjectTreeOptions::SkipEmptyNodes);
+  for (auto leafData : leaves)
+  {
+    vtkDataSet* dataset = vtkDataSet::SafeDownCast(leafData);
+    if (dataset->GetCellGhostArray() || dataset->GetPointGhostArray())
+    {
+      return true;
+    }
+  }
+
+  return false;
+}
+
+//----------------------------------------------------------------------------
+void vtkConduitSource::HandleGhostRequest(vtkDataObject* output, int numberOfLayer)
+{
+  if (numberOfLayer < 1)
+  {
+    return;
+  }
+
+  vtkDataObjectTree* composite = vtkDataObjectTree::SafeDownCast(output);
+  if (!composite || this->HasAnyGhostArray(composite))
+  {
+    return;
+  }
+  vtkNew<vtkGhostCellsGenerator> ghostGenerator;
+
+  ghostGenerator->BuildIfRequiredOff();
+  ghostGenerator->SetNumberOfGhostLayers(numberOfLayer);
+  ghostGenerator->SetInputData(output);
+  ghostGenerator->Update();
+  output->ShallowCopy(ghostGenerator->GetOutput());
+}
+
+//----------------------------------------------------------------------------
 int vtkConduitSource::RequestData(
   vtkInformation*, vtkInformationVector**, vtkInformationVector* outputVector)
 {
@@ -275,6 +317,14 @@ int vtkConduitSource::RequestData(
   if (internals.Node.has_path("state/fields"))
   {
     vtkConduitToDataObject::AddFieldData(real_output, internals.Node["state/fields"]);
+  }
+
+  vtkInformation* outInfo = outputVector->GetInformationObject(0);
+  if (outInfo->Has(vtkStreamingDemandDrivenPipeline::UPDATE_NUMBER_OF_GHOST_LEVELS()))
+  {
+    int ghostLayers =
+      outInfo->Get(vtkStreamingDemandDrivenPipeline::UPDATE_NUMBER_OF_GHOST_LEVELS());
+    this->HandleGhostRequest(real_output, ghostLayers);
   }
 
   return 1;

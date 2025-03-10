@@ -30,7 +30,6 @@ int TestAvmeshReader(int argc, char* argv[])
   vtk_assert(mb->GetNumberOfBlocks() == 4);
 
   vtkUnstructuredGrid* flow = vtkUnstructuredGrid::SafeDownCast(mb->GetBlock(0));
-  ;
   vtk_assert(flow->GetNumberOfPoints() == 16989);
   vtk_assert(flow->GetNumberOfCells() == 41146);
 

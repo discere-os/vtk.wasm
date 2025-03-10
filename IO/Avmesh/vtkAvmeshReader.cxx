@@ -3,7 +3,11 @@
 #include <vtkInformation.h>
 #include <vtkInformationVector.h>
 #include <vtkMultiBlockDataSet.h>
+#include <vtkObjectFactory.h>
 #include <vtksys/SystemTools.hxx>
+
+vtkStandardNewMacro(vtkAvmeshReader);
+// vtkStandardExtendedNewMacro(vtkAvmeshReader);
 
 vtkAvmeshReader::vtkAvmeshReader()
   : FileName("")

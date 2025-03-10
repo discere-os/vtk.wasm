@@ -6,12 +6,14 @@
 #include <vtkObjectFactory.h>
 #include <vtksys/SystemTools.hxx>
 
+VTK_ABI_NAMESPACE_BEGIN
 vtkStandardNewMacro(vtkAvmeshReader);
 
 vtkAvmeshReader::vtkAvmeshReader()
-  : FileName("")
-  , SurfaceOnly(false)
+  : SurfaceOnly(false)
 {
+  this->SetNumberOfInputPorts(0);
+  this->SetNumberOfOutputPorts(1);
 }
 
 vtkAvmeshReader::~vtkAvmeshReader() {}
@@ -46,5 +48,7 @@ void vtkAvmeshReader::PrintSelf(ostream& os, vtkIndent indent)
 {
   this->Superclass::PrintSelf(os, indent);
 
-  os << indent << "AVMESH\n"; // FIXME
+  os << indent << "FileName: " << this->FileName << "\n";
+  os << indent << "SurfaceOnly: " << this->SurfaceOnly << "\n";
 }
+VTK_ABI_NAMESPACE_END

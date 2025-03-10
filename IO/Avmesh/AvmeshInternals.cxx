@@ -92,6 +92,12 @@ AvmeshMetadata ReadMetadata(BinaryFile& fin)
     meta.facePolyOrder = fin.ReadInt();
     meta.cellPolyOrder = fin.ReadInt();
   }
+  else
+  {
+    strncpy(meta.elementScheme, "uniform", sizeof(meta.elementScheme));
+    meta.facePolyOrder = 1;
+    meta.cellPolyOrder = 1;
+  }
 
   meta.nPatches = fin.ReadInt();
   meta.nHexCells = fin.ReadInt();
@@ -131,9 +137,9 @@ AvmeshMetadata ReadMetadata(BinaryFile& fin)
   meta.patches.resize(meta.nPatches);
   for (auto& patch : meta.patches)
   {
-    patch.pid = fin.ReadInt();
     fin.ReadCString(patch.label, sizeof(patch.label));
     fin.ReadCString(patch.type, sizeof(patch.type));
+    patch.pid = fin.ReadInt();
   }
 
   return meta;

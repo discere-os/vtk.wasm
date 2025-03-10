@@ -1,8 +1,11 @@
 #include "vtkAvmeshReader.h"
-#include "vtkMultiBlockDataSet.h"
-#include "vtkUnstructuredGrid.h"
+#include <vtkCellData.h>
+#include <vtkCellSizeFilter.h>
+#include <vtkInformation.h>
+#include <vtkMultiBlockDataSet.h>
 #include <vtkNew.h>
 #include <vtkTestUtilities.h>
+#include <vtkUnstructuredGrid.h>
 
 #define vtk_assert(x)                                                                              \
   do                                                                                               \
@@ -14,13 +17,52 @@
     }                                                                                              \
   } while (false)
 
+double GetMinVolume(vtkUnstructuredGrid* ugIn)
+{
+  vtkNew<vtkCellSizeFilter> cellSizeFilter;
+  cellSizeFilter->SetComputeVertexCount(false);
+  cellSizeFilter->SetComputeLength(false);
+  cellSizeFilter->SetComputeArea(false);
+  cellSizeFilter->SetComputeVolume(true);
+  cellSizeFilter->SetInputDataObject(ugIn);
+  cellSizeFilter->Update();
+  auto ugOut = vtkUnstructuredGrid::SafeDownCast(cellSizeFilter->GetOutput());
+  auto vol = ugOut->GetCellData()->GetArray("Volume");
+  return vol->GetRange()[0];
+}
+
+bool BoundsMatch2D(double boundsA[6], double boundsB[6])
+{
+  for (int i = 0; i < 4; ++i)
+  {
+    if (boundsA[i] != boundsB[i])
+    {
+      return false;
+    }
+  }
+  return true;
+}
+
+bool BoundsMatch3D(double boundsA[6], double boundsB[6])
+{
+  for (int i = 0; i < 6; ++i)
+  {
+    if (boundsA[i] != boundsB[i])
+    {
+      return false;
+    }
+  }
+  return true;
+}
+
 int TestAvmeshReader(int argc, char* argv[])
 {
+  // 3D volume test =========================================
+
   char* fname = vtkTestUtilities::ExpandDataFileName(argc, argv, "Data/vwing_hexle.avm");
   std::string vwing = fname ? fname : "";
   delete[] fname;
 
-  std::cout << "Opening " << vwing << std::endl;
   vtkNew<vtkAvmeshReader> reader;
   reader->SetFileName(vwing.c_str());
   reader->Update();
@@ -29,15 +71,67 @@ int TestAvmeshReader(int argc, char* argv[])
 
   vtk_assert(mb->GetNumberOfBlocks() == 4);
 
-  vtkUnstructuredGrid* flow = vtkUnstructuredGrid::SafeDownCast(mb->GetBlock(0));
+  // Check name of the flowfield block
+  unsigned int blockNum = 0;
+  std::string name = mb->GetMetaData(blockNum)->Get(vtkCompositeDataSet::NAME());
+  vtk_assert(name == "Flowfield");
+
+  // Check number of points and cells of flowfield block
+  auto flow = vtkUnstructuredGrid::SafeDownCast(mb->GetBlock(blockNum));
   vtk_assert(flow->GetNumberOfPoints() == 16989);
   vtk_assert(flow->GetNumberOfCells() == 41146);
 
-  vtkUnstructuredGrid* wing = vtkUnstructuredGrid::SafeDownCast(mb->GetBlock(1));
+  // Check bounds
+  double volBounds3D[6] = { -2.5, 7.5, 0.0, 10.0, -5.0, 5.0 };
+  double bounds[6];
+  flow->GetBounds(bounds);
+  vtk_assert(BoundsMatch3D(bounds, volBounds3D));
+
+  // To make sure we got the cell winding correct, make sure volumes are all positive.
+  double minVol = GetMinVolume(flow);
+  vtk_assert(minVol > 0.0);
+
+  // Check name and bounds of the wing block
+  blockNum = 1;
+  name = mb->GetMetaData(blockNum)->Get(vtkCompositeDataSet::NAME());
+  vtk_assert(name == "wing");
+  auto wing = vtkUnstructuredGrid::SafeDownCast(mb->GetBlock(blockNum));
   vtk_assert(wing->GetNumberOfPoints() == 570);
   vtk_assert(wing->GetNumberOfCells() == 999);
+  double wingBounds[6] = { 0.0, 4.5, 0.0, 2.0, -0.5, 0.5 };
+  wing->GetBounds(bounds);
+  vtk_assert(BoundsMatch3D(bounds, wingBounds));
 
-  // TODO: check bounds and block names
+  // 3D surface only =======================================================
+
+  reader->SetSurfaceOnly(true);
+  reader->Update();
+  mb = reader->GetOutput();
+
+  vtk_assert(mb->GetNumberOfBlocks() == 3);
+
+  vtk_assert(mb->GetNumberOfCells() == 4087);
+  mb->GetBounds(bounds);
+  vtk_assert(BoundsMatch3D(bounds, volBounds3D));
+
+  // 2D (also happens to be rev1) ==========================================
+
+  fname = vtkTestUtilities::ExpandDataFileName(argc, argv, "Data/vwing_2d.avm");
+  std::string vwing2d = fname ? fname : "";
+  delete[] fname;
+
+  reader->SetSurfaceOnly(false);
+  reader->SetFileName(vwing2d.c_str());
+  reader->Update();
+  mb = reader->GetOutput();
+
+  blockNum = 0;
+  flow = vtkUnstructuredGrid::SafeDownCast(mb->GetBlock(blockNum));
+  vtk_assert(flow->GetNumberOfCells() == 1359);
+
+  double volBounds2D[6] = { -2.5, 7.5, -5.0, 5.0, 0.0, 0.0 };
+  mb->GetBounds(bounds);
+  vtk_assert(BoundsMatch2D(bounds, volBounds2D));
 
   return EXIT_SUCCESS;
 }

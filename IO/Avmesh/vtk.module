@@ -14,3 +14,4 @@ PRIVATE_DEPENDS
 TEST_DEPENDS
   VTK::CommonDataModel
   VTK::TestingCore
+  VTK::FiltersVerdict

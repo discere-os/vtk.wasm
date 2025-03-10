@@ -7,7 +7,6 @@
 #include <vtksys/SystemTools.hxx>
 
 vtkStandardNewMacro(vtkAvmeshReader);
-// vtkStandardExtendedNewMacro(vtkAvmeshReader);
 
 vtkAvmeshReader::vtkAvmeshReader()
   : FileName("")
@@ -41,4 +40,11 @@ int vtkAvmeshReader::RequestData(vtkInformation* vtkNotUsed(request),
   }
 
   return 1;
+}
+
+void vtkAvmeshReader::PrintSelf(ostream& os, vtkIndent indent)
+{
+  this->Superclass::PrintSelf(os, indent);
+
+  os << indent << "AVMESH\n"; // FIXME
 }

@@ -1,10 +1,11 @@
 #ifndef vtkAvmeshReader_h
 #define vtkAvmeshReader_h
 
+#include "vtkIOAvmeshModule.h"
 #include <string>
 #include <vtkMultiBlockDataSetAlgorithm.h>
 
-class vtkAvmeshReader : public vtkMultiBlockDataSetAlgorithm
+class VTKIOAVMESH_EXPORT vtkAvmeshReader : public vtkMultiBlockDataSetAlgorithm
 {
 public:
   static vtkAvmeshReader* New();

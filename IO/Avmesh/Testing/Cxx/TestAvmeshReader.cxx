@@ -51,6 +51,7 @@ int TestAvmeshReader(int argc, char* argv[])
   delete[] fname;
 
   vtkNew<vtkAvmeshReader> reader;
+  vtk_assert(reader->CanReadFile(vwing.c_str()));
   reader->SetFileName(vwing.c_str());
   reader->Update();
 

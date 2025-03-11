@@ -1,4 +1,5 @@
 #include "vtkAvmeshReader.h"
+#include <algorithm>
 #include <vtkCellData.h>
 #include <vtkCellSizeFilter.h>
 #include <vtkInformation.h>
@@ -33,26 +34,12 @@ double GetMinVolume(vtkUnstructuredGrid* ugIn)
 
 bool BoundsMatch2D(double boundsA[6], double boundsB[6])
 {
-  for (int i = 0; i < 4; ++i)
-  {
-    if (boundsA[i] != boundsB[i])
-    {
-      return false;
-    }
-  }
-  return true;
+  return std::equal(boundsA, boundsA + 4, boundsB, boundsB + 4);
 }
 
 bool BoundsMatch3D(double boundsA[6], double boundsB[6])
 {
-  for (int i = 0; i < 6; ++i)
-  {
-    if (boundsA[i] != boundsB[i])
-    {
-      return false;
-    }
-  }
-  return true;
+  return std::equal(boundsA, boundsA + 6, boundsB, boundsB + 6);
 }
 
 int TestAvmeshReader(int argc, char* argv[])

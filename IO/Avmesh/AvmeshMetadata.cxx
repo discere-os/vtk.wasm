@@ -111,39 +111,3 @@ void AvmeshMetadata::ToFieldData(vtkFieldData* fieldData) const
   AddFieldInt(fieldData, "nFacesOnGeometry", nFacesOnGeometry);
   AddFieldInt(fieldData, "geomRegionId", geomRegionId);
 }
-
-#if 0
-void AvmeshMetadata::AddFieldInt(vtkFieldData* fieldData, const char* name, int val) const
-{
-  vtkNew<vtkIntArray> arr;
-  arr->SetName(name);
-  arr->InsertNextValue(val);
-  fieldData->AddArray(arr);
-}
-
-void AvmeshMetadata::AddFieldDouble(vtkFieldData* fieldData, const char* name, double val) const
-{
-  vtkNew<vtkDoubleArray> arr;
-  arr->SetName(name);
-  arr->InsertNextValue(val);
-  fieldData->AddArray(arr);
-}
-
-void AvmeshMetadata::AddFieldDoubleTuple(vtkFieldData* fieldData, const char* name,
-  const double vals[3]) const
-{
-  vtkNew<vtkDoubleArray> arr;
-  arr->SetName(name);
-  arr->SetNumberOfComponents(3);
-  arr->InsertNextTuple3(vals[0], vals[1], vals[2]);
-  fieldData->AddArray(arr);
-}
-
-void AvmeshMetadata::AddFieldString(vtkFieldData* fieldData, const char* name, std::string str) const
-{
-  vtkNew<vtkStringArray> arr;
-  arr->SetName(name);
-  arr->InsertNextValue(str);
-  fieldData->AddArray(arr);
-}
-#endif

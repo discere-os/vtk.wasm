@@ -6,6 +6,11 @@
  *
  * Read in an AVMESH file as a multiblock dataset.  Can optionally read only
  * surface (boundary) blocks.
+ *
+ * AVMESH is the native unstructured mesh format for CREATE-AV Kestrel and
+ * Helios.  Formal documentation of the format is included in avmeshlib,
+ * which is available from https://github.com/DOD-HPCMP-CREATE/avmeshlib.
+ * However, this reader parses AVMESH files without using avmeshlib.
  */
 
 #ifndef vtkAvmeshReader_h

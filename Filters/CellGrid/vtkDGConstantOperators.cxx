@@ -36,13 +36,13 @@ using namespace vtk::literals;
 
 constexpr double eps = std::numeric_limits<RealT>::epsilon();
 
-void CellC0Basis(const std::array<double, 3>& param, std::vector<double>& basis, FixedParams*)
+void CellC0Basis(const std::vector<double>& param, std::vector<double>& basis, FixedParams*)
 {
   vtkBasisHeader();
 #include "Basis/Constant/CellC0Basis.h"
 }
 
-void CellC0Gradient(const std::array<double, 3>& param, std::vector<double>& basisGradient, FixedParams*)
+void CellC0Gradient(const std::vector<double>& param, std::vector<double>& basisGradient, FixedParams*)
 {
   vtkBasisHeader();
 #include "Basis/Constant/CellC0Gradient.h"

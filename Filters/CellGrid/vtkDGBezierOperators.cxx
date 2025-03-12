@@ -75,81 +75,81 @@ inline RealT abs(RealT x)
 // This is used by pyramid elements to handle degeneracies near its tip.
 constexpr double eps = std::numeric_limits<RealT>::epsilon();
 
-void EdgeCnBasis(const std::array<double, 3>& param, std::vector<double>& basis, FixedParams* fp)
+void EdgeCnBasis(const std::vector<double>& param, std::vector<double>& basis, FixedParams* fp)
 {
   vtkBasisOrderHeader(fp);
 #include "Basis/Bezier/EdgeCnBasis.h"
 }
-void EdgeCnGradient(const std::array<double, 3>& param, std::vector<double>& basisGradient, FixedParams* fp)
+void EdgeCnGradient(const std::vector<double>& param, std::vector<double>& basisGradient, FixedParams* fp)
 {
   vtkBasisOrderHeader(fp);
 #include "Basis/Bezier/EdgeCnGradient.h"
 }
 
-void HexCnBasis(const std::array<double, 3>& param, std::vector<double>& basis, FixedParams* fp)
+void HexCnBasis(const std::vector<double>& param, std::vector<double>& basis, FixedParams* fp)
 {
   vtkBasisOrderHeader(fp);
 #include "Basis/Bezier/HexCnBasis.h"
 }
-void HexCnGradient(const std::array<double, 3>& param, std::vector<double>& basisGradient, FixedParams* fp)
+void HexCnGradient(const std::vector<double>& param, std::vector<double>& basisGradient, FixedParams* fp)
 {
   vtkBasisOrderHeader(fp);
 #include "Basis/Bezier/HexCnGradient.h"
 }
 
 #if 0
-void PyrCnBasis(const std::array<double, 3>& param, std::vector<double>& basis, FixedParams* fp)
+void PyrCnBasis(const std::vector<double>& param, std::vector<double>& basis, FixedParams* fp)
 {
   vtkBasisOrderHeader();
 #include "Basis/Bezier/PyrCnBasis.h"
 }
-void PyrCnGradient(const std::array<double, 3>& param, std::vector<double>& basisGradient, FixedParams* fp)
+void PyrCnGradient(const std::vector<double>& param, std::vector<double>& basisGradient, FixedParams* fp)
 {
   vtkBasisOrderHeader();
 #include "Basis/Bezier/PyrCnGradient.h"
 }
 #endif
 
-void QuadCnBasis(const std::array<double, 3>& param, std::vector<double>& basis, FixedParams* fp)
+void QuadCnBasis(const std::vector<double>& param, std::vector<double>& basis, FixedParams* fp)
 {
   vtkBasisOrderHeader(fp);
 #include "Basis/Bezier/QuadCnBasis.h"
 }
-void QuadCnGradient(const std::array<double, 3>& param, std::vector<double>& basisGradient, FixedParams* fp)
+void QuadCnGradient(const std::vector<double>& param, std::vector<double>& basisGradient, FixedParams* fp)
 {
   vtkBasisOrderHeader(fp);
 #include "Basis/Bezier/QuadCnGradient.h"
 }
 
 #if 0
-void TetCnBasis(const std::array<double, 3>& param, std::vector<double>& basis, FixedParams*)
+void TetCnBasis(const std::vector<double>& param, std::vector<double>& basis, FixedParams*)
 {
   vtkBasisOrderHeader();
 #include "Basis/Bezier/TetCnBasis.h"
 }
-void TetCnGradient(const std::array<double, 3>& param, std::vector<double>& basisGradient, FixedParams*)
+void TetCnGradient(const std::vector<double>& param, std::vector<double>& basisGradient, FixedParams*)
 {
   vtkBasisOrderHeader();
 #include "Basis/Bezier/TetCnGradient.h"
 }
 
-void TriCnBasis(const std::array<double, 3>& param, std::vector<double>& basis, FixedParams*)
+void TriCnBasis(const std::vector<double>& param, std::vector<double>& basis, FixedParams*)
 {
   vtkBasisOrderHeader();
 #include "Basis/Bezier/TriCnBasis.h"
 }
-void TriCnGradient(const std::array<double, 3>& param, std::vector<double>& basisGradient, FixedParams*)
+void TriCnGradient(const std::vector<double>& param, std::vector<double>& basisGradient, FixedParams*)
 {
   vtkBasisOrderHeader();
 #include "Basis/Bezier/TriCnGradient.h"
 }
 
-void WdgCnBasis(const std::array<double, 3>& param, std::vector<double>& basis, FixedParams*)
+void WdgCnBasis(const std::vector<double>& param, std::vector<double>& basis, FixedParams*)
 {
   vtkBasisOrderHeader();
 #include "Basis/Bezier/WdgCnBasis.h"
 }
-void WdgCnGradient(const std::array<double, 3>& param, std::vector<double>& basisGradient, FixedParams*)
+void WdgCnGradient(const std::vector<double>& param, std::vector<double>& basisGradient, FixedParams*)
 {
   vtkBasisOrderHeader();
 #include "Basis/Bezier/WdgCnGradient.h"

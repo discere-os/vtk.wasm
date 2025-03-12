@@ -105,254 +105,254 @@ inline RealT abs(RealT x)
 // This is used by pyramid elements to handle degeneracies near its tip.
 constexpr double eps = std::numeric_limits<RealT>::epsilon();
 
-void EdgeC1Basis(const std::array<double, 3>& param, std::vector<double>& basis, FixedParams*)
+void EdgeC1Basis(const std::vector<double>& param, std::vector<double>& basis, FixedParams*)
 {
   vtkBasisHeader();
 #include "Basis/HGrad/EdgeC1Basis.h"
 }
-void EdgeC1Gradient(const std::array<double, 3>& param, std::vector<double>& basisGradient, FixedParams*)
+void EdgeC1Gradient(const std::vector<double>& param, std::vector<double>& basisGradient, FixedParams*)
 {
   vtkBasisHeader();
 #include "Basis/HGrad/EdgeC1Gradient.h"
 }
 
-void EdgeC2Basis(const std::array<double, 3>& param, std::vector<double>& basis, FixedParams*)
+void EdgeC2Basis(const std::vector<double>& param, std::vector<double>& basis, FixedParams*)
 {
   vtkBasisHeader();
 #include "Basis/HGrad/EdgeC2Basis.h"
 }
-void EdgeC2Gradient(const std::array<double, 3>& param, std::vector<double>& basisGradient, FixedParams*)
+void EdgeC2Gradient(const std::vector<double>& param, std::vector<double>& basisGradient, FixedParams*)
 {
   vtkBasisHeader();
 #include "Basis/HGrad/EdgeC2Gradient.h"
 }
 
-void EdgeCnBasis(const std::array<double, 3>& param, std::vector<double>& basis, FixedParams* fp)
+void EdgeCnBasis(const std::vector<double>& param, std::vector<double>& basis, FixedParams* fp)
 {
   vtkBasisOrderHeader(fp);
 #include "Basis/HGrad/EdgeCnBasis.h"
 }
-void EdgeCnGradient(const std::array<double, 3>& param, std::vector<double>& basisGradient, FixedParams* fp)
+void EdgeCnGradient(const std::vector<double>& param, std::vector<double>& basisGradient, FixedParams* fp)
 {
   vtkBasisOrderHeader(fp);
 #include "Basis/HGrad/EdgeCnGradient.h"
 }
 
-void HexC1Basis(const std::array<double, 3>& param, std::vector<double>& basis, FixedParams*)
+void HexC1Basis(const std::vector<double>& param, std::vector<double>& basis, FixedParams*)
 {
   vtkBasisHeader();
 #include "Basis/HGrad/HexC1Basis.h"
 }
-void HexC1Gradient(const std::array<double, 3>& param, std::vector<double>& basisGradient, FixedParams*)
+void HexC1Gradient(const std::vector<double>& param, std::vector<double>& basisGradient, FixedParams*)
 {
   vtkBasisHeader();
 #include "Basis/HGrad/HexC1Gradient.h"
 }
 
-void HexI2Basis(const std::array<double, 3>& param, std::vector<double>& basis, FixedParams*)
+void HexI2Basis(const std::vector<double>& param, std::vector<double>& basis, FixedParams*)
 {
   vtkBasisHeader();
 #include "Basis/HGrad/HexI2Basis.h"
 }
-void HexI2Gradient(const std::array<double, 3>& param, std::vector<double>& basisGradient, FixedParams*)
+void HexI2Gradient(const std::vector<double>& param, std::vector<double>& basisGradient, FixedParams*)
 {
   vtkBasisHeader();
 #include "Basis/HGrad/HexI2Gradient.h"
 }
 
-void HexC2Basis(const std::array<double, 3>& param, std::vector<double>& basis, FixedParams*)
+void HexC2Basis(const std::vector<double>& param, std::vector<double>& basis, FixedParams*)
 {
   vtkBasisHeader();
 #include "Basis/HGrad/HexC2Basis.h"
 }
-void HexC2Gradient(const std::array<double, 3>& param, std::vector<double>& basisGradient, FixedParams*)
+void HexC2Gradient(const std::vector<double>& param, std::vector<double>& basisGradient, FixedParams*)
 {
   vtkBasisHeader();
 #include "Basis/HGrad/HexC2Gradient.h"
 }
 
-void HexCnBasis(const std::array<double, 3>& param, std::vector<double>& basis, FixedParams* fp)
+void HexCnBasis(const std::vector<double>& param, std::vector<double>& basis, FixedParams* fp)
 {
   vtkBasisOrderHeader(fp);
 #include "Basis/HGrad/HexCnBasis.h"
 }
-void HexCnGradient(const std::array<double, 3>& param, std::vector<double>& basisGradient, FixedParams* fp)
+void HexCnGradient(const std::vector<double>& param, std::vector<double>& basisGradient, FixedParams* fp)
 {
   vtkBasisOrderHeader(fp);
 #include "Basis/HGrad/HexCnGradient.h"
 }
 
-void PyrC1Basis(const std::array<double, 3>& param, std::vector<double>& basis, FixedParams*)
+void PyrC1Basis(const std::vector<double>& param, std::vector<double>& basis, FixedParams*)
 {
   vtkBasisHeader();
 #include "Basis/HGrad/PyrC1Basis.h"
 }
-void PyrC1Gradient(const std::array<double, 3>& param, std::vector<double>& basisGradient, FixedParams*)
+void PyrC1Gradient(const std::vector<double>& param, std::vector<double>& basisGradient, FixedParams*)
 {
   vtkBasisHeader();
 #include "Basis/HGrad/PyrC1Gradient.h"
 }
 
-void PyrI2Basis(const std::array<double, 3>& param, std::vector<double>& basis, FixedParams*)
+void PyrI2Basis(const std::vector<double>& param, std::vector<double>& basis, FixedParams*)
 {
   vtkBasisHeader();
 #include "Basis/HGrad/PyrI2Basis.h"
 }
-void PyrI2Gradient(const std::array<double, 3>& param, std::vector<double>& basisGradient, FixedParams*)
+void PyrI2Gradient(const std::vector<double>& param, std::vector<double>& basisGradient, FixedParams*)
 {
   vtkBasisHeader();
 #include "Basis/HGrad/PyrI2Gradient.h"
 }
 
-void PyrC2Basis(const std::array<double, 3>& param, std::vector<double>& basis, FixedParams*)
+void PyrC2Basis(const std::vector<double>& param, std::vector<double>& basis, FixedParams*)
 {
   vtkBasisHeader();
 #include "Basis/HGrad/PyrC2Basis.h"
 }
-void PyrC2Gradient(const std::array<double, 3>& param, std::vector<double>& basisGradient, FixedParams*)
+void PyrC2Gradient(const std::vector<double>& param, std::vector<double>& basisGradient, FixedParams*)
 {
   vtkBasisHeader();
 #include "Basis/HGrad/PyrC2Gradient.h"
 }
 
-void PyrF2Basis(const std::array<double, 3>& param, std::vector<double>& basis, FixedParams*)
+void PyrF2Basis(const std::vector<double>& param, std::vector<double>& basis, FixedParams*)
 {
   vtkBasisHeader();
 #include "Basis/HGrad/PyrF2Basis.h"
 }
-void PyrF2Gradient(const std::array<double, 3>& param, std::vector<double>& basisGradient, FixedParams*)
+void PyrF2Gradient(const std::vector<double>& param, std::vector<double>& basisGradient, FixedParams*)
 {
   vtkBasisHeader();
 #include "Basis/HGrad/PyrF2Gradient.h"
 }
 
-void QuadC1Basis(const std::array<double, 3>& param, std::vector<double>& basis, FixedParams*)
+void QuadC1Basis(const std::vector<double>& param, std::vector<double>& basis, FixedParams*)
 {
   vtkBasisHeader();
 #include "Basis/HGrad/QuadC1Basis.h"
 }
-void QuadC1Gradient(const std::array<double, 3>& param, std::vector<double>& basisGradient, FixedParams*)
+void QuadC1Gradient(const std::vector<double>& param, std::vector<double>& basisGradient, FixedParams*)
 {
   vtkBasisHeader();
 #include "Basis/HGrad/QuadC1Gradient.h"
 }
 
-void QuadC2Basis(const std::array<double, 3>& param, std::vector<double>& basis, FixedParams*)
+void QuadC2Basis(const std::vector<double>& param, std::vector<double>& basis, FixedParams*)
 {
   vtkBasisHeader();
 #include "Basis/HGrad/QuadC2Basis.h"
 }
-void QuadC2Gradient(const std::array<double, 3>& param, std::vector<double>& basisGradient, FixedParams*)
+void QuadC2Gradient(const std::vector<double>& param, std::vector<double>& basisGradient, FixedParams*)
 {
   vtkBasisHeader();
 #include "Basis/HGrad/QuadC2Gradient.h"
 }
 
-void QuadCnBasis(const std::array<double, 3>& param, std::vector<double>& basis, FixedParams* fp)
+void QuadCnBasis(const std::vector<double>& param, std::vector<double>& basis, FixedParams* fp)
 {
   vtkBasisOrderHeader(fp);
 #include "Basis/HGrad/QuadCnBasis.h"
 }
-void QuadCnGradient(const std::array<double, 3>& param, std::vector<double>& basisGradient, FixedParams* fp)
+void QuadCnGradient(const std::vector<double>& param, std::vector<double>& basisGradient, FixedParams* fp)
 {
   vtkBasisOrderHeader(fp);
 #include "Basis/HGrad/QuadCnGradient.h"
 }
 
-void TetC1Basis(const std::array<double, 3>& param, std::vector<double>& basis, FixedParams*)
+void TetC1Basis(const std::vector<double>& param, std::vector<double>& basis, FixedParams*)
 {
   vtkBasisHeader();
 #include "Basis/HGrad/TetC1Basis.h"
 }
-void TetC1Gradient(const std::array<double, 3>& param, std::vector<double>& basisGradient, FixedParams*)
+void TetC1Gradient(const std::vector<double>& param, std::vector<double>& basisGradient, FixedParams*)
 {
   vtkBasisHeader();
 #include "Basis/HGrad/TetC1Gradient.h"
 }
 
-void TetC2Basis(const std::array<double, 3>& param, std::vector<double>& basis, FixedParams*)
+void TetC2Basis(const std::vector<double>& param, std::vector<double>& basis, FixedParams*)
 {
   vtkBasisHeader();
 #include "Basis/HGrad/TetC2Basis.h"
 }
-void TetC2Gradient(const std::array<double, 3>& param, std::vector<double>& basisGradient, FixedParams*)
+void TetC2Gradient(const std::vector<double>& param, std::vector<double>& basisGradient, FixedParams*)
 {
   vtkBasisHeader();
 #include "Basis/HGrad/TetC2Gradient.h"
 }
 
-void TetF2Basis(const std::array<double, 3>& param, std::vector<double>& basis, FixedParams*)
+void TetF2Basis(const std::vector<double>& param, std::vector<double>& basis, FixedParams*)
 {
   vtkBasisHeader();
 #include "Basis/HGrad/TetF2Basis.h"
 }
-void TetF2Gradient(const std::array<double, 3>& param, std::vector<double>& basisGradient, FixedParams*)
+void TetF2Gradient(const std::vector<double>& param, std::vector<double>& basisGradient, FixedParams*)
 {
   vtkBasisHeader();
 #include "Basis/HGrad/TetF2Gradient.h"
 }
 
-void TriC1Basis(const std::array<double, 3>& param, std::vector<double>& basis, FixedParams*)
+void TriC1Basis(const std::vector<double>& param, std::vector<double>& basis, FixedParams*)
 {
   vtkBasisHeader();
 #include "Basis/HGrad/TriC1Basis.h"
 }
-void TriC1Gradient(const std::array<double, 3>& param, std::vector<double>& basisGradient, FixedParams*)
+void TriC1Gradient(const std::vector<double>& param, std::vector<double>& basisGradient, FixedParams*)
 {
   vtkBasisHeader();
 #include "Basis/HGrad/TriC1Gradient.h"
 }
 
-void TriC2Basis(const std::array<double, 3>& param, std::vector<double>& basis, FixedParams*)
+void TriC2Basis(const std::vector<double>& param, std::vector<double>& basis, FixedParams*)
 {
   vtkBasisHeader();
 #include "Basis/HGrad/TriC2Basis.h"
 }
-void TriC2Gradient(const std::array<double, 3>& param, std::vector<double>& basisGradient, FixedParams*)
+void TriC2Gradient(const std::vector<double>& param, std::vector<double>& basisGradient, FixedParams*)
 {
   vtkBasisHeader();
 #include "Basis/HGrad/TriC2Gradient.h"
 }
 
-void WdgC1Basis(const std::array<double, 3>& param, std::vector<double>& basis, FixedParams*)
+void WdgC1Basis(const std::vector<double>& param, std::vector<double>& basis, FixedParams*)
 {
   vtkBasisHeader();
 #include "Basis/HGrad/WdgC1Basis.h"
 }
-void WdgC1Gradient(const std::array<double, 3>& param, std::vector<double>& basisGradient, FixedParams*)
+void WdgC1Gradient(const std::vector<double>& param, std::vector<double>& basisGradient, FixedParams*)
 {
   vtkBasisHeader();
 #include "Basis/HGrad/WdgC1Gradient.h"
 }
 
-void WdgI2Basis(const std::array<double, 3>& param, std::vector<double>& basis, FixedParams*)
+void WdgI2Basis(const std::vector<double>& param, std::vector<double>& basis, FixedParams*)
 {
   vtkBasisHeader();
 #include "Basis/HGrad/WdgI2Basis.h"
 }
-void WdgI2Gradient(const std::array<double, 3>& param, std::vector<double>& basisGradient, FixedParams*)
+void WdgI2Gradient(const std::vector<double>& param, std::vector<double>& basisGradient, FixedParams*)
 {
   vtkBasisHeader();
 #include "Basis/HGrad/WdgI2Gradient.h"
 }
 
-void WdgC2Basis(const std::array<double, 3>& param, std::vector<double>& basis, FixedParams*)
+void WdgC2Basis(const std::vector<double>& param, std::vector<double>& basis, FixedParams*)
 {
   vtkBasisHeader();
 #include "Basis/HGrad/WdgC2Basis.h"
 }
-void WdgC2Gradient(const std::array<double, 3>& param, std::vector<double>& basisGradient, FixedParams*)
+void WdgC2Gradient(const std::vector<double>& param, std::vector<double>& basisGradient, FixedParams*)
 {
   vtkBasisHeader();
 #include "Basis/HGrad/WdgC2Gradient.h"
 }
 
-void WdgF2Basis(const std::array<double, 3>& param, std::vector<double>& basis, FixedParams*)
+void WdgF2Basis(const std::vector<double>& param, std::vector<double>& basis, FixedParams*)
 {
   vtkBasisHeader();
 #include "Basis/HGrad/WdgF2Basis.h"
 }
-void WdgF2Gradient(const std::array<double, 3>& param, std::vector<double>& basisGradient, FixedParams*)
+void WdgF2Gradient(const std::vector<double>& param, std::vector<double>& basisGradient, FixedParams*)
 {
   vtkBasisHeader();
 #include "Basis/HGrad/WdgF2Gradient.h"

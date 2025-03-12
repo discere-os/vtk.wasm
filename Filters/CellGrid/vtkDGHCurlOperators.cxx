@@ -55,31 +55,31 @@ inline RealT abs(RealT x)
 // Make an eps constant available to basis functions on the CPU.
 constexpr double eps = std::numeric_limits<RealT>::epsilon();
 
-void HexI1Basis(const std::array<double, 3>& param, std::vector<double>& basis, FixedParams*)
+void HexI1Basis(const std::vector<double>& param, std::vector<double>& basis, FixedParams*)
 {
   vtkBasisHeader();
 #include "Basis/HCurl/HexI1Basis.h"
 }
 
-void QuadI1Basis(const std::array<double, 3>& param, std::vector<double>& basis, FixedParams*)
+void QuadI1Basis(const std::vector<double>& param, std::vector<double>& basis, FixedParams*)
 {
   vtkBasisHeader();
 #include "Basis/HCurl/QuadI1Basis.h"
 }
 
-void TetI1Basis(const std::array<double, 3>& param, std::vector<double>& basis, FixedParams*)
+void TetI1Basis(const std::vector<double>& param, std::vector<double>& basis, FixedParams*)
 {
   vtkBasisHeader();
 #include "Basis/HCurl/TetI1Basis.h"
 }
 
-void TriI1Basis(const std::array<double, 3>& param, std::vector<double>& basis, FixedParams*)
+void TriI1Basis(const std::vector<double>& param, std::vector<double>& basis, FixedParams*)
 {
   vtkBasisHeader();
 #include "Basis/HCurl/TriI1Basis.h"
 }
 
-void WdgI1Basis(const std::array<double, 3>& param, std::vector<double>& basis, FixedParams*)
+void WdgI1Basis(const std::vector<double>& param, std::vector<double>& basis, FixedParams*)
 {
   vtkBasisHeader();
 #include "Basis/HCurl/WdgI1Basis.h"

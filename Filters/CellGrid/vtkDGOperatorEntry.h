@@ -9,7 +9,6 @@
 #include "vtkStringToken.h"           // For ivar.
 #include "vtkMath.h"                  // For FixedParameters API.
 
-#include <array>
 #include <vector>
 
 VTK_ABI_NAMESPACE_BEGIN
@@ -107,7 +106,7 @@ public:
   /// + an n-vector of output operation values; and
   /// + a pointer to their corresponding vtkDGOperatorEntry.
   using OperatorFunction =
-    std::function<void(const std::array<double, 3>, std::vector<double>&, FixedParameters*)>;
+    std::function<void(const std::vector<double>&, std::vector<double>&, FixedParameters*)>;
 
   vtkTypeMacro(vtkDGOperatorEntry, vtkObject);
   static vtkDGOperatorEntry* New();

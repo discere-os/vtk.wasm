@@ -143,7 +143,7 @@ bool vtkDGChangeBasisResponder::ChangeBasis(
   for (int ii = 0; ii <= numParams; ++ii)
   {
     auto& param(parameters[ii]);
-    std::array<double, 3> pcoords{ 0., 0., 0. };
+    std::vector<double> pcoords{ 0., 0., 0. };
     int jj = 0;
     for (const auto& val : param)
     {

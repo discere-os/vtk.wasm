@@ -54,31 +54,31 @@ inline RealT abs(RealT x)
   return std::fabs(x);
 }
 
-void HexI1Basis(const std::array<double, 3>& param, std::vector<double>& basis, FixedParams*)
+void HexI1Basis(const std::vector<double>& param, std::vector<double>& basis, FixedParams*)
 {
   vtkBasisHeader();
 #include "Basis/HDiv/HexI1Basis.h"
 }
 
-void QuadI1Basis(const std::array<double, 3>& param, std::vector<double>& basis, FixedParams*)
+void QuadI1Basis(const std::vector<double>& param, std::vector<double>& basis, FixedParams*)
 {
   vtkBasisHeader();
 #include "Basis/HDiv/QuadI1Basis.h"
 }
 
-void TetI1Basis(const std::array<double, 3>& param, std::vector<double>& basis, FixedParams*)
+void TetI1Basis(const std::vector<double>& param, std::vector<double>& basis, FixedParams*)
 {
   vtkBasisHeader();
 #include "Basis/HDiv/TetI1Basis.h"
 }
 
-void TriI1Basis(const std::array<double, 3>& param, std::vector<double>& basis, FixedParams*)
+void TriI1Basis(const std::vector<double>& param, std::vector<double>& basis, FixedParams*)
 {
   vtkBasisHeader();
 #include "Basis/HDiv/TriI1Basis.h"
 }
 
-void WdgI1Basis(const std::array<double, 3>& param, std::vector<double>& basis, FixedParams*)
+void WdgI1Basis(const std::vector<double>& param, std::vector<double>& basis, FixedParams*)
 {
   vtkBasisHeader();
 #include "Basis/HDiv/WdgI1Basis.h"

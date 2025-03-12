@@ -66,7 +66,7 @@ public:
   vtkDataArray* SideConnectivity;
   vtkTypeUInt64 Offset;
   mutable std::array<vtkTypeUInt64, 2> SideTuple;
-  mutable std::array<double, 3> RST{ { 0, 0, 0 } };
+  mutable std::vector<double> RST{ { 0, 0, 0 } };
   mutable std::vector<vtkTypeUInt64> ConnTuple;
   mutable std::vector<double> ValueTuple;
   mutable std::vector<double> BasisTuple;

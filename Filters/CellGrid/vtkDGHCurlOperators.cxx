@@ -110,9 +110,9 @@ bool RegisterOperators()
   // clang-format off
   // # Basis functions
   basisMap["I"_token][1]["vtkDGHex"_token]  = vtkDGOperatorEntry::Create(12, 3,  HexI1Basis, Basis_HCurl_HexI1Basis );
-  basisMap["I"_token][1]["vtkDGQuad"_token] = vtkDGOperatorEntry::Create( 4, 3, QuadI1Basis, Basis_HCurl_QuadI1Basis);
+  basisMap["I"_token][1]["vtkDGQuad"_token] = vtkDGOperatorEntry::Create( 4, 2, QuadI1Basis, Basis_HCurl_QuadI1Basis);
   basisMap["I"_token][1]["vtkDGTet"_token]  = vtkDGOperatorEntry::Create( 6, 3,  TetI1Basis, Basis_HCurl_TetI1Basis );
-  basisMap["I"_token][1]["vtkDGTri"_token]  = vtkDGOperatorEntry::Create( 3, 3,  TriI1Basis, Basis_HCurl_TriI1Basis );
+  basisMap["I"_token][1]["vtkDGTri"_token]  = vtkDGOperatorEntry::Create( 3, 2,  TriI1Basis, Basis_HCurl_TriI1Basis );
   basisMap["I"_token][1]["vtkDGWdg"_token]  = vtkDGOperatorEntry::Create( 9, 3,  WdgI1Basis, Basis_HCurl_WdgI1Basis );
 
   if (addFinalizer)

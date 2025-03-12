@@ -418,9 +418,9 @@ bool RegisterOperators()
   basisMap["F"_token][ 2]["vtkDGWdg"_token]  = vtkDGOperatorEntry::Create( 21, 1, WdgF2Basis,  Basis_HGrad_WdgF2Basis);
 
   // # Gradients of basis functions
-  gradMap["C"_token][ 1]["vtkDGEdge"_token] = vtkDGOperatorEntry::Create(  2, 3, EdgeC1Gradient, Basis_HGrad_EdgeC1Gradient);
-  gradMap["C"_token][ 2]["vtkDGEdge"_token] = vtkDGOperatorEntry::Create(  3, 3, EdgeC2Gradient, Basis_HGrad_EdgeC2Gradient);
-  gradMap["C"_token][-1]["vtkDGEdge"_token] = vtkDGOperatorEntry::Create( -1, 3, EdgeCnGradient, Basis_HGrad_EdgeCnGradient);
+  gradMap["C"_token][ 1]["vtkDGEdge"_token] = vtkDGOperatorEntry::Create(  2, 1, EdgeC1Gradient, Basis_HGrad_EdgeC1Gradient);
+  gradMap["C"_token][ 2]["vtkDGEdge"_token] = vtkDGOperatorEntry::Create(  3, 1, EdgeC2Gradient, Basis_HGrad_EdgeC2Gradient);
+  gradMap["C"_token][-1]["vtkDGEdge"_token] = vtkDGOperatorEntry::Create( -1, 1, EdgeCnGradient, Basis_HGrad_EdgeCnGradient);
 
   gradMap["C"_token][ 1]["vtkDGHex"_token]  = vtkDGOperatorEntry::Create(  8, 3, HexC1Gradient,  Basis_HGrad_HexC1Gradient);
   gradMap["I"_token][ 2]["vtkDGHex"_token]  = vtkDGOperatorEntry::Create( 20, 3, HexI2Gradient,  Basis_HGrad_HexI2Gradient);
@@ -432,16 +432,16 @@ bool RegisterOperators()
   gradMap["C"_token][ 2]["vtkDGPyr"_token]  = vtkDGOperatorEntry::Create( 18, 3, PyrC2Gradient,  Basis_HGrad_PyrC2Gradient);
   gradMap["F"_token][ 2]["vtkDGPyr"_token]  = vtkDGOperatorEntry::Create( 19, 3, PyrF2Gradient,  Basis_HGrad_PyrF2Gradient);
 
-  gradMap["C"_token][ 1]["vtkDGQuad"_token] = vtkDGOperatorEntry::Create(  4, 3, QuadC1Gradient, Basis_HGrad_QuadC1Gradient);
-  gradMap["C"_token][ 2]["vtkDGQuad"_token] = vtkDGOperatorEntry::Create(  9, 3, QuadC2Gradient, Basis_HGrad_QuadC2Gradient);
-  gradMap["C"_token][-1]["vtkDGQuad"_token] = vtkDGOperatorEntry::Create( -1, 3, QuadCnGradient, Basis_HGrad_QuadCnGradient);
+  gradMap["C"_token][ 1]["vtkDGQuad"_token] = vtkDGOperatorEntry::Create(  4, 2, QuadC1Gradient, Basis_HGrad_QuadC1Gradient);
+  gradMap["C"_token][ 2]["vtkDGQuad"_token] = vtkDGOperatorEntry::Create(  9, 2, QuadC2Gradient, Basis_HGrad_QuadC2Gradient);
+  gradMap["C"_token][-1]["vtkDGQuad"_token] = vtkDGOperatorEntry::Create( -1, 2, QuadCnGradient, Basis_HGrad_QuadCnGradient);
 
   gradMap["C"_token][ 1]["vtkDGTet"_token]  = vtkDGOperatorEntry::Create(  4, 3, TetC1Gradient,  Basis_HGrad_TetC1Gradient);
   gradMap["C"_token][ 2]["vtkDGTet"_token]  = vtkDGOperatorEntry::Create( 10, 3, TetC2Gradient,  Basis_HGrad_TetC2Gradient);
   gradMap["F"_token][ 2]["vtkDGTet"_token]  = vtkDGOperatorEntry::Create( 15, 3, TetF2Gradient,  Basis_HGrad_TetF2Gradient);
 
-  gradMap["C"_token][ 1]["vtkDGTri"_token]  = vtkDGOperatorEntry::Create(  3, 3, TriC1Gradient,  Basis_HGrad_TriC1Gradient);
-  gradMap["C"_token][ 2]["vtkDGTri"_token]  = vtkDGOperatorEntry::Create(  6, 3, TriC2Gradient,  Basis_HGrad_TriC2Gradient);
+  gradMap["C"_token][ 1]["vtkDGTri"_token]  = vtkDGOperatorEntry::Create(  3, 2, TriC1Gradient,  Basis_HGrad_TriC1Gradient);
+  gradMap["C"_token][ 2]["vtkDGTri"_token]  = vtkDGOperatorEntry::Create(  6, 2, TriC2Gradient,  Basis_HGrad_TriC2Gradient);
 
   gradMap["C"_token][ 1]["vtkDGWdg"_token]  = vtkDGOperatorEntry::Create(  6, 3, WdgC1Gradient,  Basis_HGrad_WdgC1Gradient);
   gradMap["I"_token][ 2]["vtkDGWdg"_token]  = vtkDGOperatorEntry::Create( 15, 3, WdgI2Gradient,  Basis_HGrad_WdgI2Gradient);

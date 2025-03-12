@@ -1,35 +1,26 @@
-basisGradient[0] = (-0.25 + 0.5 * rr) * (-1. + ss) * ss;
-basisGradient[1] = (-1.0 + rr) * rr * (-0.25 + 0.5 * ss);
-basisGradient[2] = 0.0;
+basisGradient[0] = (-0.25 + 0.5 * rr) * (-1. + ss) * ss; // ∂/∂r
+basisGradient[1] = (-1.0 + rr) * rr * (-0.25 + 0.5 * ss); // ∂/∂s
 
-basisGradient[3] = (0.25 + 0.5 * rr) * (-1. + ss) * ss;
-basisGradient[4] = rr * (1. + rr) * (-0.25 + 0.5 * ss);
-basisGradient[5] = 0.0;
+basisGradient[2] = (0.25 + 0.5 * rr) * (-1. + ss) * ss; // ∂/∂r
+basisGradient[3] = rr * (1. + rr) * (-0.25 + 0.5 * ss); // ∂/∂s
 
-basisGradient[6] = (0.25 + 0.5 * rr) * ss * (1. + ss);
-basisGradient[7] = rr * (1. + rr) * (0.25 + 0.5 * ss);
-basisGradient[8] = 0.0;
+basisGradient[4] = (0.25 + 0.5 * rr) * ss * (1. + ss); // ∂/∂r
+basisGradient[5] = rr * (1. + rr) * (0.25 + 0.5 * ss); // ∂/∂s
 
-basisGradient[9] = (-0.25 + 0.5 * rr) * ss * (1. + ss);
-basisGradient[10] = (-1. + rr) * rr * (0.25 + 0.5 * ss);
-basisGradient[11] = 0.0;
+basisGradient[6] = (-0.25 + 0.5 * rr) * ss * (1. + ss); // ∂/∂r
+basisGradient[7] = (-1. + rr) * rr * (0.25 + 0.5 * ss); // ∂/∂s
 
-basisGradient[12] = rr * (1.0 - ss) * ss;
-basisGradient[13] = 0.5 * (1.0 - rr) * (1.0 + rr) * (-1.0 + 2.0 * ss);
-basisGradient[14] = 0.0;
+basisGradient[8] = rr * (1.0 - ss) * ss; // ∂/∂r
+basisGradient[9] = 0.5 * (1.0 - rr) * (1.0 + rr) * (-1.0 + 2.0 * ss); // ∂/∂s
 
-basisGradient[15] = 0.5 * (1.0 - ss) * (1.0 + ss) * (1.0 + 2.0 * rr);
-basisGradient[16] = -rr * (1.0 + rr) * ss;
-basisGradient[17] = 0.0;
+basisGradient[10] = 0.5 * (1.0 - ss) * (1.0 + ss) * (1.0 + 2.0 * rr); // ∂/∂r
+basisGradient[11] = -rr * (1.0 + rr) * ss; // ∂/∂s
 
-basisGradient[18] = -ss * (1.0 + ss) * rr;
-basisGradient[19] = 0.5 * (1.0 - rr) * (1.0 + rr) * (1.0 + 2.0 * ss);
-basisGradient[20] = 0.0;
+basisGradient[12] = -ss * (1.0 + ss) * rr; // ∂/∂r
+basisGradient[13] = 0.5 * (1.0 - rr) * (1.0 + rr) * (1.0 + 2.0 * ss); // ∂/∂s
 
-basisGradient[21] = 0.5 * (1.0 - ss) * (1.0 + ss) * (-1.0 + 2.0 * rr);
-basisGradient[22] = (1.0 - rr) * rr * ss;
-basisGradient[23] = 0.0;
+basisGradient[14] = 0.5 * (1.0 - ss) * (1.0 + ss) * (-1.0 + 2.0 * rr); // ∂/∂r
+basisGradient[15] = (1.0 - rr) * rr * ss; // ∂/∂s
 
-basisGradient[24] = -2.0 * (1.0 - ss) * (1.0 + ss) * rr;
-basisGradient[25] = -2.0 * (1.0 - rr) * (1.0 + rr) * ss;
-basisGradient[26] = 0.0;
+basisGradient[16] = -2.0 * (1.0 - ss) * (1.0 + ss) * rr; // ∂/∂r
+basisGradient[17] = -2.0 * (1.0 - rr) * (1.0 + rr) * ss; // ∂/∂s

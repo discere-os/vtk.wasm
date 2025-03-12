@@ -20,7 +20,5 @@ for (int ll = 0; ll <= order[0]; ++ll)
     }
     termSum += basis;
   }
-  basisGradient[3 * ll] = termSum; // ∂/∂r
-  basisGradient[3 * ll + 1] = 0;   // ∂/∂s
-  basisGradient[3 * ll + 2] = 0;   // ∂/∂t
+  basisGradient[ll] = termSum; // ∂/∂r
 }

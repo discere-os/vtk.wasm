@@ -62,6 +62,5 @@ for (int mm = 0; mm <= order[1]; ++mm)
   {
     basisGradient[idx++] = drtmp[ll] *  stmp[mm]; // ∂/∂r
     basisGradient[idx++] =  rtmp[ll] * dstmp[mm]; // ∂/∂s
-    basisGradient[idx++] = 0.;                    // ∂/∂t
   }
 }

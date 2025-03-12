@@ -152,7 +152,9 @@ public:
   /// The number of coordinates each operator-function evaluates to.
   ///
   /// For H(grad) and constant function spaces, this is 1.
-  /// For H(curl) and H(div), this is 3.
+  /// For H(curl) and H(div), this is the dimension of the cell.
+  /// For the gradient of H(grad) function spaces, this is the dimension of the cell.
+  /// For the gradient of the constant function space, this is 0.
   int OperatorSize{ 1 };
 
   /// A function you may call to evaluate the operator.

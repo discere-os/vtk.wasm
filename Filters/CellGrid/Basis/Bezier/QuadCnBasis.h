@@ -26,8 +26,8 @@ for (int pp = 0; pp < order[1] + 1; ++pp)
 int idx = 0;
 for (int pp = 0; pp < order[1] + 1; ++pp)
 {
-  for (int oo = 0; oo < order[0] + 1; ++oo, ++idx)
+  for (int oo = 0; oo < order[0] + 1; ++oo)
   {
-    basis[idx] = rtmp[oo] * stmp[pp];
+    basis[idx++] = rtmp[oo] * stmp[pp];
   }
 }

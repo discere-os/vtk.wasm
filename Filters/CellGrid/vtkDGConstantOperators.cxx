@@ -80,7 +80,7 @@ bool RegisterOperators()
   // # Basis functions
   basisMap["C"_token][0]["vtkDGCell"_token] = vtkDGOperatorEntry::Create( 1, 1, CellC0Basis, Basis_Constant_CellC0Basis);
   // # Gradients of basis functions
-  gradMap["C"_token][0]["vtkDGCell"_token] = vtkDGOperatorEntry::Create( 1, 3, CellC0Gradient, Basis_Constant_CellC0Gradient);
+  gradMap["C"_token][0]["vtkDGCell"_token] = vtkDGOperatorEntry::Create( 1, 0, CellC0Gradient, Basis_Constant_CellC0Gradient);
 
   // clang-format on
   if (addFinalizer)

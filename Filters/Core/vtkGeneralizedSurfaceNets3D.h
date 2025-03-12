@@ -281,6 +281,37 @@ public:
   vtkGetSmartPointerMacro(Smoother, vtkConstrainedSmoothingFilter);
   ///@}
 
+  /**
+   * This enum is used to control the type of the output polygonal mesh.
+   * vtkGeneralizedSurfaceNets3D creates convex polygons; but for smoothing
+   * and subsequent processing, triangles are preferred (triangles are
+   * default).
+   */
+  enum MeshType
+  {
+    MESH_TYPE_DEFAULT = 0,
+    MESH_TYPE_TRIANGLES,
+    MESH_TYPE_POLYGONS
+  };
+
+  ///@{
+  /**
+   * Control the type of output mesh. By default, if smoothing is off, the
+   * output mesh is a polygonal mesh consisting of convex polygons.
+   * However, if smoothing is enabled, then the output mesh type is
+   * a polygonal mesh consisting of triangles. It is possible to force the
+   * output mesh type to be of a certain type (triangles, or convex polygons)
+   * regardless whether smoothing is enabled or not. Note that if an output
+   * mesh is forced to be polygons, and smoothing is enabled, the resulting
+   * polygons may not be planar.
+   */
+  vtkSetClampMacro(OutputMeshType, int, MESH_TYPE_DEFAULT, MESH_TYPE_POLYGONS);
+  vtkGetMacro(OutputMeshType, int);
+  void SetOutputMeshTypeToDefault() { this->SetOutputMeshType(MESH_TYPE_DEFAULT); }
+  void SetOutputMeshTypeToTriangles() { this->SetOutputMeshType(MESH_TYPE_TRIANGLES); }
+  void SetOutputMeshTypeToPolygons() { this->SetOutputMeshType(MESH_TYPE_POLYGONS); }
+  ///@}
+
   ///@{
   /**
    * Specify a padding for the bounding box of the input points. A >0 padding
@@ -366,6 +397,9 @@ protected:
   // Related to smoothing control
   vtkSmartPointer<vtkConstrainedSmoothingFilter> Smoother; // built in smoother
   vtkSmartPointer<vtkStaticPointLocator> Locator;          // locator for finding proximal points
+
+  // Control the type of output mesh. Triangles by default.
+  int OutputMeshType;
 
   // Related to internal Voronoi methods
   double Padding;                                   // amount to pad out input points bounding box

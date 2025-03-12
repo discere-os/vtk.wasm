@@ -1438,7 +1438,7 @@ struct VCore
   // Used to manage contour labels
   vtkIdType NumLabels;
   const double* LabelValues;
-  int BackgroundLabel; // used to label tuples with one side on the boudnary
+  int BackgroundLabel; // used to label tuples with one side on the boundary
 
   // Control whether points are merged and/or smoothing is performed. Define
   // infrastructure for merging points.
@@ -2103,6 +2103,123 @@ struct SurfaceOutput : public VOutput
 
 }; // SurfaceOutput
 
+// This functor transforms a convex polyhedral mesh into triangles.
+struct TransformMesh
+{
+  // The previous (old) output to be triangulated
+  vtkIdType* OOPtr;
+  vtkIdType* OCPtr;
+  vtkIdType* OSPtr;
+
+  // The new triangles and scalars.
+  vtkIdType* OPtr;
+  vtkIdType* CPtr;
+  vtkIdType* SPtr;
+
+  TransformMesh(vtkIdType* ooPtr, vtkIdType* ocPtr, vtkIdType* osPtr, vtkIdType* oPtr,
+    vtkIdType* cPtr, vtkIdType* sPtr)
+    : OOPtr(ooPtr)
+    , OCPtr(ocPtr)
+    , OSPtr(osPtr)
+    , OPtr(oPtr)
+    , CPtr(cPtr)
+    , SPtr(sPtr)
+  {
+  }
+
+  // Triangulate cells. Used a ladder pattern: it's a little better for
+  // smoothing.
+  void operator()(vtkIdType cellId, vtkIdType endCellId)
+  {
+    // Traverse over existing input cells (convex polygons). Transform
+    // these into triangles.
+    for (; cellId < endCellId; ++cellId)
+    {
+      // Grab the current points and cell.
+      vtkIdType currentOffset = this->OOPtr[cellId];
+      vtkIdType nextOffset = this->OOPtr[cellId + 1];
+      vtkIdType npts = nextOffset - currentOffset;
+      vtkIdType numTris = npts - 2;
+      vtkIdType* pts = this->OCPtr + currentOffset;
+      vtkIdType* s = this->OSPtr + (2 * cellId);
+
+      // Prepare to generate new triangles.
+      vtkIdType* newTris = this->CPtr + 3 * (currentOffset - 2 * cellId);
+      vtkIdType* newS = this->SPtr + 2 * (currentOffset - 2 * cellId);
+
+      // Ladder triangulate the cell. Two passes are used: for
+      // the left side, and then right side triangles.
+      for (int t = 0; t < std::ceil(static_cast<double>(numTris) / 2.0); ++t)
+      {
+        *newTris++ = pts[t];
+        *newTris++ = pts[t + 1];
+        *newTris++ = pts[npts - 1 - t];
+        *newS++ = s[0];
+        *newS++ = s[1];
+      }
+      for (int t = 0; t < (numTris / 2); ++t)
+      {
+        *newTris++ = pts[t + 1];
+        *newTris++ = pts[npts - 2 - t];
+        *newTris++ = pts[npts - 1 - t];
+        *newS++ = s[0];
+        *newS++ = s[1];
+      }
+    }
+  }
+
+  static void Execute(int outputMeshType, vtkPolyData* output)
+  {
+    if (outputMeshType == vtkGeneralizedSurfaceNets3D::MESH_TYPE_POLYGONS)
+    {
+      return; // nothing needs to be done
+    }
+
+    // Generate triangles.
+    vtkCellArray* outPolys = output->GetPolys();
+    vtkIdType numPolys = output->GetNumberOfCells();
+    vtkIdTypeArray* outOffsets = vtkIdTypeArray::FastDownCast(outPolys->GetOffsetsArray());
+    vtkIdType* ooPtr = outOffsets->GetPointer(0);
+    vtkIdTypeArray* outConn = vtkIdTypeArray::FastDownCast(outPolys->GetConnectivityArray());
+    vtkIdType* ocPtr = outConn->GetPointer(0);
+    vtkIdTypeArray* outScalars = vtkIdTypeArray::FastDownCast(output->GetCellData()->GetScalars());
+    vtkIdType* osPtr = outScalars->GetPointer(0);
+
+    // Determine the number of output triangles, and set new offsets. A
+    // simple calculation determines the number of output triangles.
+    vtkIdType numTris = ooPtr[numPolys] - (2 * numPolys);
+
+    vtkNew<vtkIdTypeArray> offsets;
+    offsets->SetNumberOfTuples(numTris + 1);
+    vtkIdType* oPtr = offsets->GetPointer(0);
+    vtkIdType oId = (-3); // lambda increments then returns
+    std::generate(oPtr, (oPtr + numTris + 1), [&oId] { return oId += 3; });
+    oPtr[numTris] = 3 * numTris; // cap it off
+
+    vtkNew<vtkIdTypeArray> conn;
+    conn->SetNumberOfTuples(numTris * 3);
+    vtkIdType* cPtr = conn->GetPointer(0);
+
+    vtkNew<vtkIdTypeArray> cellScalars;
+    cellScalars->SetName("Surface Net Scalars");
+    cellScalars->SetNumberOfComponents(2);
+    cellScalars->SetNumberOfTuples(numTris);
+    vtkIdType* sPtr = cellScalars->GetPointer(0);
+
+    // Threaded generate the triangle connectivity and the scalars.
+    TransformMesh tm(ooPtr, ocPtr, osPtr, oPtr, cPtr, sPtr);
+    vtkSMPTools::For(0, numPolys, 5000, tm);
+
+    // Assemble everything
+    vtkNew<vtkCellArray> newPolys;
+    newPolys->SetData(offsets, conn);
+    output->SetPolys(newPolys);
+    int idx = output->GetCellData()->AddArray(cellScalars);
+    output->GetCellData()->SetActiveAttribute(idx, vtkDataSetAttributes::SCALARS);
+  } // Execute
+
+}; // TransformMesh
+
 } // anonymous namespace
 
 //================= Begin VTK class proper =====================================
@@ -2117,8 +2234,11 @@ vtkGeneralizedSurfaceNets3D::vtkGeneralizedSurfaceNets3D()
 
   this->Smoothing = true;
   this->Smoother = vtkSmartPointer<vtkConstrainedSmoothingFilter>::New();
-  this->Smoother->SetNumberOfIterations(16);
+  this->Smoother->SetNumberOfIterations(30);
   this->Smoother->SetRelaxationFactor(0.5);
+  this->Smoother->SetConstraintDistance(0.01);
+
+  this->OutputMeshType = MESH_TYPE_DEFAULT;
 
   this->Padding = 0.001;
   this->Locator = vtkSmartPointer<vtkStaticPointLocator>::New();
@@ -2252,8 +2372,26 @@ int vtkGeneralizedSurfaceNets3D::RequestData(vtkInformation* vtkNotUsed(request)
   std::unique_ptr<VCore> vc = VCore::Execute(this->Locator, tPoints, regionIds, padding,
     this->MaximumNumberOfHullClips, this->NumberOfThreadsUsed, this);
 
-  // With the information gathered, now build the surface net.
+  // With the information gathered, now build the surface net. This produced outout
+  // convex polyhedra.
   SurfaceOutput::Execute(vc.get(), output);
+
+  // For smoothing, it's best to convert the mesh to triangles.
+  if ((this->Smoothing && this->OutputMeshType != MESH_TYPE_POLYGONS) ||
+    (!this->Smoothing && this->OutputMeshType == MESH_TYPE_TRIANGLES))
+  {
+    TransformMesh::Execute(this->OutputMeshType, output);
+  }
+
+  // If smoothing is enabled, then invoke the filter and shallow copy its output
+  // to this filter's output.
+  if (this->Smoothing)
+  {
+    this->Smoother->SetInputData(output);
+    this->Smoother->Update();
+    vtkPolyData* smoothOutput = vtkPolyData::SafeDownCast(this->Smoother->GetOutput());
+    output->ShallowCopy(smoothOutput);
+  }
 
   return 1;
 }
@@ -2295,6 +2433,8 @@ void vtkGeneralizedSurfaceNets3D::PrintSelf(ostream& os, vtkIndent indent)
 
   os << indent << "Smoothing: " << (this->Smoothing ? "On\n" : "Off\n");
   os << indent << "Smoother: " << this->Smoother.Get() << endl;
+
+  os << indent << "Output Mesh Type: " << this->OutputMeshType << endl;
 
   os << indent << "Padding: " << this->Padding << "\n";
   os << indent << "Locator: " << this->Locator << "\n";

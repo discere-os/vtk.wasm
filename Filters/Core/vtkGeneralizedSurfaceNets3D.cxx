@@ -30,7 +30,6 @@
 #include "vtkSMPThreadLocalObject.h"
 #include "vtkSMPTools.h"
 #include "vtkStaticPointLocator.h"
-#include "vtkStreamingDemandDrivenPipeline.h"
 #include "vtkUnstructuredGrid.h"
 
 #include <vector>
@@ -299,7 +298,6 @@ struct Spoke
 // a one-to-one correspondance between spoke and a hull face).
 using WheelsType = std::vector<vtkIdType>;
 using SpokeType = std::vector<Spoke>;
-using SpokerIterator = SpokeType::iterator;
 
 // Accumulate local points and cells produced by each thread. Later this
 // information may be combined to produce filter output.
@@ -484,7 +482,7 @@ struct VPolyhedron
   // Copy tolerancing information from the sister VPolyhedron. The tolerance
   // is initially determined from the first half space clip of the bounding
   // box, and then is used until the hull is completed.
-  void CopyTolerance(VPolyhedron* vpoly)
+  void CopyTolerance(const VPolyhedron* vpoly)
   {
     this->Tol = vpoly->Tol;
     this->Tol2 = vpoly->Tol2;
@@ -494,13 +492,12 @@ struct VPolyhedron
   // petals of the Voronoi flower).
   double ComputeCircumFlower()
   {
-    double r2;
     this->R2 = VTK_FLOAT_MIN; // Initialize
 
     // Check against the flower petals
-    for (auto pItr = this->Points.begin(); pItr != this->Points.end(); ++pItr)
+    for (const auto& pt : this->Points)
     {
-      this->R2 = (pItr->R2 > this->R2 ? pItr->R2 : this->R2);
+      this->R2 = std::max(pt.R2, this->R2);
     }
     this->R2 = (4.0 * this->R2); // 2 * (max petal radius)
 
@@ -513,7 +510,7 @@ struct VPolyhedron
   vtkIdType AddNewPoint(double x, double y, double z)
   {
     vtkIdType id = this->Points.size();
-    this->Points.emplace_back(VPoint(x, y, z));
+    this->Points.emplace_back(x, y, z);
     this->Points.back().R2 = vtkMath::Distance2BetweenPoints(this->Points.back().X, this->X);
     return id;
   }
@@ -581,14 +578,6 @@ struct VPolyhedron
     this->Faces[offset + loopIdx] = ptId;
   }
 
-  // Evaluate the 3D plane equation for a given point x. Normal n is expected
-  // to be a unit normal to the plane; o is a plane origin (i.e., point on
-  // the plane).
-  double EvaluatePlane(double x[3], double o[3], double n[3])
-  {
-    return (((x[0] - o[0]) * n[0]) + ((x[1] - o[1]) * n[1]) + ((x[2] - o[2]) * n[2]));
-  }
-
   // Intersect this Voronoi polyhedron with the plane defined by an origin
   // and unit normal. The Voronoi neighbor point id associated with this
   // plane must also be provided. The result of the operation is placed
@@ -614,15 +603,15 @@ struct VPolyhedron
     // intersection.
     double val;
     bool intersects = false;
-    for (auto pItr = this->Points.begin(); pItr != this->Points.end(); ++pItr)
+    for (auto& pt : this->Points)
     {
-      val = this->EvaluatePlane(pItr->X, origin, normal);
+      val = vtkPlane::Evaluate(normal, origin, pt.X);
       val = ((-this->Tol <= val && val <= this->Tol) ? 0.0 : val);
       if (val > 0)
       {
         intersects = true;
       }
-      pItr->Val = val;
+      pt.Val = val;
     }
     if (!intersects)
     {
@@ -722,7 +711,7 @@ struct VPolyhedron
             x[1] = this->Points[v0].X[1] + t * (this->Points[v1].X[1] - this->Points[v0].X[1]);
             x[2] = this->Points[v0].X[2] + t * (this->Points[v1].X[2] - this->Points[v0].X[2]);
             pid = outPoly->AddNewPoint(x);
-            this->InsertedEdgePoints.emplace_back(EdgeTuple(v0, v1));
+            this->InsertedEdgePoints.emplace_back(v0, v1);
             this->InsertedEdgePoints.back().Id = pid;
             this->InsertedEdgePoints.back().Faces[0] = neiId; // first face
           }
@@ -807,7 +796,7 @@ struct VPolyhedron
             continue;
           }
           double* x = outPoly->Points[this->InsertedEdgePoints[j].Id].X;
-          if (this->EvaluatePlane(x, xO, sepN) > 0)
+          if (vtkPlane::Evaluate(sepN, xO, x) > 0)
           {
             idx++;
           }
@@ -846,7 +835,6 @@ struct VPolyhedron
     bool isSelectedLabel = lMap->IsLabelValue(labelVal);
 
     // Loop over faces, classify associated spokes
-    vtkIdType numPts = this->Points.size();
     vtkIdType* faces = this->Faces.data();
     vtkIdType offset = 0;
     numSpokes = 0;
@@ -918,7 +906,7 @@ struct VPolyhedron
   {
     // Loop over all the polyhedron faces, checking against the specified type(s).
     vtkIdType* faces = this->Faces.data();
-    vtkIdType *faceIds, backfaceId, numFacePts, ptId, offset = 0;
+    vtkIdType *faceIds, backfaceId, numFacePts, offset = 0;
     numOutputFaces = 0;
     connSize = 0;
     numOutputPts = 0;
@@ -941,8 +929,8 @@ struct VPolyhedron
           if (this->Points[faceIds[i]].PtMap < 0)
           {
             this->Points[faceIds[i]].PtMap = numOutputPts++;
-            hullPts.emplace_back(HullVertex(this->Points[faceIds[i]].X));
-            tups.emplace_back(TopoCoord(this->Points[faceIds[i]].Faces, this->PtId));
+            hullPts.emplace_back(this->Points[faceIds[i]].X);
+            tups.emplace_back(this->Points[faceIds[i]].Faces, this->PtId);
           }
           faceConn.emplace_back(this->Points[faceIds[i]].PtMap);
         }
@@ -951,6 +939,102 @@ struct VPolyhedron
     } // while processing polyhedral faces
   }   // AddSurfaceFaces
 };    // VPolyhedron
+
+bool SortVPoints(VPoint* p0, VPoint* p1) { return (p0->R2 > p1->R2); }
+struct FlowerMetric
+{
+  double MinRadius2;     // Minimum petal radius**2
+  double MaxRadius2;     // Maximum petal radius**2
+  double CircumFlower2;  // 4*MaxRadius2 or (2*MaxRadius)**2
+  double ShellRadius2;   // Shell radius **2
+  std::vector<VPoint*> SortP;
+  vtkSmartPointer<vtkDoubleArray> Petals; // Flower petals w/ radii > shell radius
+
+  FlowerMetric()
+    : CircumFlower2(0.0)
+    , MinRadius2(0.0)
+    , MaxRadius2(0.0)
+    , ShellRadius2(VTK_FLOAT_MAX)
+  {
+    this->SortP.reserve(128);
+    this->Petals = vtkSmartPointer<vtkDoubleArray>::New();
+    this->Petals->SetNumberOfComponents(4); //x-y-z-R2
+    this->Petals->Allocate(128); //initial allocation
+  }
+
+  void Initialize()
+  {
+    this->ShellRadius2 = VTK_FLOAT_MAX;
+  }
+
+  // Return the Voronoi flower represented by an array of spheres.
+  vtkDoubleArray* GetPetals() { return this->Petals; }
+
+  // Update the bounding Voronoi circumflower (i.e., contains all
+  // petals of the Voronoi flower beyond the shell boundary); and
+  // other information about the flower. Returns the circumflower.
+  double Update(VPolyhedron* polyH, double shellR2)
+  {
+    this->MinRadius2 = VTK_FLOAT_MAX;
+    this->MaxRadius2 = VTK_FLOAT_MIN;
+    this->ShellRadius2 = shellR2;
+
+    // Determine the circumflower and minimal sphere radius by
+    // checking against each of the flower petals.
+    for (const auto& pt : polyH->Points)
+    {
+      this->MinRadius2 = std::min(pt.R2, this->MinRadius2);
+      this->MaxRadius2 = std::max(pt.R2, this->MaxRadius2);
+    }
+    this->CircumFlower2 = (4.0 * this->MaxRadius2); // (2*(max petal radius))**2
+
+    // If the radii of the flower spheres (petals) is highly variable (which
+    // occurs when the spacing of points is highly variable), then there is
+    // likely a lot of empty search space. Only add flower petals which extend
+    // past the outer shell request boundary. These petals are used to further
+    // limit the point search space.
+    this->Petals->Reset();
+    constexpr double SphereRatio = 2.5, SphereRatio2 = SphereRatio*SphereRatio;
+    if ( this->MinRadius2 > 0 &&
+         ((this->MaxRadius2 / this->MinRadius2) < SphereRatio2) )
+    {
+      return this->CircumFlower2; //it's not worth using the petals
+    }
+
+    constexpr double LargeSphereRatio = 0.20;
+    int maxLargeSpheres = LargeSphereRatio * polyH->Points.size();
+
+    this->SortP.clear();
+    double minR2=VTK_FLOAT_MAX, maxR2=VTK_FLOAT_MIN;
+    for (auto& pt : polyH->Points)
+    {
+      // (2*R)**2 >= shell request radius**2
+      if ( (4*pt.R2) >= shellR2 )
+      {
+        minR2 = std::min(pt.R2, minR2);
+        maxR2 = std::max(pt.R2, maxR2);
+        this->SortP.emplace_back(&pt);
+      }
+    }
+
+    if ( this->SortP.size() > maxLargeSpheres ||
+         (maxR2 / minR2) < SphereRatio2 )
+    {
+      return this->CircumFlower2; //it's not worth using the petals
+    }
+    else // sort from large spheres to small
+    {
+      std::sort(this->SortP.begin(), this->SortP.end(), SortVPoints);
+      for (auto& pt : this->SortP )
+      {
+        this->Petals->InsertNextTuple4(pt->X[0],pt->X[1],pt->X[2],pt->R2);
+      }
+    } //it's worth using large sphere culling
+
+    return this->CircumFlower2;
+  }
+}; // FlowerMetric
+
 
 // The incremental Voronoi class VHull is used to create a 3D Voronoi cell,
 // v_i, from incremental insertion of neighboring points around a Voronoi
@@ -992,6 +1076,7 @@ struct VHull
   double Padding2;                // Bounding box padding distance
   vtkIdType NumClips;             // The number of clips so far
   bool BoundaryCapping;           // whether to cap surface nets on the boundary
+  FlowerMetric Metric;            // Voronoi flower neighborhood metric
 
   // Use a double buffering approach to incrementally construct the Voronoi
   // cells as the cell is repeatedly clipped by the addition of neighboring
@@ -1001,9 +1086,6 @@ struct VHull
   // deletion.
   VPolyhedron* VP0;
   VPolyhedron* VP1;
-
-  // This is used to identify and map the points of the polyhedron to be output.
-  vtkIdType NumMarkedPts;
 
   VHull()
   {
@@ -1125,10 +1207,10 @@ struct VHull
   bool InFlower(const double p[3])
   {
     // Check against the flower petals
-    for (auto pItr = this->VP0->Points.begin(); pItr != this->VP0->Points.end(); ++pItr)
+    for (const auto& pt : this->VP0->Points)
     {
-      double fr2 = pItr->R2;
-      double r2 = vtkMath::Distance2BetweenPoints(p, pItr->X);
+      const double& fr2 = pt.R2;
+      const double r2 = vtkMath::Distance2BetweenPoints(p, pt.X);
       if (r2 <= fr2)
       {
         return true;
@@ -1139,17 +1221,10 @@ struct VHull
     return false;
   }
 
-  // Compute the Voronoi circumflower
-  double ComputeCircumFlower() { return this->VP0->ComputeCircumFlower(); }
-
-  // If spoke pruning is requested, then edges that are "small" relative to
-  // the length of the spoke are deleted.
-  void Prune(double pruneTol2) {}
-
   // Generate a 3D Voronoi hull by iterative clipping of the hull with nearby
   // points.  Termination of the clipping process occurs when the neighboring
   // points become "far enough" away from the generating point (i.e., the
-  // Voronoi Flower error metric is satisfied).
+  // Voronoi Circumflower error metric is satisfied).
   bool BuildHull(vtkIdList* pIds, vtkDoubleArray* radii2, const double* pts, vtkIdType maxClips)
   {
     // Ensure there are clips to be performed.
@@ -1160,81 +1235,65 @@ struct VHull
 
     const double* v;
     vtkIdType& numClips = this->NumClips;
+    vtkIdType ptId;
 
     // Request neighboring points around the generating point in annular
-    // shells. The rings are defined by an inner and outer radius
+    // shells. The shells are defined by an inner and outer radius
     // (min,max]. The requested points fall within the shell, with shell
-    // radii r:(min<r<=max). The neighboring points are used to perform
-    // half-space clipping of the Voronoi hull. (The original polyhedral hull
-    // around the generating point is defined from the bounding box of the
-    // domain.) The Voronoi Flower and Circumflower neighborhood metrics are
-    // used to terminate the clipping process. The Voronoi Flower is the set
-    // of all flower (i.e., Delaunay circumspheres) located at the Voronoi
-    // hull vertices. The Circumflower is the sphere that bounds all petals
-    // of the Voronoi Flower.
+    // radii r:(min<r<=max). The returned neighboring points are used to
+    // perform half-space clipping of the Voronoi hull. (The original
+    // polyhedral hull around the generating point is defined from the
+    // bounding box of the domain.) The Voronoi flower and circumflower
+    // neighborhood metrics are used to terminate the clipping process.
+    // The Voronoi Flower is the set of all flower petals (i.e., Delaunay
+    // circumspheres) located at the Voronoi hull vertices. The Circumflower
+    // is the sphere that bounds all petals of the Voronoi flower.
     constexpr int INIT_QUERY_SIZE = 16, QUERY_SIZE = 8;
-    double R2 = VTK_FLOAT_MAX;
-    double annulusMin2 = 0.0;
-    double annulusMax2 = this->Locator->FindNPointsInShell(
-      INIT_QUERY_SIZE, this->TileX, pIds, radii2, annulusMin2, /*sort=*/true);
-    vtkIdType numPtIds;
-    bool initQuery = true;
+    double circumFlower2 = VTK_FLOAT_MAX;
+    double shellMin2 = 0.0;
+    double shellMax2 = this->Locator->FindNPointsInShell(
+      INIT_QUERY_SIZE, this->TileX, pIds, nullptr, shellMin2,
+      /*sort=*/true, /*petals=*/nullptr);
+    vtkIdType numPtIds, *pIdsPtr;
 
     // Now add additional points until they are outside of the Voronoi
     // flower. For speed, we use the bounding Voronoi circumcircle to
     // determine whether points are outside of the flower. Note that in the
     // while() loop below, if the number of points pIds<=0, then all points
     // have been exhausted and the loop is exited.
-    while ((numPtIds = pIds->GetNumberOfIds()) > 0 && annulusMin2 <= R2 && numClips < maxClips)
+    while ((numPtIds = pIds->GetNumberOfIds()) > 0 &&
+           shellMin2 <= circumFlower2 && numClips < maxClips)
     {
-      const vtkIdType* pIdsPtr = pIds->GetPointer(0);
-      const double* radii2Ptr = radii2->GetPointer(0);
-      if (initQuery)
+      pIdsPtr = pIds->GetPointer(0);
+      for (vtkIdType i = 0; i < numPtIds && numClips < maxClips; ++i)
       {
-        for (vtkIdType i = 0; i < numPtIds && numClips < maxClips; ++i)
+        const vtkIdType& ptId = pIdsPtr[i];
+        v = pts + 3 * ptId;
+        // Consider all points for insertion to build the Voronoi Flower
+        if (this->InsertPoint(ptId, v))
         {
-          const vtkIdType& ptId = pIdsPtr[i];
-          v = pts + 3 * ptId;
-          // Consider all points for insertion to build the Voronoi Flower
-          if (this->InsertPoint(ptId, v))
-          {
-            numClips++;
-          }
-        } // process all points in requested annulus
-      }
-      else // Subsequent passes
-      {
-        for (vtkIdType i = 0; i < numPtIds && numClips < maxClips; ++i)
-        {
-          const vtkIdType& ptId = pIdsPtr[i];
-          const double& ptRadii2 = radii2Ptr[i];
-          v = pts + 3 * ptId;
-          // check InCircumFlower() and InFlower() after the first pass
-          if (ptRadii2 <= R2 && this->InFlower(v))
-          {
-            if (this->InsertPoint(ptId, v))
-            {
-              numClips++;
-            }
-          }
-        } // process all points in requested annulus
-      }
+          numClips++;
+        }
+      } // process all points in requested shell
 
-      // Okay start checking against the CircumFlower and Voronoi Flower
-      initQuery = false;
-      R2 = this->ComputeCircumFlower();
+      // After the initial request FindNPointsInShell(), we can start
+      // checking search against the circumflower and Voronoi flower.
+      circumFlower2 = this->Metric.Update(this->VP0,shellMax2);
 
-      // See if circumflower radius is less then radius of annulus request; if so, the
-      // Voronoi hull has been formed.
-      if (R2 < annulusMax2)
+      // See if the circumflower radius is less then the outer radius
+      // of the shell request; if so, the Voronoi hull has been formed.
+      if (circumFlower2 < shellMax2)
       {
         break;
       }
 
-      // Grab the next ring / annulus of points
-      annulusMin2 = annulusMax2;
-      annulusMax2 = this->Locator->FindNPointsInShell(
-        QUERY_SIZE, this->TileX, pIds, radii2, annulusMin2, /*sort=*/false);
+      // Grab the next shell of points. This time we may be clipping the shell
+      // with the Voronoi flower to reduce search space.
+      shellMin2 = shellMax2;
+      shellMax2 = this->Locator->FindNPointsInShell(
+        QUERY_SIZE, this->TileX, pIds, nullptr, shellMin2,
+        /*sort=*/false, this->Metric.GetPetals());
+
     } // while points still in Voronoi circumflower
 
     return true;
@@ -1336,9 +1395,8 @@ struct LocalDataType
   HullVertexType LocalPoints; // point coordinates defining the hull vertices
   TopoCoordType LocalTuples;  // points represented in topological tuple space
   CellConnType LocalCellConn; // cell connectivity generated by this thread prior to compositing
-  SurfaceInformationType LocalSurfaceInformation; // information about surface output
-  VHull Hull;                                     // computational 3D Voronoi hull algorithm
-  vtkIdType ThreadId; // assign a thread id [0,NumThreadsUsed). Used later for processing.
+  VHull Hull;                 // computational 3D Voronoi hull algorithm
+  vtkIdType ThreadId;         // assign a thread id [0,NumThreadsUsed). Used later for processing.
 
   LocalDataType()
     : ThreadId(-1)
@@ -1380,7 +1438,6 @@ struct ProduceSpokes
     const BatchManager& batcher = this->Batcher;
     const WheelsType& wheels = this->Wheels;
     Spoke* spokes;
-    vtkIdType i, numSpokes, ptId;
 
     // Now copy the spokes into the right spot
     for (; threadId < endThreadId; ++threadId)
@@ -1424,7 +1481,6 @@ struct VCore
   const double* Points;           // Input points as pointer
   vtkIntArray* RegionIds;         // Optional region ids to control tessellation
   vtkStaticPointLocator* Locator; // Used to (quickly) find nearby points
-  const vtkIdType* NetScalars;    // optional input point scalars to produce a surface net
   double PaddedBounds[6];         // the expanded domain over which Voronoi is calculated
   double Bounds[6];               // locator bounds
   int Divisions[3];               // Internal parameters for computing
@@ -1584,7 +1640,7 @@ struct VCore
     vtkLabelMapLookup<int>* lMap = this->LMap.Local();
     vtkIdType checkAbortInterval = std::min((endBatchId - batchId) / 10 + 1, (vtkIdType)1000);
 
-    // Process the hullgenerating points in batches. This performs
+    // Process the hull generating points in batches. This performs
     // a little better than independent point-by-point processing, and saves
     // some memory as well.
     for (; batchId < endBatchId; ++batchId)
@@ -1742,16 +1798,14 @@ struct VCore
         // Get the current local thread data. Also get indices into
         // the local data
         LocalDataType& localData = *(this->VC->ThreadMap[threadId]);
-        HullVertexType::iterator pItr = localData.LocalPoints.begin();
         TopoCoordType::iterator tItr = localData.LocalTuples.begin();
-        CellConnType::iterator cItr = localData.LocalCellConn.begin();
 
         // Loop over the batches that the current thread processed earlier. The batches
         // are ordered and consistent with the local data.
         for (auto& batchInfo : localData.LocalBatches)
         {
           vtkIdType ptId, endPtId;
-          vtkIdType numBatchPts = batcher.GetBatchItemRange(batchInfo.Id, ptId, endPtId);
+          batcher.GetBatchItemRange(batchInfo.Id, ptId, endPtId);
           for (; ptId < endPtId; ++ptId) // produce tuples for this batch
           {
             vtkIdType numPts = (info[ptId + 1].NumPts - info[ptId].NumPts);
@@ -1873,7 +1927,7 @@ struct VOutput
     double* p = this->OutPoints + 3 * ptId;
     *p++ = x[0];
     *p++ = x[1];
-    *p++ = x[2];
+    *p = x[2];
   }
 
   // Add a merged point to the output. We just write
@@ -1888,7 +1942,7 @@ struct VOutput
       double* p = this->OutPoints + 3 * pId;
       *p++ = x[0];
       *p++ = x[1];
-      *p++ = x[2];
+      *p = x[2];
       ptsWritten[pId] = 1;
     }
   }
@@ -2051,7 +2105,7 @@ struct SurfaceOutput : public VOutput
       for (auto& batchInfo : localData.LocalBatches)
       {
         vtkIdType ptId, endPtId;
-        vtkIdType numBatchPts = batcher.GetBatchItemRange(batchInfo.Id, ptId, endPtId);
+        batcher.GetBatchItemRange(batchInfo.Id, ptId, endPtId);
         for (; ptId < endPtId; ++ptId) // output all data in this batch
         {
           this->ProduceSurfacePrims(threadId, ptId, pItr, cItr);
@@ -2382,7 +2436,6 @@ int vtkGeneralizedSurfaceNets3D::RequestData(vtkInformation* vtkNotUsed(request)
   // Process the points to generate Voronoi information, including the adjaceny
   // (wheels and spokes) data structure. Information is also gathered to allocate
   // memory for the output, and then generate the VTK filter output.
-  double* inPtr = vtkDoubleArray::FastDownCast(tPoints->GetData())->GetPointer(0);
   std::unique_ptr<VCore> vc = VCore::Execute(this->Locator, tPoints, regionIds, padding,
     this->MaximumNumberOfHullClips, this->NumberOfThreadsUsed, this);
 

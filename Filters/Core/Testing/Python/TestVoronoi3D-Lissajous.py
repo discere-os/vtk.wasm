@@ -21,6 +21,7 @@ iren.SetRenderWindow(renWin)
 #
 lissa = vtk.vtkLissajousPointCloud()
 lissa.SetNumberOfPoints(NPts)
+#lissa.SetAmplitude(1,2,4)
 lissa.DeterministicNoiseOn()
 lissa.Update()
 

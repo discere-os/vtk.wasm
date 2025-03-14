@@ -405,7 +405,6 @@ struct VPolyhedron
 {
   vtkIdType PtId;         // Generating point id
   double X[3];            // Generating point position
-  double R2;              // Radius**2 of the circumflower
   vtkIntArray* RegionIds; // Optional region information for classification
   bool Prune;             // Indicate whether to produce degenerate faces
 
@@ -424,7 +423,6 @@ struct VPolyhedron
   VPolyhedron()
     : PtId(-1)
     , X{ 0, 0, 0 }
-    , R2(0)
   {
     this->Points.reserve(128);
     this->InsertedEdgePoints.reserve(128);
@@ -529,24 +527,6 @@ struct VPolyhedron
   {
     this->Tol = vpoly->Tol;
     this->Tol2 = vpoly->Tol2;
-  }
-
-  // Compute the bounding Voronoi flower circumcircle (i.e., contains all
-  // petals of the Voronoi flower).
-  double ComputeCircumFlower()
-  {
-    double r2;
-    this->R2 = VTK_FLOAT_MIN; // Initialize
-
-    // Check against the flower petals
-    for (auto pItr = this->Points.begin(); pItr != this->Points.end(); ++pItr)
-    {
-      this->R2 = (pItr->R2 > this->R2 ? pItr->R2 : this->R2);
-    }
-
-    this->R2 = (4.0 * this->R2); // 2 * (max petal radius)
-
-    return this->R2;
   }
 
   // Add a new point to this polyhedron. It also computes the Voronoi
@@ -1163,6 +1143,104 @@ struct VPolyhedron
 
 }; // VPolyhedron
 
+
+// Represent information about the Voronoi flower and circumflower. This is
+// used to control the neighborhood point search process.
+bool SortVPoints(VPoint* p0, VPoint* p1) { return (p0->R2 > p1->R2); }
+struct FlowerMetric
+{
+  double MinRadius2;     // Minimum petal radius**2
+  double MaxRadius2;     // Maximum petal radius**2
+  double CircumFlower2;  // 4*MaxRadius2 or (2*MaxRadius)**2
+  double ShellRadius2;   // Shell radius **2
+  std::vector<VPoint*> SortP;
+  vtkSmartPointer<vtkDoubleArray> Petals; // Flower petals w/ radii > shell radius
+
+  FlowerMetric()
+    : CircumFlower2(0.0)
+    , MinRadius2(0.0)
+    , MaxRadius2(0.0)
+    , ShellRadius2(VTK_FLOAT_MAX)
+  {
+    this->SortP.reserve(128);
+    this->Petals = vtkSmartPointer<vtkDoubleArray>::New();
+    this->Petals->SetNumberOfComponents(4); //x-y-z-R2
+    this->Petals->Allocate(128); //initial allocation
+  }
+
+  void Initialize()
+  {
+    this->ShellRadius2 = VTK_FLOAT_MAX;
+  }
+
+  // Return the Voronoi flower represented by an array of spheres.
+  vtkDoubleArray* GetPetals() { return this->Petals; }
+
+  // Update the bounding Voronoi circumflower (i.e., contains all
+  // petals of the Voronoi flower beyond the shell boundary); and
+  // other information about the flower. Returns the circumflower.
+  double Update(VPolyhedron* polyH, double shellR2)
+  {
+    this->MinRadius2 = VTK_FLOAT_MAX;
+    this->MaxRadius2 = VTK_FLOAT_MIN;
+    this->ShellRadius2 = shellR2;
+
+    // Determine the circumflower and minimal sphere radius by
+    // checking against each of the flower petals.
+    for (const auto& pt : polyH->Points)
+    {
+      this->MinRadius2 = std::min(pt.R2, this->MinRadius2);
+      this->MaxRadius2 = std::max(pt.R2, this->MaxRadius2);
+    }
+    this->CircumFlower2 = (4.0 * this->MaxRadius2); // (2*(max petal radius))**2
+
+    // If the radii of the flower spheres (petals) is highly variable (which
+    // occurs when the spacing of points is highly variable), then there is
+    // likely a lot of empty search space. Only add flower petals which extend
+    // past the outer shell request boundary. These petals are used to further
+    // limit the point search space.
+    this->Petals->Reset();
+    constexpr double SphereRatio = 2.5, SphereRatio2 = SphereRatio*SphereRatio;
+    if ( this->MinRadius2 > 0 &&
+         ((this->MaxRadius2 / this->MinRadius2) < SphereRatio2) )
+    {
+      return this->CircumFlower2; //it's not worth using the petals
+    }
+
+    constexpr double LargeSphereRatio = 0.20;
+    int maxLargeSpheres = LargeSphereRatio * polyH->Points.size();
+
+    this->SortP.clear();
+    double minR2=VTK_FLOAT_MAX, maxR2=VTK_FLOAT_MIN;
+    for (auto& pt : polyH->Points)
+    {
+      // (2*R)**2 >= shell request radius**2
+      if ( (4*pt.R2) >= shellR2 )
+      {
+        minR2 = std::min(pt.R2, minR2);
+        maxR2 = std::max(pt.R2, maxR2);
+        this->SortP.emplace_back(&pt);
+      }
+    }
+
+    if ( this->SortP.size() > maxLargeSpheres ||
+         (maxR2 / minR2) < SphereRatio2 )
+    {
+      return this->CircumFlower2; //it's not worth using the petals
+    }
+    else // sort from large spheres to small
+    {
+      std::sort(this->SortP.begin(), this->SortP.end(), SortVPoints);
+      for (auto& pt : this->SortP )
+      {
+        this->Petals->InsertNextTuple4(pt->X[0],pt->X[1],pt->X[2],pt->R2);
+      }
+    } //it's worth using large sphere culling
+
+    return this->CircumFlower2;
+  }
+}; // FlowerMetric
+
 // The incremental Voronoi class VHull is used to create a 3D Voronoi cell,
 // v_i, from incremental insertion of neighboring points around a Voronoi
 // generating point p_i. (Note that the Voronoi cell v_i is defined by a
@@ -1204,6 +1282,7 @@ struct VHull
   double H[3];                    // locator spacing
   double Padding2;                // Bounding box padding distance
   vtkIdType NumClips;             // The number of clips so far
+  FlowerMetric Metric;            // Voronoi flower metric
 
   // Use a double buffering approach to incrementally construct the Voronoi
   // cells as the cell is repeatedly clipped by the addition of neighboring
@@ -1261,6 +1340,7 @@ struct VHull
     this->VP0->Update(genPtId, genPt);
     this->VP1->Update(genPtId, genPt);
     this->VP0->Initialize(this->PaddedBounds);
+    this->Metric.Initialize();
   }
 
   /**
@@ -1315,23 +1395,6 @@ struct VHull
     return intersects;
   }
 
-  // Get the circumflower**2 for thr the current polyhedron.
-  double GetCircumFlower() { return this->VP0->R2; }
-
-  // Determine whether the provided point is within the Voronoi circumflower.
-  // Return true if it is; false otherwise.
-  bool InCircumFlower(const double p[3])
-  {
-    double r2 = vtkMath::Distance2BetweenPoints(p, this->VP0->X);
-    if (r2 <= this->VP0->R2)
-    {
-      return true;
-    }
-
-    // Point not in the circumflower
-    return false;
-  }
-
   // Determine whether the provided point is within the Voronoi flower
   // neighborhood metric (i.e., inside one of the petals). Return true if it
   // is; false otherwise.
@@ -1352,9 +1415,6 @@ struct VHull
     return false;
   }
 
-  // Compute the Voronoi circumflower
-  double ComputeCircumFlower() { return this->VP0->ComputeCircumFlower(); }
-
   // Generate a 3D Voronoi hull by iterative clipping of the hull with nearby
   // points.  Termination of the clipping process occurs when the neighboring
   // points become "far enough" away from the generating point (i.e., the
@@ -1369,67 +1429,65 @@ struct VHull
 
     const double* v;
     vtkIdType& numClips = this->NumClips;
-    vtkIdType ptId, numPts = this->NPts;
+    vtkIdType ptId;
 
     // Request neighboring points around the generating point in annular
     // shells. The shells are defined by an inner and outer radius
     // (min,max]. The requested points fall within the shell, with shell
-    // radii r:(min<r<=max). The neighboring points are used to perform
-    // half-space clipping of the Voronoi hull. (The original polyhedral hull
-    // around the generating point is defined from the bounding box of the
-    // domain.) The Voronoi Flower and Circumflower neighborhood metrics are
-    // used to terminate the clipping process. The Voronoi Flower is the set
-    // of all flower (i.e., Delaunay circumspheres) located at the Voronoi
-    // hull vertices. The Circumflower is the sphere that bounds all petals
-    // of the Voronoi Flower.
-    constexpr int INIT_QUERY_SIZE = 16;
-    constexpr int QUERY_SIZE = 8;
-    double R2 = VTK_FLOAT_MAX;
-    double annulusMin2 = 0.0;
-    double annulusMax2 =
-      this->Locator->FindNPointsInShell(INIT_QUERY_SIZE, this->TileX, pIds, radii2, annulusMin2);
+    // radii r:(min<r<=max). The returned neighboring points are used to
+    // perform half-space clipping of the Voronoi hull. (The original
+    // polyhedral hull around the generating point is defined from the
+    // bounding box of the domain.) The Voronoi flower and circumflower
+    // neighborhood metrics are used to terminate the clipping process.
+    // The Voronoi Flower is the set of all flower petals (i.e., Delaunay
+    // circumspheres) located at the Voronoi hull vertices. The Circumflower
+    // is the sphere that bounds all petals of the Voronoi flower.
+    constexpr int INIT_QUERY_SIZE = 16, QUERY_SIZE = 8;
+    double circumFlower2 = VTK_FLOAT_MAX;
+    double shellMin2 = 0.0;
+    double shellMax2 = this->Locator->FindNPointsInShell(
+      INIT_QUERY_SIZE, this->TileX, pIds, nullptr, shellMin2,
+      /*sort=*/true, /*petals=*/nullptr);
     vtkIdType numPtIds, *pIdsPtr;
-    double* radii2Ptr;
-    bool initQuery = true;
 
     // Now add additional points until they are outside of the Voronoi
     // flower. For speed, we use the bounding Voronoi circumcircle to
     // determine whether points are outside of the flower. Note that in the
     // while() loop below, if the number of points pIds<=0, then all points
     // have been exhausted and the loop is exited.
-    while ((numPtIds = pIds->GetNumberOfIds()) > 0 && annulusMin2 <= R2 && numClips < maxClips)
+    while ((numPtIds = pIds->GetNumberOfIds()) > 0 &&
+           shellMin2 <= circumFlower2 && numClips < maxClips)
     {
       pIdsPtr = pIds->GetPointer(0);
-      radii2Ptr = radii2->GetPointer(0);
       for (vtkIdType i = 0; i < numPtIds && numClips < maxClips; ++i)
       {
-        ptId = pIdsPtr[i];
+        const vtkIdType& ptId = pIdsPtr[i];
         v = pts + 3 * ptId;
-        // Only check CircumFlower and InFlower() after the first pass
-        if (initQuery || (radii2Ptr[i] <= R2 && this->InFlower(v)))
+        // Consider all points for insertion to build the Voronoi Flower
+        if (this->InsertPoint(ptId, v))
         {
-          if (this->InsertPoint(ptId, v))
-          {
-            numClips++;
-          }
+          numClips++;
         }
-      } // process all points in requested annulus
+      } // process all points in requested shell
 
-      // Okay start checking against the CircumFlower and Voronoi Flower
-      initQuery = false;
-      R2 = this->ComputeCircumFlower();
+      // After the initial request FindNPointsInShell(), we can start
+      // checking search against the circumflower and Voronoi flower.
+      circumFlower2 = this->Metric.Update(this->VP0,shellMax2);
 
-      // See if circumflower radius is less then radius of annulus request; if so, the
-      // Voronoi hull has been formed.
-      if (R2 < annulusMax2)
+      // See if the circumflower radius is less then the outer radius
+      // of the shell request; if so, the Voronoi hull has been formed.
+      if (circumFlower2 < shellMax2)
       {
         break;
       }
 
-      // Grab the next ring / annulus of points
-      annulusMin2 = annulusMax2;
-      annulusMax2 =
-        this->Locator->FindNPointsInShell(QUERY_SIZE, this->TileX, pIds, radii2, annulusMin2);
+      // Grab the next shell of points. This time we may be clipping the shell
+      // with the Voronoi flower to reduce search space.
+      shellMin2 = shellMax2;
+      shellMax2 = this->Locator->FindNPointsInShell(
+        QUERY_SIZE, this->TileX, pIds, nullptr, shellMin2,
+        /*sort=*/false, this->Metric.GetPetals());
+
     } // while points still in Voronoi circumflower
 
     return true;

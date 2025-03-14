@@ -148,10 +148,13 @@ public:
    * (sorted from closest to farthest).  This method is thread safe if
    * BuildLocator() is directly or indirectly called from a single thread
    * first. Finally, a powerful feature of this method in that it's possible
-   * to identify disjoint sets of points within nested spherical shells.
+   * to identify disjoint sets of points within nested spherical shells,
+   * with optional spherical petals. (The petals are represented by a
+   * four tuple of (x,y,z,r2).)
    */
   double FindNPointsInShell(int N, const double x[3], vtkIdList* result,
-    vtkDoubleArray* radii2 = nullptr, double minDist2 = (-0.1), bool sort = true);
+    vtkDoubleArray* radii2 = nullptr, double minDist2 = (-0.1),
+    bool sort = true, vtkDoubleArray* petals = nullptr);
 
   /**
    * Find all points within a specified radius R of position x.

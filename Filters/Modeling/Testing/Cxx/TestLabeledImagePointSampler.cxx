@@ -48,7 +48,7 @@ void LabelVoxels(vtkImageData* volume, double R)
   int* s = vtkIntArray::FastDownCast(scalars)->GetPointer(0);
 
   double d2, x[3], R2 = R * R;
-  double origin[3] = { 0, 0, 0 };
+  double origin[3] = {0,0,0};
   for (vtkIdType ptId = 0; ptId < numPts; ++ptId)
   {
     volume->GetPoint(ptId, x);
@@ -66,7 +66,8 @@ int TestLabeledImagePointSampler(int argc, char* argv[])
   double RADIUS = DIM / 2.5;
   vtkNew<vtkImageData> volume;
   volume->SetDimensions(DIM, DIM, DIM);
-  volume->SetOrigin(-DIM / 2, -DIM / 2, -DIM / 2);
+  volume->SetOrigin(-DIM/2,-DIM/2,-DIM/2);
+  //  volume->SetOrigin(-DIM / 2, -DIM / 2, -DIM / 2);
   volume->SetSpacing(1, 1, 1);
   volume->AllocateScalars(VTK_INT, 1);
 
@@ -127,6 +128,7 @@ int TestLabeledImagePointSampler(int argc, char* argv[])
   vsn->SetInputConnection(sampler->GetOutputPort());
   vsn->SetInputConnection(jitter->GetOutputPort());
   vsn->SetLabel(0, 1);
+  vsn->GetLocator()->SetNumberOfPointsPerBucket(2);
 
   timer->StartTimer();
   vsn->Update();
@@ -169,19 +171,20 @@ int TestLabeledImagePointSampler(int argc, char* argv[])
   // General Voronoi
   vtkNew<vtkVoronoi3D> v;
   v->SetInputConnection(jitter->GetOutputPort());
-  v->SetInputConnection(sampler->GetOutputPort());
   v->SetOutputTypeToSurfaceNet();
   v->SetOutputTypeToBoundary();
-  v->ValidateOn();
+  //  v->ValidateOn();
   // v->SetPointOfInterest(5905);
   // v->SetMaximumNumberOfHullClips(7);
   v->SetGenerateCellScalarsToRandom();
   //  v->SetGenerateCellScalarsToPrimIds();
+  v->GetLocator()->SetNumberOfPointsPerBucket(2);
 
   timer->StartTimer();
-  // v->Update();
+  v->Update();
   timer->StopTimer();
   time = timer->GetElapsedTime();
+  cout << "Time to Voronoi data: " << time << "\n";
 
   vtkNew<vtkPolyDataMapper> mapper;
   mapper->SetInputConnection(jitter->GetOutputPort());

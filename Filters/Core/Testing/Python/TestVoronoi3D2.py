@@ -6,7 +6,7 @@ VTK_DATA_ROOT = vtkGetDataRoot()
 # Control problem size and set debugging parameters
 NPts = 1000000
 #NPts = 10000000
-PointsPerBucket = 4
+PointsPerBucket = 2
 
 # Create the RenderWindow, Renderer and Actors
 #
@@ -28,7 +28,7 @@ ids.SetName("Point Ids")
 ids.SetNumberOfTuples(NPts)
 i = 0
 while i < NPts:
-    points.SetPoint(i,math.Random(0,1),math.Random(0,2),math.Random(0,4))
+    points.SetPoint(i,math.Random(0,2),math.Random(0,4),math.Random(0,6))
     ids.SetValue(i,i)
     i = i + 1
 

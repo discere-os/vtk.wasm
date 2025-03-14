@@ -4,7 +4,7 @@
 #include "BinaryFile.h"
 
 BinaryFile::BinaryFile(const char* fname)
-  : fin(fname, std::ios::binary)
+  : InFile(fname, std::ios::binary)
   , NeedSwap(false)
 {
 }
@@ -13,7 +13,7 @@ BinaryFile::~BinaryFile() {}
 
 bool BinaryFile::good() const
 {
-  return fin.good();
+  return this->InFile.good();
 }
 
 int BinaryFile::ReadInt()
@@ -28,7 +28,7 @@ double BinaryFile::ReadDouble()
 
 void BinaryFile::ReadCString(char* s, size_t n)
 {
-  fin.read(s, n);
+  this->InFile.read(s, n);
 }
 
 std::string BinaryFile::ReadStdString()
@@ -51,5 +51,5 @@ int BinaryFile::SwapInt(int x)
 
 void BinaryFile::SetSwap(bool val)
 {
-  NeedSwap = val;
+  this->NeedSwap = val;
 }

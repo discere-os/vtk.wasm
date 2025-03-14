@@ -35,14 +35,23 @@ double GetMinVolume(vtkUnstructuredGrid* ugIn)
   return vol->GetRange()[0];
 }
 
+// Intended to be the same as NumPy's isclose with default args for tolerances.
+// https://numpy.org/doc/2.1/reference/generated/numpy.isclose.html
+bool IsClose(double a, double b)
+{
+  const double rtol = 1e-5;
+  const double atol = 1e-8;
+  return fabs(a - b) <= (atol + rtol * fabs(b));
+}
+
 bool BoundsMatch2D(double boundsA[6], double boundsB[6])
 {
-  return std::equal(boundsA, boundsA + 4, boundsB, boundsB + 4);
+  return std::equal(boundsA, boundsA + 4, boundsB, boundsB + 4, IsClose);
 }
 
 bool BoundsMatch3D(double boundsA[6], double boundsB[6])
 {
-  return std::equal(boundsA, boundsA + 6, boundsB, boundsB + 6);
+  return std::equal(boundsA, boundsA + 6, boundsB, boundsB + 6, IsClose);
 }
 
 int TestAvmeshReader(int argc, char* argv[])

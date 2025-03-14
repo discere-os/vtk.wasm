@@ -1160,7 +1160,6 @@ struct VHull
 
     const double* v;
     vtkIdType& numClips = this->NumClips;
-    vtkIdType ptId, numPts = this->NPts;
 
     // Request neighboring points around the generating point in annular
     // shells. The rings are defined by an inner and outer radius
@@ -1173,14 +1172,12 @@ struct VHull
     // of all flower (i.e., Delaunay circumspheres) located at the Voronoi
     // hull vertices. The Circumflower is the sphere that bounds all petals
     // of the Voronoi Flower.
-    constexpr int INIT_QUERY_SIZE = 16;
-    constexpr int QUERY_SIZE = 8;
+    constexpr int INIT_QUERY_SIZE = 16, QUERY_SIZE = 8;
     double R2 = VTK_FLOAT_MAX;
     double annulusMin2 = 0.0;
-    double annulusMax2 =
-      this->Locator->FindNPointsInShell(INIT_QUERY_SIZE, this->TileX, pIds, radii2, annulusMin2);
-    vtkIdType numPtIds, *pIdsPtr;
-    double* radii2Ptr;
+    double annulusMax2 = this->Locator->FindNPointsInShell(
+      INIT_QUERY_SIZE, this->TileX, pIds, radii2, annulusMin2, /*sort=*/true);
+    vtkIdType numPtIds;
     bool initQuery = true;
 
     // Now add additional points until they are outside of the Voronoi
@@ -1190,21 +1187,38 @@ struct VHull
     // have been exhausted and the loop is exited.
     while ((numPtIds = pIds->GetNumberOfIds()) > 0 && annulusMin2 <= R2 && numClips < maxClips)
     {
-      pIdsPtr = pIds->GetPointer(0);
-      radii2Ptr = radii2->GetPointer(0);
-      for (vtkIdType i = 0; i < numPtIds && numClips < maxClips; ++i)
+      const vtkIdType* pIdsPtr = pIds->GetPointer(0);
+      const double* radii2Ptr = radii2->GetPointer(0);
+      if (initQuery)
       {
-        ptId = pIdsPtr[i];
-        v = pts + 3 * ptId;
-        // Only check CircumFlower and InFlower() after the first pass
-        if (initQuery || (radii2Ptr[i] <= R2 && this->InFlower(v)))
+        for (vtkIdType i = 0; i < numPtIds && numClips < maxClips; ++i)
         {
+          const vtkIdType& ptId = pIdsPtr[i];
+          v = pts + 3 * ptId;
+          // Consider all points for insertion to build the Voronoi Flower
           if (this->InsertPoint(ptId, v))
           {
             numClips++;
           }
-        }
-      } // process all points in requested annulus
+        } // process all points in requested annulus
+      }
+      else // Subsequent passes
+      {
+        for (vtkIdType i = 0; i < numPtIds && numClips < maxClips; ++i)
+        {
+          const vtkIdType& ptId = pIdsPtr[i];
+          const double& ptRadii2 = radii2Ptr[i];
+          v = pts + 3 * ptId;
+          // check InCircumFlower() and InFlower() after the first pass
+          if (ptRadii2 <= R2 && this->InFlower(v))
+          {
+            if (this->InsertPoint(ptId, v))
+            {
+              numClips++;
+            }
+          }
+        } // process all points in requested annulus
+      }
 
       // Okay start checking against the CircumFlower and Voronoi Flower
       initQuery = false;
@@ -1219,8 +1233,8 @@ struct VHull
 
       // Grab the next ring / annulus of points
       annulusMin2 = annulusMax2;
-      annulusMax2 =
-        this->Locator->FindNPointsInShell(QUERY_SIZE, this->TileX, pIds, radii2, annulusMin2);
+      annulusMax2 = this->Locator->FindNPointsInShell(
+        QUERY_SIZE, this->TileX, pIds, radii2, annulusMin2, /*sort=*/false);
     } // while points still in Voronoi circumflower
 
     return true;

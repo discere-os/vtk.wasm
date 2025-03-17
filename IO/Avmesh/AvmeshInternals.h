@@ -10,6 +10,8 @@
 
 VTK_ABI_NAMESPACE_BEGIN
 
+VTK_ABI_NAMESPACE_BEGIN
+
 class vtkMultiBlockDataSet;
 
 void ReadAvmesh(vtkMultiBlockDataSet* output, std::string fname, bool SurfaceOnly,

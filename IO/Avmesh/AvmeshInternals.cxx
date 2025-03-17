@@ -335,7 +335,6 @@ void Read2DVolumeConn(BinaryFile& fin, int nquad, int ntri, vtkUnstructuredGrid*
   }
 }
 
-// FIXME: surely there is a VTK function that does this
 int NodesPerCell(int etype)
 {
   switch (etype)

@@ -360,6 +360,9 @@ int NodesPerCell(int etype)
   }
 }
 
+// Populate the connectivity of a 3D volume mesh by directly accessing the raw
+// offset and connectivity arrays.  For large meshes (say, 100 million cells),
+// this can be 4 to 5 times faster than iteratively calling InsertNextCell.
 void Read3DVolumeConnFast(
   BinaryFile& fin, int nhex, int ntet, int npri, int npyr, vtkUnstructuredGrid* ugrid)
 {
@@ -367,7 +370,7 @@ void Read3DVolumeConnFast(
   size_t connSize = 8 * (size_t)nhex + 4 * (size_t)ntet + 6 * (size_t)npri + 5 * (size_t)npyr;
 
   vtkNew<vtkCellArray> cells;
-  cells->Use32BitStorage();
+  cells->Use32BitStorage(); // AVMESH files always use 32-bit signed ints
   cells->AllocateExact(ncell, connSize);
 
   // Get pointer to the cell offsets
@@ -410,7 +413,7 @@ void Read3DVolumeConnFast(
   int* conn = connArr->GetPointer(0);
   fin.ReadArray(conn, connSize);
 
-  // Make connectivity 0-based
+  // Make connectivity 0-based (AVMESH is always 1-based)
   for (size_t i = 0; i < connSize; ++i)
   {
     conn[i]--;
@@ -451,6 +454,7 @@ void Read3DVolumeConnOfType(BinaryFile& fin, int etype, int ncell, vtkUnstructur
   }
 }
 
+// Construct connectivity of a 3D volume mesh by iteratively calling InsertNextCell.
 void Read3DVolumeConnIterative(
   BinaryFile& fin, int nhex, int ntet, int npri, int npyr, vtkUnstructuredGrid* ugrid)
 {

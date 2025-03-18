@@ -34,7 +34,7 @@ public:
   T ReadOne()
   {
     T x;
-    ReadArray(&x, 1);
+    this->ReadArray(&x, 1);
     return x;
   }
 

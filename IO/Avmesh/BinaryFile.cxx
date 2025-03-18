@@ -18,12 +18,12 @@ bool BinaryFile::good() const
 
 int BinaryFile::ReadInt()
 {
-  return ReadOne<int>();
+  return this->ReadOne<int>();
 }
 
 double BinaryFile::ReadDouble()
 {
-  return ReadOne<double>();
+  return this->ReadOne<double>();
 }
 
 void BinaryFile::ReadCString(char* s, size_t n)
@@ -33,9 +33,9 @@ void BinaryFile::ReadCString(char* s, size_t n)
 
 std::string BinaryFile::ReadStdString()
 {
-  int len = ReadInt();
+  int len = this->ReadInt();
   std::string s(len, '\0');
-  ReadCString(s.data(), len);
+  this->ReadCString(s.data(), len);
   return s;
 }
 

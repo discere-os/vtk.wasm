@@ -173,6 +173,7 @@ int TestLabeledImagePointSampler(int argc, char* argv[])
   v->SetInputConnection(jitter->GetOutputPort());
   v->SetOutputTypeToSurfaceNet();
   v->SetOutputTypeToBoundary();
+  v->SetOutputTypeToSpeedTest();
   //  v->ValidateOn();
   // v->SetPointOfInterest(5905);
   // v->SetMaximumNumberOfHullClips(7);

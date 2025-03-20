@@ -1098,6 +1098,12 @@ struct VHull
     this->VP0 = new VPolyhedron();
     this->VP1 = new VPolyhedron();
   }
+  // operator= constructor needed for SMP Sequential backend
+  void operator=(const VHull&)
+  {
+    this->VP0 = new VPolyhedron();
+    this->VP1 = new VPolyhedron();
+  }
   ~VHull()
   {
     delete this->VP0;
@@ -1967,17 +1973,13 @@ struct VOutput
 struct SurfaceOutput : public VOutput
 {
   vtkPolyData* Output;
-  std::unique_ptr<PtsWrittenFlags> PtsWritten;
+  PtsWrittenFlags* PtsWritten;
 
-  SurfaceOutput(const VCore* vc, vtkPolyData* output)
+  SurfaceOutput(const VCore* vc, vtkPolyData* output, PtsWrittenFlags* ptsWritten)
     : VOutput(vc)
     , Output(output)
+    , PtsWritten(ptsWritten)
   {
-    // Allocate some point merging related structure if necessary.
-    if (vc->MergePoints || vc->Smoothing)
-    {
-      this->PtsWritten = std::unique_ptr<PtsWrittenFlags>(new PtsWrittenFlags(vc->NumMergedPts, 0));
-    }
   }
 
   // Retrieve information for a specified hull. Invoke this after the prefix sum.
@@ -2126,8 +2128,10 @@ struct SurfaceOutput : public VOutput
     // performed.
     vtkNew<vtkPoints> outPts;
     outPts->SetDataTypeToDouble();
+    std::unique_ptr<PtsWrittenFlags> ptsWritten;
     if (vc->MergePoints || vc->Smoothing) // point merging needed
     {
+      ptsWritten = std::make_unique<PtsWrittenFlags>(vc->NumMergedPts, 0);
       outPts->SetNumberOfPoints(vc->NumMergedPts);
     }
     else // no point merging
@@ -2136,7 +2140,7 @@ struct SurfaceOutput : public VOutput
     }
 
     // Instantiate the surface output class.
-    SurfaceOutput so(vc, output);
+    SurfaceOutput so(vc, output, ptsWritten.get());
     so.OutPoints = vtkDoubleArray::FastDownCast(outPts->GetData())->GetPointer(0);
 
     // The polygonal faces are assembled manually from the connectivity list and

@@ -1307,6 +1307,12 @@ struct VHull
     this->VP0 = new VPolyhedron();
     this->VP1 = new VPolyhedron();
   }
+  // operator= constructor needed for SMP Sequential backend
+  void operator=(const VHull&)
+  {
+    this->VP0 = new VPolyhedron();
+    this->VP1 = new VPolyhedron();
+  }
   ~VHull()
   {
     delete this->VP0;

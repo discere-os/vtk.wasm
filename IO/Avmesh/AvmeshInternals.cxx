@@ -499,7 +499,7 @@ void BuildSurfaceBlock(vtkUnstructuredGrid* surfGrid, vtkPoints* volPoints,
   }
 
   // Number of unique nodes on this patch
-  int pnnode = s2v.size();
+  size_t pnnode = s2v.size();
 
   // Now construct the volume-to-surface mapping, which maps a volume node ID
   // from the whole grid to a surface node ID on this patch.

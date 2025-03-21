@@ -87,7 +87,7 @@ struct Sphere
 int TestLabeledImagePointSampler2(int argc, char* argv[])
 {
   // Create a volume
-  int numSpheres = 25;
+  int numSpheres = 50;
   const int DIM = 301;
   int dims[3] = { DIM, 2 * DIM, 3 * DIM };
 
@@ -130,28 +130,39 @@ int TestLabeledImagePointSampler2(int argc, char* argv[])
     sItr.LabelVoxels(volume);
   }
 
+  // Time processing
+  vtkNew<vtkTimerLog> timer;
+
   // Surface net for context
   vtkNew<vtkSurfaceNets3D> snet;
   snet->SetInputData(volume);
-  snet->GenerateLabels(numSpheres, 1, numSpheres + 1);
+  snet->GenerateLabels(numSpheres, 1, numSpheres);
+
+  timer->StartTimer();
+  snet->Update();
+  timer->StopTimer();
+  auto time = timer->GetElapsedTime();
+  cout << "Time to classic surface nets data: " << time << "\n";
+  cout << "\tNumber of primitives produced: "
+       << snet->GetOutput()->GetNumberOfCells() << "\n";
 
   vtkNew<vtkPolyDataMapper> snetMapper;
   snetMapper->SetInputConnection(snet->GetOutputPort());
   snetMapper->ScalarVisibilityOn();
+  snetMapper->SetScalarRange(1, numSpheres + 1);
+  snetMapper->SetScalarModeToUseCellData();
 
   vtkNew<vtkActor> snetActor;
   snetActor->SetMapper(snetMapper);
   snetActor->GetProperty()->SetColor(0.5, 0.5, 0.5);
-  snetActor->GetProperty()->SetOpacity(0.4);
-
-  // Time processing
-  vtkNew<vtkTimerLog> timer;
+  //  snetActor->GetProperty()->SetOpacity(0.4);
 
   // Sampled points
   vtkNew<vtkLabeledImagePointSampler> sampler;
   sampler->SetInputData(volume);
-  sampler->GenerateLabels(numSpheres, 1, numSpheres + 1);
+  sampler->GenerateLabels(numSpheres, 1, numSpheres);
   sampler->SetDensityDistributionToExponential();
+  //  sampler->SetDensityDistributionToLinear();
   sampler->SetN(2);
   sampler->SetOutputTypeToLabeledPoints();
   sampler->SetOutputTypeToUnlabeledPoints();
@@ -163,7 +174,7 @@ int TestLabeledImagePointSampler2(int argc, char* argv[])
   timer->StartTimer();
   sampler->Update();
   timer->StopTimer();
-  auto time = timer->GetElapsedTime();
+  time = timer->GetElapsedTime();
   cout << "Time to sample data: " << time << "\n";
 
   // Jitter points if desired
@@ -183,9 +194,15 @@ int TestLabeledImagePointSampler2(int argc, char* argv[])
   vtkNew<vtkGeneralizedSurfaceNets3D> vsn;
   vsn->SetInputConnection(sampler->GetOutputPort());
   vsn->SetInputConnection(jitter->GetOutputPort());
-  vsn->GenerateLabels(numSpheres, 1, numSpheres + 1);
+  vsn->GenerateLabels(numSpheres, 1, numSpheres);
+  vsn->SetOutputMeshTypeToTriangles();
   vsn->SetOutputMeshTypeToPolygons();
-  vtkConstrainedSmoothingFilter* smoother = vsn->GetSmoother();
+  vsn->BoundaryCappingOff();
+  vsn->SmoothingOff();
+
+  vtkNew<vtkConstrainedSmoothingFilter> smoother;
+  //  vtkConstrainedSmoothingFilter* smoother = vsn->GetSmoother();
+  smoother->SetInputConnection(vsn->GetOutputPort());
   smoother->SetNumberOfIterations(60);
   smoother->SetConstraintDistance(minSpacing);
   smoother->SetRelaxationFactor(0.5);
@@ -194,7 +211,7 @@ int TestLabeledImagePointSampler2(int argc, char* argv[])
   vsn->Update();
   timer->StopTimer();
   time = timer->GetElapsedTime();
-  cout << "Time to surface data: " << time << "\n";
+  cout << "Time to generalized surface data: " << time << "\n";
   cout << "\tNumber of threads used: " << vsn->GetNumberOfThreadsUsed() << "\n";
 
   // Smoothing merged points
@@ -223,8 +240,8 @@ int TestLabeledImagePointSampler2(int argc, char* argv[])
 
   vtkNew<vtkPolyDataMapper> mapper;
   mapper->SetInputConnection(jitter->GetOutputPort());
-  mapper->SetInputConnection(smoother->GetOutputPort());
   mapper->SetInputConnection(vsn->GetOutputPort());
+  mapper->SetInputConnection(smoother->GetOutputPort());
   mapper->SetScalarRange(1, numSpheres + 1);
   mapper->SetScalarModeToUseCellData();
   mapper->ScalarVisibilityOn();
@@ -236,9 +253,9 @@ int TestLabeledImagePointSampler2(int argc, char* argv[])
 
   // Report some stats
   sampler->Update();
-  cout << "Number of sampled points: " << sampler->GetOutput()->GetNumberOfPoints() << "\n";
-  cout << "Number of Voronoi points: " << vsn->GetOutput()->GetNumberOfPoints() << "\n";
-  cout << "Number of Voronoi cells: " << vsn->GetOutput()->GetNumberOfCells() << "\n";
+  cout << "\tNumber of input Voroni points: " << sampler->GetOutput()->GetNumberOfPoints() << "\n";
+  cout << "\tNumber of output Voronoi points: " << vsn->GetOutput()->GetNumberOfPoints() << "\n";
+  cout << "\tNumber of output Voronoi cells: " << vsn->GetOutput()->GetNumberOfCells() << "\n";
 
   // Bounding box
   vtkNew<vtkOutlineFilter> outline;
@@ -251,9 +268,9 @@ int TestLabeledImagePointSampler2(int argc, char* argv[])
   outlineActor->SetMapper(outlineMapper);
 
   vtkNew<vtkRenderer> ren;
-  // ren->AddActor(snetActor);
+  //ren->AddActor(snetActor);
   ren->AddActor(actor);
-  ren->AddActor(featsActor);
+  //  ren->AddActor(featsActor);
   ren->AddActor(outlineActor);
 
   vtkNew<vtkRenderWindow> renWin;

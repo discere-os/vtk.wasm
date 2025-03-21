@@ -213,7 +213,7 @@ public:
    * is outside. That is, the output 2-tuple cell data array indicates which
    * segmented region is on either side of it. To indicate that one side is
    * on the boundary, the BackgroundLabel value is used. The BackgroundLabel
-   * must be <0. By default the background label is -100.
+   * must be <0. By default the background label is 0.
    */
   vtkSetClampMacro(BackgroundLabel, int, VTK_INT_MIN, -1);
   vtkGetMacro(BackgroundLabel, int);

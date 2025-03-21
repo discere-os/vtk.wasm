@@ -2315,6 +2315,7 @@ struct TransformMesh
 vtkGeneralizedSurfaceNets3D::vtkGeneralizedSurfaceNets3D()
 {
   this->Labels = vtkSmartPointer<vtkContourValues>::New();
+  this->BackgroundLabel = 0;
 
   this->BoundaryCapping = true;
   this->MergePoints = true;

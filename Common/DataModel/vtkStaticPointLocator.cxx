@@ -10,6 +10,7 @@
 #include "vtkIdList.h"
 #include "vtkIntArray.h"
 #include "vtkLine.h"
+#include "vtkLocatorInterface.h"
 #include "vtkMath.h"
 #include "vtkObjectFactory.h"
 #include "vtkPoints.h"
@@ -522,7 +523,7 @@ struct BucketList : public vtkBucketList
   vtkIdType FindClosestPointWithinRadius(
     double radius, const double x[3], double inputDataLength, double& dist2);
   void FindClosestNPoints(int N, const double x[3], vtkIdList* result);
-  double FindNPointsInShell(int N, const double x[3], vtkIdList* result, vtkDoubleArray* radii2,
+  double FindNPointsInShell(int N, const double x[3], vtkDist2TupleArray& results,
     double minDist2 = (-0.1), bool sort = true, vtkDoubleArray* petals = nullptr);
   void FindPointsWithinRadius(double R, const double x[3], vtkIdList* result);
   int IntersectWithLine(double a0[3], double a1[3], double tol, double& t, double lineX[3],
@@ -536,8 +537,6 @@ struct BucketList : public vtkBucketList
     NeighborBuckets* buckets, const double x[3], const int ijk[3], double dist, int level);
   void GetOverlappingBuckets(NeighborBuckets* buckets, const double x[3], double dist,
     int prevMinLevel[3], int prevMaxLevel[3]);
-  double Shell(int N, const double x[3], vtkIdList* result, vtkDoubleArray* radii2,
-    double minDist2 = (-0.1), bool sort = true);
 
   // Implicit point representation, slower path
   template <typename T>
@@ -1646,7 +1645,7 @@ struct ShellIterator
   // in S (inclusive).  Points are placed into the res results vector, maxR2
   // is updated and returned.
   double GatherPoints(int i, int j, int k, vtkIdType binIdx, int level, int N,
-                      double minR2, double maxR2, std::vector<IdTuple>& res)
+                      double minR2, double maxR2, vtkDist2TupleArray& res)
   {
     vtkIdType numIds = this->Bins->GetNumberOfIds(binIdx);
     if (numIds <= 0 ||
@@ -1686,7 +1685,7 @@ struct ShellIterator
   // maxR2 has been determined. Also will cull entire bins if they are not
   // within the (minR2,maxR2] query footprint.
   void AddPoints(int i, int j, int k, vtkIdType binIdx, int level,
-                 double minR2, double maxR2, std::vector<IdTuple>& res)
+                 double minR2, double maxR2, vtkDist2TupleArray& res)
   {
     // If there is nothing in the bin, of the bin is outside of the search space,
     // skip processing the bin.
@@ -1723,20 +1722,16 @@ struct ShellIterator
 // maximum maxR2 defining the radius of the initial nearby set around the query
 // point. Then, resuming the traversal after grabbing this initial initial
 // set / N points, all remaining points whose dist2 <= maxR2 are added to
-// the results list.  A radialsingle sort operation is performed if
+// the results list.  A radial sort operation of the points is performed if
 // requested. Optional spheres can be used to that only data within them
 // are processed.
 template <typename TIds>
 double BucketList<TIds>::FindNPointsInShell(
-  int N, const double x[3], vtkIdList* result, vtkDoubleArray* radii2,
+  int N, const double x[3], vtkDist2TupleArray& results,
   double minR2, bool sort, vtkDoubleArray* spheres)
 {
-  // Clear out any previous results
-  result->Reset();
-  if (radii2)
-  {
-    radii2->Reset();
-  }
+  // Clear out any previous results.
+  results.clear();
 
   // Find the bucket/bin the point is in. This is the center of the request
   // footprint.
@@ -1744,9 +1739,7 @@ double BucketList<TIds>::FindNPointsInShell(
   this->GetBucketIndices(x, center);
 
   // Traverse and gather points in the bucket/bins contained in the shell
-  // request. We hold the information in the res results vector.
-  std::vector<IdTuple> res;
-  res.reserve(2 * N);
+  // request (minR,maxR].
   double minR = sqrt(minR2);
   double maxR = 0, maxR2 = 0;
 
@@ -1765,7 +1758,7 @@ double BucketList<TIds>::FindNPointsInShell(
 
   // Loop across levels, accruing points as we go. This will determine the maxR2. It also
   // carves out some inner levels (based on current level) that do not have to be revisited.
-  while (res.size() < N && currentLevel < this->MaxLevel)
+  while (results.size() < N && currentLevel < this->MaxLevel)
   {
     int i, j, k;
     binIdx = siter.Initialize(currentLevel, i, j, k);
@@ -1774,7 +1767,7 @@ double BucketList<TIds>::FindNPointsInShell(
     while (binIdx >= 0)
     {
       maxR2 = siter.GatherPoints(i, j, k, binIdx, currentLevel,
-                                 N, minR2, maxR2, res);
+                                 N, minR2, maxR2, results);
       binIdx = siter.NextBin(i,j,k);
     }
     ++currentLevel;
@@ -1824,7 +1817,7 @@ double BucketList<TIds>::FindNPointsInShell(
             (k > kcpLevel || k < kcmLevel))
         {
           binIdx = i + jOffset + kOffset;
-          siter.AddPoints(i, j, k, binIdx, level, minR2, maxR2, res);
+          siter.AddPoints(i, j, k, binIdx, level, minR2, maxR2, results);
         }
       } // i-footprint
     }   // j-footprint
@@ -1833,24 +1826,7 @@ double BucketList<TIds>::FindNPointsInShell(
   // Sort if requested
   if (sort)
   {
-    std::sort(res.begin(), res.end());
-  }
-
-  // Fill in the IdList
-  result->SetNumberOfIds(res.size());
-  for (size_t i = 0; i < res.size(); ++i)
-  {
-    result->SetId(i, res[i].PtId);
-  }
-
-  // If requested, fill in the r**2 of each point from the query point x
-  if (radii2)
-  {
-    radii2->SetNumberOfValues(res.size());
-    for (size_t i = 0; i < res.size(); ++i)
-    {
-      radii2->SetValue(i, res[i].Dist2);
-    }
+    std::sort(results.begin(), results.end());
   }
 
   return maxR2;
@@ -2684,7 +2660,7 @@ void vtkStaticPointLocator::FindClosestNPoints(int N, const double x[3], vtkIdLi
 
 //------------------------------------------------------------------------------
 double vtkStaticPointLocator::FindNPointsInShell(
-  int N, const double x[3], vtkIdList* result, vtkDoubleArray* radii2,
+  int N, const double x[3], vtkDist2TupleArray& results,
   double minDist2, bool sort, vtkDoubleArray* petals)
 {
   this->BuildLocator(); // will subdivide if modified; otherwise returns
@@ -2696,12 +2672,12 @@ double vtkStaticPointLocator::FindNPointsInShell(
   if (this->LargeIds)
   {
     return static_cast<BucketList<vtkIdType>*>(this->Buckets)
-      ->FindNPointsInShell(N, x, result, radii2, minDist2, sort, petals);
+      ->FindNPointsInShell(N, x, results, minDist2, sort, petals);
   }
   else
   {
     return static_cast<BucketList<int>*>(this->Buckets)
-      ->FindNPointsInShell(N, x, result, radii2, minDist2, sort, petals);
+      ->FindNPointsInShell(N, x, results, minDist2, sort, petals);
   }
 }
 

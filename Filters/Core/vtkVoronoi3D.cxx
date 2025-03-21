@@ -20,6 +20,7 @@
 #include "vtkIdTypeArray.h"
 #include "vtkInformation.h"
 #include "vtkInformationVector.h"
+#include "vtkLocatorInterface.h"
 #include "vtkMath.h"
 #include "vtkMinimalStandardRandomSequence.h"
 #include "vtkObjectFactory.h"
@@ -1422,7 +1423,7 @@ struct VHull
   // points.  Termination of the clipping process occurs when the neighboring
   // points become "far enough" away from the generating point (i.e., the
   // Voronoi Circumflower error metric is satisfied).
-  bool BuildHull(vtkIdList* pIds, vtkDoubleArray* radii2, const double* pts, vtkIdType maxClips)
+  bool BuildHull(vtkDist2TupleArray& results, const double* pts, vtkIdType maxClips)
   {
     // Ensure there are clips to be performed.
     if (maxClips <= 0)
@@ -1449,9 +1450,9 @@ struct VHull
     double circumFlower2 = VTK_FLOAT_MAX;
     double shellMin2 = 0.0;
     double shellMax2 = this->Locator->FindNPointsInShell(
-      INIT_QUERY_SIZE, this->TileX, pIds, nullptr, shellMin2,
+      INIT_QUERY_SIZE, this->TileX, results, shellMin2,
       /*sort=*/true, /*petals=*/nullptr);
-    vtkIdType numPtIds, *pIdsPtr;
+    vtkIdType numPtIds;
     bool initQuery = true;
 
     // Now add additional points until they are outside of the Voronoi
@@ -1459,16 +1460,15 @@ struct VHull
     // determine whether points are outside of the flower. Note that in the
     // while() loop below, if the number of points pIds<=0, then all points
     // have been exhausted and the loop is exited.
-    while ((numPtIds = pIds->GetNumberOfIds()) > 0 &&
+    while ((numPtIds = results.size()) > 0 &&
            shellMin2 <= circumFlower2 && numClips < maxClips)
     {
-      const vtkIdType* pIdsPtr = pIds->GetPointer(0);
       if (initQuery)
       {
         // In initial query, no flower yet exists.
         for (vtkIdType i = 0; i < numPtIds && numClips < maxClips; ++i)
         {
-          const vtkIdType& ptId = pIdsPtr[i];
+          const vtkIdType& ptId = results[i].Id;
           v = pts + 3 * ptId;
           // Consider all points for insertion to build the Voronoi Flower
           if (this->InsertPoint(ptId, v))
@@ -1481,11 +1481,10 @@ struct VHull
       {
         // Radii only needed after first shell request. The flower has been
         // formed, so checks against the circumflower and flower are performed.
-        const double* radii2Ptr = radii2->GetPointer(0);
         for (vtkIdType i = 0; i < numPtIds && numClips < maxClips; ++i)
         {
-          const vtkIdType& ptId = pIdsPtr[i];
-          const double& ptRadii2 = radii2Ptr[i];
+          const vtkIdType& ptId = results[i].Id;
+          const double& ptRadii2 = results[i].Dist2;
           v = pts + 3 * ptId;
           // check InCircumFlower() and InFlower() after the first pass
           if (ptRadii2 <= circumFlower2 && this->InFlower(v))
@@ -1514,7 +1513,7 @@ struct VHull
       shellMin2 = shellMax2;
       this->Metric.UpdatePetals(this->VP0,shellMin2);
       shellMax2 = this->Locator->FindNPointsInShell(
-        QUERY_SIZE, this->TileX, pIds, radii2, shellMin2,
+        QUERY_SIZE, this->TileX, results, shellMin2,
         /*sort=*/false, this->Metric.GetPetals());
     } // while points still in Voronoi circumflower
 
@@ -1786,9 +1785,8 @@ struct VCore
 
   // Storage local to each thread. We don't want to allocate working arrays
   // on every thread invocation. Thread local storage saves lots of
-  // new/delete (e.g. the PIds).
-  vtkSMPThreadLocalObject<vtkIdList> PIds;
-  vtkSMPThreadLocalObject<vtkDoubleArray> Radii2;
+  // new/delete (e.g. the locator tuples).
+  vtkSMPThreadLocal<vtkDist2TupleArray> Dist2Tuples;
   vtkSMPThreadLocal<LocalDataType> LocalData;
 
   VCore(BatchManager& batcher, vtkPoints* inPts, vtkIntArray* regionIds, vtkStaticPointLocator* loc,
@@ -1865,12 +1863,6 @@ struct VCore
   // for each thread for accelerating computation.
   void Initialize()
   {
-    vtkIdList*& pIds = this->PIds.Local();
-    pIds->Allocate(128); // allocate some memory
-
-    vtkDoubleArray*& radii2 = this->Radii2.Local();
-    radii2->Allocate(128); // allocate some memory
-
     // Populate the instance of the VHull class
     LocalDataType& localData = this->LocalData.Local();
     localData.Hull.NPts = this->NPts;
@@ -1902,8 +1894,7 @@ struct VCore
   {
     const BatchManager& batcher = this->Batcher;
     vtkIntArray* regionIds = this->RegionIds;
-    vtkIdList*& pIds = this->PIds.Local();
-    vtkDoubleArray*& radii2 = this->Radii2.Local();
+    vtkDist2TupleArray& d2Tuples = this->Dist2Tuples.Local();
     LocalDataType& localData = this->LocalData.Local();
     HullVertexType& localPts = localData.LocalPoints;
     TopoCoordType& localTups = localData.LocalTuples;
@@ -1961,7 +1952,7 @@ struct VCore
         // related information to thread local storage.
         int maxClips =
           (this->MaxClips < this->NPts ? this->MaxClips : (this->NPts > 1 ? (this->NPts - 1) : 0));
-        if (hull.BuildHull(pIds, radii2, this->Points, maxClips))
+        if (hull.BuildHull(d2Tuples, this->Points, maxClips))
         {
           if (this->OutputType != vtkVoronoi3D::SPEED_TEST)
           {

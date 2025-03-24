@@ -6,6 +6,9 @@
 #include "vtkObjectFactory.h"
 
 #include <vtk_pegtl.h>
+// clang-format off
+#include VTK_PEGTL(pegtl/version.hpp)
+// clang-format on
 
 #include <sstream>
 
@@ -595,10 +598,17 @@ bool vtkCellAttribute::DecodeSpace(
   {
     if (!quiet)
     {
+#if TAO_PEGTL_VERSION_MAJOR < 3
       const auto p = err.positions.front();
       vtkGenericWarningMacro("Attribute Space: " << err.what() << "\n"
                                                  << in.line_at(p) << "\n"
                                                  << std::string(p.byte_in_line, ' ') << "^\n");
+#else
+      const auto p = err.positions().front();
+      vtkGenericWarningMacro("Attribute Space: " << err.what() << "\n"
+                                                 << std::string(in.line_at(p)) << "\n"
+                                                 << std::string(p.column, ' ') << "^\n");
+#endif
     }
     return false;
   }

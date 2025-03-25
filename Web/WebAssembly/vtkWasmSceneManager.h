@@ -104,6 +104,20 @@ public:
    */
   bool BindRenderWindow(vtkTypeUInt32 renderWindowIdentifier, const char* canvasSelector);
 
+  /**
+   * Start WebXR Session
+   *
+   * @param mode 0: inline, 1: VR or 2: AR
+   * @param requiredFeatures Required session features (bitmask of WEBXR_SESSION_FEATURE_*)
+   * @param optionalFeatures Optional session features (bitmask of WEBXR_SESSION_FEATURE_*)
+   */
+  void StartXR(vtkTypeUInt8 mode, vtkTypeUInt32 requiredFeatures, vtkTypeUInt32 optionalFeatures);
+
+  /**
+   * Stop the current WebXR Session
+   */
+  void StopXR();
+
 protected:
   vtkWasmSceneManager();
   ~vtkWasmSceneManager() override;

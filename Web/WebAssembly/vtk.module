@@ -14,3 +14,4 @@ OPTIONAL_DEPENDS
   VTK::RenderingOpenGL2
   VTK::RenderingUI
   VTK::RenderingVolumeOpenGL2
+  VTK::RenderingWebXR

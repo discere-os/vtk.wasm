@@ -220,6 +220,19 @@ bool vtkRemoteSession::ResetCamera(vtkTypeUInt32 object)
   return vtkSessionResetCamera(this->Session, object) == vtkSessionResultSuccess;
 }
 
+//------------------------------------------------------------------------------
+bool vtkRemoteSession::StartXR(
+  vtkTypeUInt8 mode, vtkTypeUInt32 requiredFeatures, vtkTypeUInt32 optionalFeatures)
+{
+  return vtkSessionStartXR(mode, requiredFeatures, optionalFeatures) == vtkSessionResultSuccess;
+}
+
+//------------------------------------------------------------------------------
+bool vtkRemoteSession::StopXR()
+{
+  return vtkSessionStopXR() == vtkSessionResultSuccess;
+}
+
 //-------------------------------------------------------------------------------
 bool vtkRemoteSession::StartEventLoop(vtkTypeUInt32 object)
 {

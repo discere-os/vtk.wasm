@@ -205,7 +205,9 @@ EMSCRIPTEN_BINDINGS(bindings)
     .function("setDeserializerLogVerbosity", &vtkRemoteSession::SetDeserializerLogVerbosity)
     .function("setInvokerLogVerbosity", &vtkRemoteSession::SetInvokerLogVerbosity)
     .function("setObjectManagerLogVerbosity", &vtkRemoteSession::SetObjectManagerLogVerbosity)
-    .function("setSerializerLogVerbosity", &vtkRemoteSession::SetSerializerLogVerbosity);
+    .function("setSerializerLogVerbosity", &vtkRemoteSession::SetSerializerLogVerbosity)
+    .function("startXR", &vtkRemoteSession::StartXR)
+    .function("stopXR", &vtkRemoteSession::StopXR);
 }
 
 VTK_ABI_NAMESPACE_END

@@ -11,6 +11,7 @@
 #include "vtkRenderWindow.h"
 #include "vtkRenderWindowInteractor.h"
 #include "vtkRenderer.h"
+#include "vtkType.h"
 #include "vtkWebAssemblyRenderWindowInteractor.h"
 
 // Init factories.
@@ -20,6 +21,10 @@
 #if VTK_MODULE_ENABLE_VTK_RenderingOpenGL2
 #include "vtkOpenGLPolyDataMapper.h" // needed to remove unused mapper, also includes vtkRenderingOpenGL2Module.h
 #include "vtkWebAssemblyOpenGLRenderWindow.h"
+#endif
+#if VTK_MODULE_ENABLE_VTK_RenderingWebXR
+#include "vtkWebXRRenderWindow.h"
+#include "vtkWebXRRenderWindowInteractor.h"
 #endif
 #if VTK_MODULE_ENABLE_VTK_RenderingUI
 #include "vtkRenderingUIModule.h"
@@ -106,6 +111,14 @@ bool vtkWasmSceneManager::StartEventLoop(vtkTypeUInt32 identifier)
   auto object = this->GetObjectAtId(identifier);
   if (auto* renderWindow = vtkRenderWindow::SafeDownCast(object))
   {
+#if VTK_MODULE_ENABLE_VTK_RenderingWebXR
+    if (auto* interactor =
+          vtkWebXRRenderWindowInteractor::SafeDownCast(renderWindow->GetInteractor()))
+    {
+      interactor->Start();
+      return true;
+    }
+#endif
     if (auto* interactor =
           vtkWebAssemblyRenderWindowInteractor::SafeDownCast(renderWindow->GetInteractor()))
     {
@@ -230,6 +243,30 @@ bool vtkWasmSceneManager::BindRenderWindow(
     std::cerr << "No render window found with identifier: " << renderWindowIdentifier << '\n';
     return false;
   }
+}
+
+//------------------------------------------------------------------------------
+void vtkWasmSceneManager::StartXR([[maybe_unused]] vtkTypeUInt8 mode,
+  [[maybe_unused]] vtkTypeUInt32 requiredFeatures, [[maybe_unused]] vtkTypeUInt32 optionalFeatures)
+{
+#if VTK_MODULE_ENABLE_VTK_RenderingWebXR
+  vtkWebXRRenderWindowInteractor::StartXR(
+    static_cast<vtkWebXRRenderWindowInteractor::SessionMode>(mode));
+#else
+  vtkErrorMacro(
+    << "WebXR not supported. Please compile vtk with -DVTK_MODULE_ENABLE_VTK_RenderingWebXR=YES");
+#endif
+}
+
+//------------------------------------------------------------------------------
+void vtkWasmSceneManager::StopXR()
+{
+#if VTK_MODULE_ENABLE_VTK_RenderingWebXR
+  vtkWebXRRenderWindowInteractor::StopXR();
+#else
+  vtkErrorMacro(
+    << "WebXR not supported. Please compile vtk with -DVTK_MODULE_ENABLE_VTK_RenderingWebXR=YES");
+#endif
 }
 
 VTK_ABI_NAMESPACE_END

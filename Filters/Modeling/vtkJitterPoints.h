@@ -32,10 +32,30 @@
 
 #include "vtkFiltersModelingModule.h" // For export macro
 #include "vtkPointSetAlgorithm.h"
+#include <random> // For random number generation
 
 VTK_ABI_NAMESPACE_BEGIN
 
-class vtkMinimalStandardRandomSequence;
+// Use system <random> - create a simple convenience class. This generates
+// random double values in the range [0,1).
+struct vtkRandom01Range
+{
+  std::mt19937 RNG;
+  std::uniform_real_distribution<double> Dist;
+  vtkRandom01Range()
+  {
+    this->Dist.param(typename decltype(this->Dist)::param_type(0.0,1.0));
+  }
+  void Seed(vtkIdType s)
+  {
+    this->RNG.seed(s);
+  }
+  double Next()
+  {
+    return this->Dist(RNG);
+  }
+};
+
 
 class VTKFILTERSMODELING_EXPORT vtkJitterPoints : public vtkPointSetAlgorithm
 {
@@ -95,7 +115,7 @@ public:
   // invoked in a thread, separate sequence instanitations (one per thread)
   // should be provided.
   static void JitterXYZ(
-    double inX[3], double outX[3], double radius, vtkMinimalStandardRandomSequence* sequence);
+    double inX[3], double outX[3], double radius, vtkRandom01Range& sequence);
 
   // Jitter a single point at input position xIn to produce the output
   // position xOut (xIn and xOut may be computed in-place). The radius is the
@@ -104,7 +124,7 @@ public:
   // Note that if this method is invoked in a thread, separate sequence
   // instanitations (one per thread) should be provided.
   static void JitterXY(
-    double inX[3], double outX[3], double radius, vtkMinimalStandardRandomSequence* sequence);
+    double inX[3], double outX[3], double radius, vtkRandom01Range& sequence);
 
   // Jitter a single point at input position xIn to produce the output
   // position xOut (xIn and xOut may be computed in-place). The radius is the
@@ -113,7 +133,7 @@ public:
   // Note that if this method is invoked in a thread, separate sequence
   // instanitations (one per thread) should be provided.
   static void JitterXZ(
-    double inX[3], double outX[3], double radius, vtkMinimalStandardRandomSequence* sequence);
+    double inX[3], double outX[3], double radius, vtkRandom01Range& sequence);
 
   // Jitter a single point at input position xIn to produce the output
   // position xOut (xIn and xOut may be computed in-place). The radius is the
@@ -122,7 +142,7 @@ public:
   // Note that if this method is invoked in a thread, separate sequence
   // instanitations (one per thread) should be provided.
   static void JitterYZ(
-    double inX[3], double outX[3], double radius, vtkMinimalStandardRandomSequence* sequence);
+    double inX[3], double outX[3], double radius, vtkRandom01Range& sequence);
 
 protected:
   vtkJitterPoints();

@@ -4,7 +4,7 @@ from vtk.util.misc import vtkGetDataRoot
 VTK_DATA_ROOT = vtkGetDataRoot()
 
 # Control problem size and set debugging parameters
-NPts = 1000000
+NPts = 10000
 #NPts = 10000000
 PointsPerBucket = 2
 
@@ -50,6 +50,7 @@ voronoi = vtk.vtkVoronoi3D()
 voronoi.SetInputData(profile)
 voronoi.SetPadding(0.001)
 voronoi.SetGenerateCellScalarsToPointIds()
+#voronoi.SetGenerateCellScalarsToRandom()
 voronoi.GetLocator().SetNumberOfPointsPerBucket(PointsPerBucket)
 voronoi.SetOutputTypeToBoundary()
 #voronoi.SetOutputTypeToSpeedTest()

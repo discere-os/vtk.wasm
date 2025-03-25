@@ -51,6 +51,7 @@ VTK_ABI_NAMESPACE_BEGIN
 class vtkDoubleArray;
 class vtkIdList;
 struct vtkBucketList2D;
+class vtkDist2TupleArray;
 
 class VTKCOMMONDATAMODEL_EXPORT vtkStaticPointLocator2D : public vtkAbstractPointLocator
 {
@@ -146,8 +147,8 @@ public:
    * first. Finally, a powerful feature of this method in that it's possible
    * to identify disjoint sets of points within nested annuli.
    */
-  double FindNPointsInAnnulus(int N, const double x[3], vtkIdList* result,
-    vtkDoubleArray* radii2 = nullptr, double minDist2 = (-0.1), bool sort = true);
+  double FindNPointsInAnnulus(int N, const double x[3], vtkDist2TupleArray& results,
+    double minDist2 = (-0.1), bool sort = true, vtkDoubleArray* petals = nullptr);
 
   /**
    * Find all points within a specified radius R of position x.

@@ -58,8 +58,6 @@
 
 VTK_ABI_NAMESPACE_BEGIN
 
-class vtkMinimalStandardRandomSequence;
-
 class VTKFILTERSPOINTS_EXPORT vtkFillPointCloud : public vtkPolyDataAlgorithm
 {
 public:

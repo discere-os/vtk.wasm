@@ -6,7 +6,6 @@
 #include "vtkCellData.h"
 #include "vtkInformation.h"
 #include "vtkInformationVector.h"
-#include "vtkMinimalStandardRandomSequence.h"
 #include "vtkObjectFactory.h"
 #include "vtkPointData.h"
 #include "vtkPointSet.h"
@@ -35,7 +34,7 @@ struct JitterWorker
 
     // We use a threshold to test if the data size is small enough
     // to execute the functor serially.
-    vtkSMPThreadLocalObject<vtkMinimalStandardRandomSequence> LocalGenerator;
+    vtkSMPThreadLocal<vtkRandom01Range> LocalGenerator;
     vtkSMPTools::For(0, numPts, 10000,
       [self, jitterMode, radius, &ipts, &opts, &LocalGenerator](vtkIdType ptId, vtkIdType endPtId)
       {
@@ -59,7 +58,7 @@ struct JitterWorker
           x[1] = static_cast<double>(xi[1]);
           x[2] = static_cast<double>(xi[2]);
 
-          localGen->Initialize(ptId); // produce invariant output
+          localGen.Seed(ptId); // produce invariant output
           switch (jitterMode)
           {
             case vtkJitterPoints::UNCONSTRAINED:
@@ -149,13 +148,13 @@ int vtkJitterPoints::RequestData(vtkInformation* vtkNotUsed(request),
 // range of jitter in the sphere. A sequence is provided, assumed properly
 // initialized, to produce random (0,1) values.
 void vtkJitterPoints::JitterXYZ(
-  double xIn[3], double xOut[3], double radius, vtkMinimalStandardRandomSequence* sequence)
+  double xIn[3], double xOut[3], double radius, vtkRandom01Range& sequence)
 {
-  double cosphi = 1 - 2 * sequence->GetNextRangeValue(0, 1);
+  double cosphi = 1 - 2 * sequence.Next();
   double sinphi = sqrt(1 - cosphi * cosphi);
-  double rho = radius * pow(sequence->GetNextRangeValue(0, 1), 0.33333333);
+  double rho = radius * pow(sequence.Next(), 0.33333333);
   double R = rho * sinphi;
-  double theta = 2.0 * vtkMath::Pi() * sequence->GetNextRangeValue(0, 1);
+  double theta = 2.0 * vtkMath::Pi() * sequence.Next();
   xOut[0] = xIn[0] + R * cos(theta);
   xOut[1] = xIn[1] + R * sin(theta);
   xOut[2] = xIn[2] + rho * cosphi;
@@ -164,10 +163,10 @@ void vtkJitterPoints::JitterXYZ(
 //------------------------------------------------------------------------------
 // Jittering constrained to x-y plane.
 void vtkJitterPoints::JitterXY(
-  double xIn[3], double xOut[3], double radius, vtkMinimalStandardRandomSequence* sequence)
+  double xIn[3], double xOut[3], double radius, vtkRandom01Range& sequence)
 {
-  double R = radius * sequence->GetNextRangeValue(0, 1);
-  double theta = 2.0 * vtkMath::Pi() * sequence->GetNextRangeValue(0, 1);
+  double R = radius * sequence.Next();
+  double theta = 2.0 * vtkMath::Pi() * sequence.Next();
   xOut[0] = xIn[0] + R * cos(theta);
   xOut[1] = xIn[1] + R * sin(theta);
   xOut[2] = xIn[2];
@@ -176,10 +175,10 @@ void vtkJitterPoints::JitterXY(
 //------------------------------------------------------------------------------
 // Jittering constrained to x-z plane.
 void vtkJitterPoints::JitterXZ(
-  double xIn[3], double xOut[3], double radius, vtkMinimalStandardRandomSequence* sequence)
+  double xIn[3], double xOut[3], double radius, vtkRandom01Range& sequence)
 {
-  double R = radius * sequence->GetNextRangeValue(0, 1);
-  double theta = 2.0 * vtkMath::Pi() * sequence->GetNextRangeValue(0, 1);
+  double R = radius * sequence.Next();
+  double theta = 2.0 * vtkMath::Pi() * sequence.Next();
   xOut[0] = xIn[0] + R * cos(theta);
   xOut[1] = xIn[1];
   xOut[2] = xIn[2] + R * sin(theta);
@@ -188,10 +187,10 @@ void vtkJitterPoints::JitterXZ(
 //------------------------------------------------------------------------------
 // Jittering constrained to y-z plane.
 void vtkJitterPoints::JitterYZ(
-  double xIn[3], double xOut[3], double radius, vtkMinimalStandardRandomSequence* sequence)
+  double xIn[3], double xOut[3], double radius, vtkRandom01Range& sequence)
 {
-  double R = radius * sequence->GetNextRangeValue(0, 1);
-  double theta = 2.0 * vtkMath::Pi() * sequence->GetNextRangeValue(0, 1);
+  double R = radius * sequence.Next();
+  double theta = 2.0 * vtkMath::Pi() * sequence.Next();
   xOut[0] = xIn[0];
   xOut[1] = xIn[1] + R * cos(theta);
   xOut[2] = xIn[2] + R * sin(theta);

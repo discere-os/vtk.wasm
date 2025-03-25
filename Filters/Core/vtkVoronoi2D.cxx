@@ -9,8 +9,8 @@
 #include "vtkIdTypeArray.h"
 #include "vtkInformation.h"
 #include "vtkInformationVector.h"
+#include "vtkLocatorInterface.h"
 #include "vtkMath.h"
-#include "vtkMinimalStandardRandomSequence.h"
 #include "vtkObjectFactory.h"
 #include "vtkPlane.h"
 #include "vtkPointData.h"
@@ -20,6 +20,7 @@
 #include "vtkStreamingDemandDrivenPipeline.h"
 #include "vtkTransform.h"
 
+#include <random>
 #include <vector>
 
 VTK_ABI_NAMESPACE_BEGIN
@@ -52,12 +53,14 @@ struct VVertex
   double Val;        // current value of the current half-space clipping function
   double R2;         // Radius**2 of circumcircle / flower petal
 
-  VVertex(double x[2], vtkIdType ptId)
+  VVertex(double tileX[2], double x[2], vtkIdType ptId)
     : X{ x[0], x[1] }
     , PointId(ptId)
     , Val(0.0)
     , R2(-1)
   {
+    this->R2 = ((this->X[0] - tileX[0]) * (this->X[0] - tileX[0]) +
+                (this->X[1] - tileX[1]) * (this->X[1] - tileX[1]));
   }
 
   VVertex(const VVertex& v) = default;
@@ -66,6 +69,102 @@ struct VVertex
 // Typedefs defined for convenience.
 using VertexRingType = std::vector<VVertex>;
 using VertexRingIterator = std::vector<VVertex>::iterator;
+
+// Represent information about the Voronoi flower and circumflower. This is
+// used to control the neighborhood point search process.
+bool SortVPoints(VVertex* p0, VVertex* p1) { return (p0->R2 > p1->R2); }
+struct FlowerMetric
+{
+  double MinRadius2;     // Minimum petal radius**2
+  double MaxRadius2;     // Maximum petal radius**2
+  double CircumFlower2;  // 4*MaxRadius2 or (2*MaxRadius)**2
+  std::vector<VVertex*> SortP;
+  vtkSmartPointer<vtkDoubleArray> Petals; // Flower petals w/ radii > annulus radius
+
+  FlowerMetric()
+    : CircumFlower2(0.0)
+    , MinRadius2(0.0)
+    , MaxRadius2(0.0)
+  {
+    this->SortP.reserve(256);
+    this->Petals = vtkSmartPointer<vtkDoubleArray>::New();
+    this->Petals->SetNumberOfComponents(3); //x-y-R2
+    this->Petals->Allocate(256); //initial allocation
+  }
+
+  // Return the Voronoi flower represented by an array of spheres.
+  vtkDoubleArray* GetPetals() { return this->Petals; }
+
+  // Update the bounding Voronoi circumflower.
+  double UpdateCircumFlower(VertexRingType& verts)
+  {
+    this->MinRadius2 = VTK_FLOAT_MAX;
+    this->MaxRadius2 = VTK_FLOAT_MIN;
+
+    // Determine the circumflower and minimal sphere radius by
+    // checking against each of the flower petals.
+    for (const auto& v : verts)
+    {
+      double r2 = v.R2;
+      this->MinRadius2 = std::min(r2, this->MinRadius2);
+      this->MaxRadius2 = std::max(r2, this->MaxRadius2);
+    }
+    this->CircumFlower2 = (4.0 * this->MaxRadius2); // (2*(max petal radius))**2
+    return this->CircumFlower2;
+  }
+
+  // Update the flower petals which are passed off to the locator.
+  // Only petals which exend past the minimal radius of the annular
+  // request are added to the list of petals. It is presumed that
+  // UpdateCircumFlower() has been invoked previously.
+  void UpdatePetals(VertexRingType& verts, double annulusR2)
+  {
+    // If the radii of the flower spheres (petals) is highly variable (which
+    // occurs when the spacing of points is highly variable), then there is
+    // likely a lot of empty search space. Only add flower petals which extend
+    // past the outer annulus request boundary. These petals are used to further
+    // limit the point search space.
+    this->Petals->Reset();
+
+    constexpr double SphereRatio = 2.5, SphereRatio2 = SphereRatio*SphereRatio;
+    if ( this->MinRadius2 > 0 &&
+         ((this->MaxRadius2 / this->MinRadius2) < SphereRatio2) )
+    {
+      return; //it's not worth using the petals
+    }
+
+    constexpr double LargeSphereRatio = 0.4;
+    int maxLargeSpheres = LargeSphereRatio * verts.size();
+
+    this->SortP.clear();
+    double minR2=VTK_FLOAT_MAX, maxR2=VTK_FLOAT_MIN;
+    for (auto& v : verts)
+    {
+      // (2*R)**2 >= annulus request radius**2
+      if ( (4*v.R2) >= annulusR2 )
+      {
+        minR2 = std::min(v.R2, minR2);
+        maxR2 = std::max(v.R2, maxR2);
+        this->SortP.emplace_back(&v);
+      }
+    }
+
+    if (this->SortP.size() > maxLargeSpheres || (maxR2/minR2) < SphereRatio2)
+    {
+      return; //it's not worth using the petals
+    }
+    else // sort from large spheres to small
+    {
+      std::sort(this->SortP.begin(), this->SortP.end(), SortVPoints);
+      for (auto& pt : this->SortP )
+      {
+        this->Petals->InsertNextTuple3(pt->X[0],pt->X[1],pt->R2);
+      }
+    } //it's worth using large sphere culling
+
+    return;
+  }
+}; // FlowerMetric
 
 // The following represents the convex Voronoi tile defined by an ordered
 // (counterclockwise) ring of vertices. Note that during half-space clipping,
@@ -87,6 +186,7 @@ struct VTile
   double H[2];                      // locator spacing
   double Padding2;                  // Bounding box padding distance
   vtkIdType NumClips;               // The number of clips so far
+  FlowerMetric Metric;             // Voronoi flower metric
 
   // Instantiate with initial values. Typically tiles consist of 5 to 6
   // vertices. Preallocate for performance.
@@ -138,19 +238,19 @@ struct VTile
     double v[2], *bds = this->PaddedBounds;
     v[0] = bds[1];
     v[1] = bds[3];
-    this->Verts.emplace_back(VVertex(v, (-1)));
+    this->Verts.emplace_back(VVertex(this->TileX, v, (-1)));
 
     v[0] = bds[0];
     v[1] = bds[3];
-    this->Verts.emplace_back(VVertex(v, (-2)));
+    this->Verts.emplace_back(VVertex(this->TileX, v, (-2)));
 
     v[0] = bds[0];
     v[1] = bds[2];
-    this->Verts.emplace_back(VVertex(v, (-3)));
+    this->Verts.emplace_back(VVertex(this->TileX, v, (-3)));
 
     v[0] = bds[1];
     v[1] = bds[2];
-    this->Verts.emplace_back(VVertex(v, (-4)));
+    this->Verts.emplace_back(VVertex(this->TileX, v, (-4)));
   }
 
   // Initialize with a convex polygon. The points must be in counterclockwise order
@@ -175,7 +275,7 @@ struct VTile
     for (vtkIdType i = 0; i < nPts; ++i)
     {
       pts->GetPoint(p[i], v);
-      this->Verts.emplace_back(VVertex(v, ((i + 1) * (-1))));
+      this->Verts.emplace_back(VVertex(this->TileX, v, ((i + 1) * (-1))));
     }
   }
 
@@ -235,45 +335,15 @@ struct VTile
     }
   }
 
-  // The CircumFlower and VoronoiFlower require computing radius**2 to the
-  // generating tile point. This computation is performed and cached as
-  // needed.
-  double GetR2(VertexRingIterator& v)
-  {
-    // If r**2 not yet computed, compute and cache the value.
-    if (v->R2 < 0)
-    {
-      v->R2 = ((v->X[0] - this->TileX[0]) * (v->X[0] - this->TileX[0]) +
-        (v->X[1] - this->TileX[1]) * (v->X[1] - this->TileX[1]));
-    }
-    return v->R2;
-  }
-
-  // Compute the bounding Voronoi flower circumcircle (i.e., contains all
-  // petals of the Voronoi flower).  Returns the radius**2 of the bounding
-  // flower circumcircle.
-  double ComputeCircumFlower()
-  {
-    double r2, r2Max = VTK_FLOAT_MIN;
-
-    for (auto v = this->Verts.begin(); v != this->Verts.end(); ++v)
-    {
-      r2 = this->GetR2(v);
-      r2Max = (r2 > r2Max ? r2 : r2Max);
-    }
-
-    return (4.0 * r2Max);
-  }
-
   // Determine whether the provided point is within the Voronoi flower
   // neighborhood metric. Return true if it is; false otherwise.
   bool InFlower(const double p[3])
   {
     // Check against the flower petals
-    for (auto v = this->Verts.begin(); v != this->Verts.end(); ++v)
+    for (auto &v : this->Verts)
     {
-      double fr2 = this->GetR2(v);
-      double r2 = ((v->X[0] - p[0]) * (v->X[0] - p[0])) + ((v->X[1] - p[1]) * (v->X[1] - p[1]));
+      double fr2 = v.R2;
+      double r2 = ((v.X[0] - p[0]) * (v.X[0] - p[0])) + ((v.X[1] - p[1]) * (v.X[1] - p[1]));
 
       if (r2 <= fr2)
       {
@@ -335,7 +405,7 @@ struct VTile
         x[0] = v->X[0] + t * (vNext->X[0] - v->X[0]);
         x[1] = v->X[1] + t * (vNext->X[1] - v->X[1]);
         vtkIdType pId = (v->Val < 0.0 ? ptId : v->PointId);
-        this->NewVerts.emplace_back(VVertex(x, pId));
+        this->NewVerts.emplace_back(VVertex(this->TileX, x, pId));
       } // check for intersecting edge
     }   // clip verts & edges
 
@@ -378,7 +448,7 @@ struct VTile
   // points.  Termination of the clipping process occurs when the neighboring
   // points become "far enough" away from the generating point (i.e., the
   // Voronoi Flower neighborhood metric is satisfied).
-  bool BuildTile(vtkIdList* pIds, vtkDoubleArray* radii2, const double* pts, vtkIdType maxClips,
+  bool BuildTile(vtkDist2TupleArray& results, const double* pts, vtkIdType maxClips,
     bool prune, double pruneTol2)
   {
     // Ensure there are clips to be performed.
@@ -402,14 +472,13 @@ struct VTile
     // Petals (i.e., Delaunay circumcircles) located at the Voronoi tile
     // vertices. The Circumflower is the circle that bounds all petals, i.e.,
     // Voronoi Flower.
-    constexpr int INIT_QUERY_SIZE = 8;
-    constexpr int QUERY_SIZE = 6;
-    double R2 = VTK_FLOAT_MAX;
+    constexpr int INIT_QUERY_SIZE = 8, QUERY_SIZE = 6;
+    double circumFlower2 = VTK_FLOAT_MAX;
     double annulusMin2 = 0.0;
-    double annulusMax2 =
-      this->Locator->FindNPointsInAnnulus(INIT_QUERY_SIZE, this->TileX, pIds, radii2, annulusMin2);
-    vtkIdType numPtIds, *pIdsPtr;
-    double* radii2Ptr;
+    double annulusMax2 = this->Locator->FindNPointsInAnnulus(
+      INIT_QUERY_SIZE, this->TileX, results, annulusMin2,
+      /*sort=*/true, /*petals=*/nullptr);
+    vtkIdType numPtIds;
     bool initQuery = true;
 
     // Now add additional points until they are outside of the Voronoi
@@ -417,39 +486,60 @@ struct VTile
     // determine whether points are outside of the flower. Note that in the
     // while() loop below, if the number of points pIds<=0, then all points
     // have been exhausted and the loop is exited.
-    while ((numPtIds = pIds->GetNumberOfIds()) > 0 && annulusMin2 <= R2 && numClips < maxClips)
+    while ((numPtIds = results.size()) > 0 &&
+           annulusMin2 <= circumFlower2 && numClips < maxClips)
     {
-      pIdsPtr = pIds->GetPointer(0);
-      radii2Ptr = radii2->GetPointer(0);
-      for (vtkIdType i = 0; i < numPtIds && numClips < maxClips; ++i)
+      if (initQuery)
       {
-        ptId = pIdsPtr[i];
-        v = pts + 3 * ptId;
-        // Only check CircumFlower and InFlower() after the first pass
-        if (initQuery || (radii2Ptr[i] <= R2 && this->InFlower(v)))
+        for (vtkIdType i = 0; i < numPtIds && numClips < maxClips; ++i)
         {
+          const vtkIdType& ptId = results[i].Id;
+          v = pts + 3 * ptId;
+          // Only check CircumFlower and InFlower() after the first pass
           if (this->ClipTile(ptId, v))
           {
             numClips++;
           }
-        }
-      } // process all points in requested annulus
+        } // process all points in requested annulus
+      }
+      else // Subsequent passes
+      {
+        // Radii only needed after first annular request. The flower has been
+        // formed, so checks against the circumflower and flower are performed.
+        for (vtkIdType i = 0; i < numPtIds && numClips < maxClips; ++i)
+        {
+          const vtkIdType& ptId = results[i].Id;
+          const double& ptRadii2 = results[i].Dist2;
+          v = pts + 3 * ptId;
+          // check InCircumFlower() and InFlower() after the first pass
+          if (ptRadii2 <= circumFlower2 && this->InFlower(v))
+          {
+            if (this->ClipTile(ptId, v))
+            {
+              numClips++;
+            }
+          }
+        } // process all points in requested annulus
+      }
 
-      // Okay start checking against the CircumFlower and Voronoi Flower
+      // After the initial request FindNPointsInAnnulus(), we can start
+      // checking search against the circumflower and Voronoi flower.
       initQuery = false;
-      R2 = this->ComputeCircumFlower();
+      double circumFlower2 = this->Metric.UpdateCircumFlower(this->Verts);
 
-      // See if circumflower radius is less then radius of annulus request; if so, the
-      // Voronoi tile has been formed.
-      if (R2 < annulusMax2)
+      // See if circumflower radius is less then radius of the annular request;
+      // if so, the Voronoi tile has been formed.
+      if (circumFlower2 < annulusMax2)
       {
         break;
       }
 
       // Grab the next ring / annulus of points
       annulusMin2 = annulusMax2;
-      annulusMax2 =
-        this->Locator->FindNPointsInAnnulus(QUERY_SIZE, this->TileX, pIds, radii2, annulusMin2);
+      this->Metric.UpdatePetals(this->Verts,annulusMin2);
+      annulusMax2 = this->Locator->FindNPointsInAnnulus(
+        QUERY_SIZE, this->TileX, results, annulusMin2,
+        /*sort=*/false, this->Metric.GetPetals());
     } // while points still in Voronoi circumflower
 
     // If requested, remove tile edges (and associated spokes) which are
@@ -615,6 +705,26 @@ vtkIdType GetNumberOfSpokes(const WheelsType& offsets, vtkIdType id)
   return (offsets[id + 1] - offsets[id]);
 }
 
+// Use system <random> - create a simple convenience class. This generates
+// random color indices [0,64).
+struct RandomColors
+{
+  std::mt19937 RNG;
+  std::uniform_int_distribution<int> Dist;
+  RandomColors()
+  {
+    this->Dist.param(typename decltype(this->Dist)::param_type(0,64));
+  }
+  void Seed(vtkIdType s)
+  {
+    this->RNG.seed(s);
+  }
+  vtkIdType Next()
+  {
+    return this->Dist(RNG);
+  }
+};
+
 // Functor used to generate the filter's Voronoi output. The threading is
 // across the n threads used to compute the Voronoi tiles. So this is
 // effectively a parallel copy to the output polydata.
@@ -632,7 +742,7 @@ struct ProduceVoronoiOutput
   vtkDataArray* RegionIds;
 
   // Optionally generate random numbers for cell scalars.
-  vtkSMPThreadLocalObject<vtkMinimalStandardRandomSequence> LocalGenerator;
+  vtkSMPThreadLocal<RandomColors> LocalGenerator;
 
   ProduceVoronoiOutput(const BatchManager& batcher, WheelsType& wheels, ThreadMapType& threadMap,
     double* pts, double z, vtkIdType* conn, vtkIdType* offsets, vtkIdType* scalars, int scalarMode,
@@ -735,10 +845,10 @@ struct ProduceVoronoiOutput
             // We want the "random" values to be reproducible / invariant,
             // so seed with starting batch point id.
             auto& localGen = this->LocalGenerator.Local();
-            localGen->Initialize(ptId);
+            localGen.Seed(ptId);
             for (auto i = 0; i < numBatchPts; ++i)
             {
-              *scalars++ = static_cast<vtkIdType>(localGen->GetNextRangeValue(0, 64));
+              *scalars++ = static_cast<vtkIdType>(localGen.Next());
             }
           }
         } // if cell/tile scalars generated
@@ -842,8 +952,7 @@ struct VoronoiTiles
   // Storage local to each thread. We don't want to allocate working arrays
   // on every thread invocation. Thread local storage saves lots of
   // new/delete (e.g. the PIds).
-  vtkSMPThreadLocalObject<vtkIdList> PIds;
-  vtkSMPThreadLocalObject<vtkDoubleArray> Radii2;
+  vtkSMPThreadLocal<vtkDist2TupleArray> Dist2Tuples;
   vtkSMPThreadLocal<LocalDataType> LocalData;
 
   VoronoiTiles(BatchManager& batcher, vtkIdType npts, double* points, vtkDataArray* regionIds,
@@ -904,12 +1013,6 @@ struct VoronoiTiles
   // for each thread for accelerating computation.
   void Initialize()
   {
-    vtkIdList*& pIds = this->PIds.Local();
-    pIds->Allocate(128); // allocate some memory
-
-    vtkDoubleArray*& radii2 = this->Radii2.Local();
-    radii2->Allocate(128); // allocate some memory
-
     LocalDataType& localData = this->LocalData.Local();
     localData.Tile.NPts = this->NPts;
     localData.Tile.Points = this->Points;
@@ -933,8 +1036,7 @@ struct VoronoiTiles
   {
     const BatchManager& batcher = this->Batcher;
     vtkDataArray* regionIds = this->RegionIds;
-    vtkIdList*& pIds = this->PIds.Local();
-    vtkDoubleArray*& radii2 = this->Radii2.Local();
+    vtkDist2TupleArray& d2Tuples = this->Dist2Tuples.Local();
     LocalDataType& localData = this->LocalData.Local();
     vtkIdType& numTiles = localData.NumberOfTiles;
     vtkIdType& numPoints = localData.NumberOfPoints;
@@ -989,7 +1091,7 @@ struct VoronoiTiles
         int maxClips =
           (this->MaxClips < this->NPts ? this->MaxClips : (this->NPts > 1 ? (this->NPts - 1) : 0));
         if (tile.BuildTile(
-              pIds, radii2, this->Points, maxClips, this->PruneSpokes, this->PruneTol2))
+              d2Tuples, this->Points, maxClips, this->PruneSpokes, this->PruneTol2))
         {
           // Now accumulate the tile / convex polygon in this thread
           vtkIdType i, nPts = static_cast<vtkIdType>(tile.Verts.size());
@@ -1935,16 +2037,16 @@ int vtkVoronoi2D::RequestData(vtkInformation* vtkNotUsed(request),
     vtkNew<vtkCellArray> fVerts;
     fVerts->InsertNextCell(1);
     vtkIdType i, pid;
-    vtkNew<vtkMinimalStandardRandomSequence> random;
-    random->Initialize(1177);
+    //    vtkNew<vtkMinimalStandardRandomSequence> random;
+    //    random->Initialize(1177);
     vtkIdType npts;
     for (i = 0, npts = 0; i < 1000000; ++i)
     {
-      x[0] = random->GetNextRangeValue(
-        center[0] + factor * (bds[0] - center[0]), center[0] + factor * (bds[1] - center[0]));
-      x[1] = random->GetNextRangeValue(
-        center[1] + factor * (bds[2] - center[1]), center[1] + factor * (bds[3] - center[1]));
-      x[2] = 0.0;
+      // x[0] = random->GetNextRangeValue(
+      //   center[0] + factor * (bds[0] - center[0]), center[0] + factor * (bds[1] - center[0]));
+      // x[1] = random->GetNextRangeValue(
+      //   center[1] + factor * (bds[2] - center[1]), center[1] + factor * (bds[3] - center[1]));
+      // x[2] = 0.0;
       if (tile.IntersectsTile(x))
       {
         pid = fPts->InsertNextPoint(x);

@@ -445,26 +445,6 @@ struct LocatorTuple
 };
 
 //------------------------------------------------------------------------------
-// Obtaining closest points requires sorting nearby points
-struct IdTuple
-{
-  vtkIdType PtId;
-  double Dist2;
-  IdTuple()
-    : PtId(-1)
-    , Dist2(0)
-  {
-  }
-  IdTuple(vtkIdType ptId, double d2)
-    : PtId(ptId)
-    , Dist2(d2)
-  {
-  }
-
-  bool operator<(const IdTuple& tuple) const { return Dist2 < tuple.Dist2; }
-};
-
-//------------------------------------------------------------------------------
 // This templates class manages the creation of the static locator
 // structures. It also implements the operator() functors which are supplied
 // to vtkSMPTools for threaded processesing.
@@ -1342,7 +1322,7 @@ void BucketList<TIds>::FindClosestNPoints(int N, const double x[3], vtkIdList* r
   level = 0;
   double maxDistance = 0.0;
   int currentCount = 0;
-  std::vector<IdTuple> res(N);
+  vtkDist2TupleType res(N);
 
   this->GetBucketNeighbors(&buckets, ijk, this->Divisions, level);
   while (buckets.GetNumberOfNeighbors() && currentCount < N)
@@ -1363,7 +1343,7 @@ void BucketList<TIds>::FindClosestNPoints(int N, const double x[3], vtkIdList* r
           if (currentCount < N)
           {
             res[currentCount].Dist2 = dist2;
-            res[currentCount].PtId = ptId;
+            res[currentCount].Id = ptId;
             if (dist2 > maxDistance)
             {
               maxDistance = dist2;
@@ -1377,7 +1357,7 @@ void BucketList<TIds>::FindClosestNPoints(int N, const double x[3], vtkIdList* r
           else if (dist2 < maxDistance)
           {
             res[N - 1].Dist2 = dist2;
-            res[N - 1].PtId = ptId;
+            res[N - 1].Id = ptId;
             std::sort(res.begin(), res.begin() + N);
             maxDistance = res[N - 1].Dist2;
           }
@@ -1410,7 +1390,7 @@ void BucketList<TIds>::FindClosestNPoints(int N, const double x[3], vtkIdList* r
         if (dist2 < maxDistance)
         {
           res[N - 1].Dist2 = dist2;
-          res[N - 1].PtId = ptId;
+          res[N - 1].Id = ptId;
           std::sort(res.begin(), res.begin() + N);
           maxDistance = res[N - 1].Dist2;
         }
@@ -1422,7 +1402,7 @@ void BucketList<TIds>::FindClosestNPoints(int N, const double x[3], vtkIdList* r
   result->SetNumberOfIds(currentCount);
   for (i = 0; i < currentCount; i++)
   {
-    result->SetId(i, res[i].PtId);
+    result->SetId(i, res[i].Id);
   }
 }
 
@@ -1687,7 +1667,7 @@ struct ShellIterator
   void AddPoints(int i, int j, int k, vtkIdType binIdx, int level,
                  double minR2, double maxR2, vtkDist2TupleArray& res)
   {
-    // If there is nothing in the bin, of the bin is outside of the search space,
+    // If there is nothing in the bin, or the bin is outside of the search space,
     // skip processing the bin.
     vtkIdType numIds = this->Bins->GetNumberOfIds(binIdx);
     if (numIds <= 0 ||

@@ -22,7 +22,6 @@
 #include "vtkInformationVector.h"
 #include "vtkLocatorInterface.h"
 #include "vtkMath.h"
-#include "vtkMinimalStandardRandomSequence.h"
 #include "vtkObjectFactory.h"
 #include "vtkPlane.h"
 #include "vtkPointData.h"
@@ -36,6 +35,7 @@
 #include "vtkUnsignedCharArray.h"
 #include "vtkUnstructuredGrid.h"
 
+#include <random>
 #include <vector>
 
 VTK_ABI_NAMESPACE_BEGIN
@@ -674,8 +674,7 @@ struct VPolyhedron
   // and unit normal. The Voronoi neighbor point id associated with this
   // plane must also be provided. The result of the operation is placed
   // into a new Voronoi polyhedron.
-  bool IntersectWithPlane(
-                          double origin[3], double normal[3], vtkIdType neiPtId, VPolyhedron* outPoly)
+  bool IntersectWithPlane(double origin[3], double normal[3], vtkIdType neiPtId, VPolyhedron* outPoly)
   {
     // Check to see if a tolerance has been determined. The first clip plane
     // (i.e., the first time this method is invoked for the current
@@ -2344,6 +2343,26 @@ struct ValidateAdjacencyGraph
 
 }; // ValidateAdjacencyGraph
 
+// Use system <random> - create a simple convenience class. This generates
+// random color indices [0,64).
+struct RandomColors
+{
+  std::mt19937 RNG;
+  std::uniform_int_distribution<int> Dist;
+  RandomColors()
+  {
+    this->Dist.param(typename decltype(this->Dist)::param_type(0,64));
+  }
+  void Seed(vtkIdType s)
+  {
+    this->RNG.seed(s);
+  }
+  vtkIdType Next()
+  {
+    return this->Dist(RNG);
+  }
+};
+
 // Superclass for classes that produce VTK output. Note that the output
 // classes must be consistent with the information gathered previously or
 // memory issues will result.
@@ -2365,7 +2384,7 @@ struct VOutput
   std::unique_ptr<PtsWrittenFlags> PtsWritten;
 
   // Optionally generate random numbers for cell scalars.
-  vtkSMPThreadLocalObject<vtkMinimalStandardRandomSequence> LocalGenerator;
+  vtkSMPThreadLocal<RandomColors> LocalGenerator;
 
   VOutput(vtkPointSet* input, const VCore* vc, vtkVoronoi3D* filter)
     : Input(input)
@@ -2463,10 +2482,10 @@ struct VOutput
         // Make this repeatable, seed based on prim id
         if (firstRandomScalar)
         {
-          localGen->Initialize(primId);
+          localGen.Seed(primId);
           firstRandomScalar = false;
         }
-        s = static_cast<vtkIdType>(localGen->GetNextRangeValue(0, 64));
+        s = localGen.Next();
         break;
     }
     return s;

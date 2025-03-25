@@ -59,6 +59,8 @@ struct vtkDist2Tuple
 struct vtkDist2TupleArray : public std::vector<vtkDist2Tuple>
 {
 };
+typedef std::vector<vtkDist2Tuple> vtkDist2TupleType;
+typedef std::vector<vtkDist2Tuple>::iterator vtkDist2TupleIterator;
 
 
 VTK_ABI_NAMESPACE_END

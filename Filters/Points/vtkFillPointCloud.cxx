@@ -180,7 +180,7 @@ struct FillWorker
 
     // We use a threshold to test if the data size is small enough
     // to execute the functor serially.
-    vtkSMPThreadLocalObject<vtkMinimalStandardRandomSequence> LocalGenerator;
+    vtkSMPThreadLocal<vtkRandom01Range> LocalGenerator;
     vtkSMPTools::For(0, numSlices, 25,
       [numInPts, dims, locator, sMD, self, jitter, radius, &opts, &LocalGenerator](
         vtkIdType slice, vtkIdType endSlice)
@@ -216,7 +216,7 @@ struct FillWorker
 
                 if (jitter)
                 {
-                  localGen->Initialize(ptOffset); // produce invariant output
+                  localGen.Seed(ptOffset); // produce invariant output
                   vtkJitterPoints::JitterXYZ(x, x, radius, localGen);
                 }
 
@@ -284,6 +284,8 @@ vtkIdType ExecuteAdaptiveStrategy(vtkStaticPointLocator* locator, int dims[3], d
   // Configure the point sampler.
   pointSampler->SetInputData(volume);
   pointSampler->SetLabel(0, inLabel);
+  pointSampler->SetJitter(filter->GetJitter());
+  pointSampler->SetJitterRadiusIsAbsolute(filter->GetJitterRadiusIsAbsolute());
   pointSampler->SetJitterRadius(radius);
   pointSampler->Update();
 

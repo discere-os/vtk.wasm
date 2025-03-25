@@ -53,7 +53,7 @@ class vtkDoubleArray;
 class vtkIdList;
 struct vtkBucketList;
 class vtkDataArray;
-class vtkDist2TupleArray;
+struct vtkDist2TupleArray;
 
 class VTKCOMMONDATAMODEL_EXPORT vtkStaticPointLocator : public vtkAbstractPointLocator
 {

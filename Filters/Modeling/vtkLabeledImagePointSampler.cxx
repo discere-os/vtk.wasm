@@ -12,7 +12,6 @@
 #include "vtkIntArray.h"
 #include "vtkJitterPoints.h"
 #include "vtkLabelMapLookup.h"
-#include "vtkMinimalStandardRandomSequence.h"
 #include "vtkObjectFactory.h"
 #include "vtkPointData.h"
 #include "vtkPoints.h"
@@ -417,7 +416,7 @@ struct MarkVoxels
   vtkSMPThreadLocal<vtkLabelMapLookup<int>*> LMap;
 
   // Used to produce random sequences
-  vtkSMPThreadLocalObject<vtkMinimalStandardRandomSequence> LocalGenerator;
+  vtkSMPThreadLocal<vtkRandom01Range> LocalGenerator;
 
   MarkVoxels(
     int dims[3], unsigned int* dists, const int* regionIds, vtkLabeledImagePointSampler* filter)
@@ -463,7 +462,7 @@ struct MarkVoxels
     for (; edgeId < endEdgeId; ++edgeId)
     {
       // Ensure that output is invariant across executions.
-      localGen->Initialize(edgeId);
+      localGen.Seed(edgeId);
 
       int j = edgeId % this->Dims[1];
       int k = edgeId / this->Dims[1];
@@ -490,7 +489,7 @@ struct MarkVoxels
         double pThresh = 1.0 / static_cast<double>(this->Dists[voxId]);
         pThresh = (pThresh < pRange[0] ? pRange[0] : (pThresh > pRange[1] ? pRange[1] : pThresh));
 
-        if (localGen->GetNextRangeValue(0, 1) > pThresh)
+        if (localGen.Next() > pThresh)
         {
           this->Dists[voxId] = 0;
           continue;
@@ -607,7 +606,7 @@ struct GeneratePoints
   int* OutputRegionIds;    // output region ids
 
   // For jittering points
-  vtkSMPThreadLocalObject<vtkMinimalStandardRandomSequence> LocalGenerator;
+  vtkSMPThreadLocal<vtkRandom01Range> LocalGenerator;
 
   GeneratePoints(int dims[3], double origin[3], double spacing[3], unsigned int* distances,
     const int* regionIds, vtkIdType* eMD, bool jitter, double jitterRadius, double* outPts,
@@ -658,7 +657,7 @@ struct GeneratePoints
 
       if (jitter)
       {
-        localGen->Initialize(edgeId); // produce invariant output
+        localGen.Seed(edgeId); // produce invariant output
       }
 
       // The loop is completed when the number of points produced

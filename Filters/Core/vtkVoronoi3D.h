@@ -159,6 +159,8 @@
 #include "vtkSmartPointer.h"       // For self-destructing data members
 #include "vtkStaticPointLocator.h" // For point locator
 
+VTK_ABI_NAMESPACE_BEGIN
+
 class VTKFILTERSCORE_EXPORT vtkVoronoi3D : public vtkDataSetAlgorithm
 {
 public:
@@ -283,8 +285,7 @@ public:
     REGION_IDS = 2,      // The region the cell primitives originated from (if region ids available)
     NUMBER_FACES = 3,    // The number of faces in the Voronoi hull
     PRIM_IDS = 4,        // The ids of face primitives
-    THREAD_IDS =
-      5,       // Scalars are the thread id used to produce output. This may change between runs.
+    THREAD_IDS = 5,      // Scalars are the thread id used to produce output. This may change between runs.
     RANDOM = 6 // Scalars are pseudo random numbers between [0,64).
   };
 
@@ -484,4 +485,5 @@ private:
   void operator=(const vtkVoronoi3D&) = delete;
 };
 
+VTK_ABI_NAMESPACE_END
 #endif

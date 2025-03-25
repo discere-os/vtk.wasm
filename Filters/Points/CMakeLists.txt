@@ -16,6 +16,7 @@ set(classes
   vtkGeneralizedKernel
   vtkHierarchicalBinningFilter
   vtkInterpolationKernel
+  vtkLabelPointCloud
   vtkLinearKernel
   vtkMaskPointsFilter
   vtkPCACurvatureEstimation

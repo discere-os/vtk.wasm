@@ -2451,6 +2451,11 @@ int vtkGeneralizedSurfaceNets3D::RequestData(vtkInformation* vtkNotUsed(request)
         regionIds = nullptr;
       }
     }
+    // Surface nets requires region ids
+    if ( !regionIds )
+    {
+      return 1;
+    }
   }
 
   // Process the points to generate Voronoi information, including the adjaceny

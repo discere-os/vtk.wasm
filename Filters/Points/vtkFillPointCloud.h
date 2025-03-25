@@ -50,7 +50,7 @@
 #ifndef vtkFillPointCloud_h
 #define vtkFillPointCloud_h
 
-#include "vtkFiltersModelingModule.h"    // For export macro
+#include "vtkFiltersPointsModule.h"    // For export macro
 #include "vtkLabeledImagePointSampler.h" // For adaptive sampling
 #include "vtkPolyDataAlgorithm.h"
 #include "vtkSmartPointer.h"       // For vtkSmartPointer
@@ -60,7 +60,7 @@ VTK_ABI_NAMESPACE_BEGIN
 
 class vtkMinimalStandardRandomSequence;
 
-class VTKFILTERSMODELING_EXPORT vtkFillPointCloud : public vtkPolyDataAlgorithm
+class VTKFILTERSPOINTS_EXPORT vtkFillPointCloud : public vtkPolyDataAlgorithm
 {
 public:
   ///@{

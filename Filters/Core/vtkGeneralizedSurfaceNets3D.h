@@ -106,6 +106,8 @@
 #include "vtkPolyDataAlgorithm.h"
 #include "vtkStaticPointLocator.h" // For point locator
 
+VTK_ABI_NAMESPACE_BEGIN
+
 class VTKFILTERSCORE_EXPORT vtkGeneralizedSurfaceNets3D : public vtkPolyDataAlgorithm
 {
 public:
@@ -418,4 +420,5 @@ private:
   void operator=(const vtkGeneralizedSurfaceNets3D&) = delete;
 };
 
+VTK_ABI_NAMESPACE_END
 #endif

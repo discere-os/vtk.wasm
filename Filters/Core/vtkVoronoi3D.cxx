@@ -360,8 +360,8 @@ vtkIdType GetNumberOfSpokes(const WheelsType& offsets, vtkIdType id)
 // Helper function: Given an input point id (or hull id, since there is a
 // hull produced from each input point), return a list of spokes for this
 // hull.
-const Spoke* GetWheelSpokes(
-  const WheelsType& wheels, const SpokeType& spokes, vtkIdType ptId, vtkIdType& numSpokes)
+const Spoke* GetWheelSpokes(const WheelsType& wheels, const SpokeType& spokes,
+                            vtkIdType ptId, vtkIdType& numSpokes)
 {
   numSpokes = (wheels[ptId + 1] - wheels[ptId]);
   return (spokes.data() + GetWheelOffset(wheels, ptId));
@@ -371,7 +371,7 @@ const Spoke* GetWheelSpokes(
 // faces (classified DOMAIN_BOUNDARY spokes); the number of region boundary faces
 // (REGION_BOUNDARY); and the number of forward spokes (FORWARD_SPOKE).
 void CountFaces(const Spoke* spokes, int numSpokes, int& numDomainBoundaryFaces,
-  int& numRegionBoundaryFaces, int& numForwardFaces)
+                int& numRegionBoundaryFaces, int& numForwardFaces)
 {
   numDomainBoundaryFaces = 0;
   numRegionBoundaryFaces = 0;
@@ -675,7 +675,7 @@ struct VPolyhedron
   // plane must also be provided. The result of the operation is placed
   // into a new Voronoi polyhedron.
   bool IntersectWithPlane(
-    double origin[3], double normal[3], vtkIdType neiPtId, VPolyhedron* outPoly)
+                          double origin[3], double normal[3], vtkIdType neiPtId, VPolyhedron* outPoly)
   {
     // Check to see if a tolerance has been determined. The first clip plane
     // (i.e., the first time this method is invoked for the current
@@ -3397,11 +3397,14 @@ void vtkVoronoi3D::PrintSelf(ostream& os, vtkIndent indent)
   os << indent << "Generate Point Scalars: " << this->GeneratePointScalars << "\n";
   os << indent << "Generate Cell Scalars: " << this->GenerateCellScalars << "\n";
   os << indent << "Merge Points: " << (this->MergePoints ? "On\n" : "Off\n");
+
   os << indent << "Point Of Interest: " << this->PointOfInterest << "\n";
   os << indent << "Points Of Interest: " << this->PointsOfInterest << "\n";
   os << indent << "Maximum Number Of Hull Clips: " << this->MaximumNumberOfHullClips << "\n";
+
   os << indent << "Prune Spokes: " << (this->PruneSpokes ? "On\n" : "Off\n");
   os << indent << "Prune Tolerance: " << this->PruneTolerance << "\n";
+
   os << indent << "Batch Size: " << this->BatchSize << "\n";
 }
 

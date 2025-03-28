@@ -74,7 +74,7 @@ protected:
 
   // The current iterator position.
   vtkCollectionElement* Element;
-
+  size_t CurrentIndex;
   vtkObject* GetObjectInternal();
 
 private:

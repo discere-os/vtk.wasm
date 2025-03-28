@@ -18,6 +18,7 @@
 
 #ifndef vtkCollection_h
 #define vtkCollection_h
+#include <vector>
 
 #include "vtkCommonCoreModule.h" // For export macro
 #include "vtkObject.h"
@@ -110,7 +111,7 @@ public:
    * Initialize the traversal of the collection. This means the data pointer
    * is set at the beginning of the list.
    */
-  void InitTraversal() { this->Current = this->Top; }
+  void InitTraversal() {   this->Current = 0; }
 
   /**
    * A reentrant safe way to iterate through a collection.
@@ -154,13 +155,13 @@ public:
 protected:
   vtkCollection();
   ~vtkCollection() override;
-
+  std::vector<vtkCollectionElement*> collectionElements;
   virtual void RemoveElement(vtkCollectionElement* element, vtkCollectionElement* previous);
   virtual void DeleteElement(vtkCollectionElement*);
   int NumberOfItems;
   vtkCollectionElement* Top;
   vtkCollectionElement* Bottom;
-  vtkCollectionElement* Current;
+  size_t Current = 0;
 
   friend class vtkCollectionIterator;
 
@@ -174,17 +175,14 @@ private:
 
 inline vtkObject* vtkCollection::GetNextItemAsObject()
 {
-  vtkCollectionElement* elem = this->Current;
-
-  if (elem != nullptr)
-  {
-    this->Current = elem->Next;
-    return elem->Item;
-  }
-  else
+  if (Current >= collectionElements.size())
   {
     return nullptr;
   }
+
+  vtkObject* item = collectionElements[Current]->Item;
+  Current++;
+  return item;
 }
 
 inline vtkObject* vtkCollection::GetNextItemAsObject(void*& cookie)

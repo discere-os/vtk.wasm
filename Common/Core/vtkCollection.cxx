@@ -19,7 +19,7 @@ vtkCollection::vtkCollection()
   this->NumberOfItems = 0;
   this->Top = nullptr;
   this->Bottom = nullptr;
-  this->Current = nullptr;
+  this->Current = 0;
 }
 
 // Destructor for the vtkCollection class. This removes all
@@ -43,35 +43,43 @@ void vtkCollection::DeleteElement(vtkCollectionElement* e)
 void vtkCollection::RemoveElement(vtkCollectionElement* elem, vtkCollectionElement* prev)
 {
   assert(elem);
-  if (prev)
-  {
-    prev->Next = elem->Next;
-  }
-  else
-  {
-    this->Top = elem->Next;
-  }
 
-  if (!elem->Next)
+  // Find the element in the vector
+  auto it = std::find(collectionElements.begin(), collectionElements.end(), elem);
+  if (it != collectionElements.end())
   {
-    this->Bottom = prev;
-  }
+    // Update linked list pointers
+    if (prev)
+    {
+      prev->Next = elem->Next;
+    }
+    else
+    {
+      this->Top = elem->Next;
+    }
 
-  if (this->Current == elem)
-  {
-    this->Current = elem->Next;
-  }
+    if (!elem->Next)
+    {
+      this->Bottom = prev;
+    }
 
-  this->NumberOfItems--;
-  this->DeleteElement(elem);
+    if (this->collectionElements[this->Current] == elem)
+    {
+      this->Current++;
+    }
+
+    // Remove from vector
+    collectionElements.erase(it);
+
+    this->NumberOfItems--;
+    this->DeleteElement(elem);
+  }
 }
 
 // Add an object to the bottom of the list. Does not prevent duplicate entries.
 void vtkCollection::AddItem(vtkObject* a)
 {
-  vtkCollectionElement* elem;
-
-  elem = new vtkCollectionElement;
+  vtkCollectionElement* elem = new vtkCollectionElement;
 
   if (!this->Top)
   {
@@ -87,8 +95,10 @@ void vtkCollection::AddItem(vtkObject* a)
   elem->Item = a;
   elem->Next = nullptr;
 
-  this->NumberOfItems++;
+  // Add to vector
+  collectionElements.push_back(elem);
 
+  this->NumberOfItems++;
   this->Modified();
 }
 
@@ -101,15 +111,15 @@ void vtkCollection::InsertItem(int i, vtkObject* a)
     return;
   }
 
-  vtkCollectionElement* elem;
-
-  elem = new vtkCollectionElement;
+  vtkCollectionElement* elem = new vtkCollectionElement;
   vtkCollectionElement* curr = this->Top;
 
   if (i < 0)
   {
     this->Top = elem;
     elem->Next = curr;
+    // Insert at beginning of vector
+    collectionElements.insert(collectionElements.begin(), elem);
   }
   else
   {
@@ -132,13 +142,19 @@ void vtkCollection::InsertItem(int i, vtkObject* a)
     {
       elem->Next = next;
     }
+
+    // Insert into vector at the correct position
+    auto it = std::find(collectionElements.begin(), collectionElements.end(), curr);
+    if (it != collectionElements.end())
+    {
+      collectionElements.insert(it + 1, elem);
+    }
   }
 
   a->Register(this);
   elem->Item = a;
 
   this->NumberOfItems++;
-
   this->Modified();
 }
 
@@ -147,25 +163,22 @@ void vtkCollection::InsertItem(int i, vtkObject* a)
 // in description of RemoveItem(int).
 void vtkCollection::RemoveItem(vtkObject* a)
 {
-  if (!this->Top)
+  if (!this->Top || !a)
   {
     return;
   }
 
-  vtkCollectionElement* prev = nullptr;
-  vtkCollectionElement* elem = this->Top;
-  for (int i = 0; i < this->NumberOfItems; i++)
+  // Search through vector instead of linked list
+  for (auto it = collectionElements.begin(); it != collectionElements.end(); ++it)
   {
-    if (elem->Item == a)
+    if ((*it)->Item == a)
     {
+      vtkCollectionElement* elem = *it;
+      vtkCollectionElement* prev = (it == collectionElements.begin()) ? nullptr : *(it - 1);
+
       this->RemoveElement(elem, prev);
       this->Modified();
       return;
-    }
-    else
-    {
-      prev = elem;
-      elem = elem->Next;
     }
   }
 }
@@ -179,9 +192,11 @@ void vtkCollection::RemoveAllItems()
     return;
   }
 
-  while (this->NumberOfItems)
+  // Remove all elements from the vector
+  while (!collectionElements.empty())
   {
-    this->RemoveElement(this->Top, nullptr);
+    vtkCollectionElement* elem = collectionElements.back();
+    this->RemoveElement(elem, (collectionElements.size() > 1) ? collectionElements[collectionElements.size() - 2] : nullptr);
   }
 
   this->Modified();
@@ -191,21 +206,17 @@ void vtkCollection::RemoveAllItems()
 // object was not found.
 int vtkCollection::IndexOfFirstOccurence(vtkObject* a)
 {
-  if (!this->Top)
+  if (collectionElements.empty())
   {
     return -1;
   }
 
-  vtkCollectionElement* elem = this->Top;
-  for (int i = 0; i < this->NumberOfItems; i++)
+  // Search through vector instead of linked list
+  for (size_t i = 0; i < collectionElements.size(); ++i)
   {
-    if (elem->Item == a)
+    if (collectionElements[i]->Item == a)
     {
-      return i;
-    }
-    else
-    {
-      elem = elem->Next;
+      return static_cast<int>(i);
     }
   }
 
@@ -216,21 +227,17 @@ int vtkCollection::IndexOfFirstOccurence(vtkObject* a)
 // object was not found.
 int vtkCollection::IsItemPresent(vtkObject* a)
 {
-  if (!this->Top)
+  if (collectionElements.empty())
   {
     return 0;
   }
 
-  vtkCollectionElement* elem = this->Top;
-  for (int i = 0; i < this->NumberOfItems; i++)
+  // Search through vector instead of linked list
+  for (size_t i = 0; i < collectionElements.size(); ++i)
   {
-    if (elem->Item == a)
+    if (collectionElements[i]->Item == a)
     {
-      return i + 1;
-    }
-    else
-    {
-      elem = elem->Next;
+      return static_cast<int>(i + 1);
     }
   }
 
@@ -248,57 +255,24 @@ void vtkCollection::PrintSelf(ostream& os, vtkIndent indent)
 // of range
 vtkObject* vtkCollection::GetItemAsObject(int i)
 {
-  vtkCollectionElement* elem = this->Top;
-
-  if (i < 0)
+  if (i < 0 || i >= this->NumberOfItems)
   {
     return nullptr;
   }
 
-  if (i == this->NumberOfItems - 1)
-  {
-    // optimize for the special case where we're looking for the last elem
-    elem = this->Bottom;
-  }
-  else
-  {
-    while (elem != nullptr && i > 0)
-    {
-      elem = elem->Next;
-      i--;
-    }
-  }
-  if (elem != nullptr)
-  {
-    return elem->Item;
-  }
-  else
-  {
-    return nullptr;
-  }
+  return collectionElements[i]->Item;
 }
 
 // Replace the i'th item in the collection with a
 void vtkCollection::ReplaceItem(int i, vtkObject* a)
 {
-  vtkCollectionElement* elem;
-
   if (i < 0 || i >= this->NumberOfItems)
   {
     return;
   }
 
-  elem = this->Top;
-  if (i == this->NumberOfItems - 1)
-  {
-    elem = this->Bottom;
-  }
-  else
-  {
-    for (int j = 0; j < i; j++, elem = elem->Next)
-    {
-    }
-  }
+  // Direct vector access instead of linked list traversal
+  vtkCollectionElement* elem = collectionElements[i];
 
   // Take care of reference counting
   if (elem->Item != nullptr)
@@ -307,7 +281,6 @@ void vtkCollection::ReplaceItem(int i, vtkObject* a)
   }
   a->Register(this);
 
-  // j == i
   elem->Item = a;
 
   this->Modified();
@@ -320,20 +293,14 @@ void vtkCollection::ReplaceItem(int i, vtkObject* a)
 // element being removed, have it point to then next element in the list.
 void vtkCollection::RemoveItem(int i)
 {
-  vtkCollectionElement *elem, *prev;
-
   if (i < 0 || i >= this->NumberOfItems)
   {
     return;
   }
 
-  elem = this->Top;
-  prev = nullptr;
-  for (int j = 0; j < i; j++)
-  {
-    prev = elem;
-    elem = elem->Next;
-  }
+  // Direct vector access
+  vtkCollectionElement* elem = collectionElements[i];
+  vtkCollectionElement* prev = (i > 0) ? collectionElements[i-1] : nullptr;
 
   this->RemoveElement(elem, prev);
   this->Modified();
@@ -350,7 +317,8 @@ vtkCollectionIterator* vtkCollection::NewIterator()
 void vtkCollection::ReportReferences(vtkGarbageCollector* collector)
 {
   this->Superclass::ReportReferences(collector);
-  for (vtkCollectionElement* elem = this->Top; elem; elem = elem->Next)
+  // Use vector iteration instead of linked list
+  for (auto& elem : collectionElements)
   {
     vtkGarbageCollectorReport(collector, elem->Item, "Element");
   }

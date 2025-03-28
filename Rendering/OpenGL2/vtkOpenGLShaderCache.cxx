@@ -14,8 +14,10 @@
 #include <chrono>
 
 #include "vtksys/MD5.h"
+#include "xxhash.h"
 
-auto gTotalTime = std::chrono::duration<double, std::milli>(0);
+#include "vtkStringToken.h"
+auto gTotalTime = std::chrono::duration<double, std::micro>(0);
 int gCount = 0;
 
 
@@ -244,7 +246,7 @@ static inline uint32_t murmur_32_scramble(uint32_t k) {
 }
 uint32_t murmur3_32(const uint8_t* key, size_t len, uint32_t seed)
 {
-uint32_t h = seed;
+  uint32_t h = seed;
   uint32_t k;
   /* Read in groups of 4. */
   for (size_t i = len >> 2; i; i--) {
@@ -267,13 +269,13 @@ uint32_t h = seed;
   // we use. Swaps only apply when the memory is copied in a chunk.
   h ^= murmur_32_scramble(k);
   /* Finalize. */
-h ^= len;
-h ^= h >> 16;
-h *= 0x85ebca6b;
-h ^= h >> 13;
-h *= 0xc2b2ae35;
-h ^= h >> 16;
-return h;
+  h ^= len;
+  h ^= h >> 16;
+  h *= 0x85ebca6b;
+  h ^= h >> 13;
+  h *= 0xc2b2ae35;
+  h ^= h >> 16;
+  return h;
 }
 
 VTK_ABI_NAMESPACE_BEGIN
@@ -293,7 +295,7 @@ public:
   void ComputeMD5(std::initializer_list<const char*> contents, std::string& hash)
   {
     auto start = std::chrono::high_resolution_clock::now();
-#if 1 // md5 case
+#if 0 // md5 case
     unsigned char digest[16];
     char md5Hash[33];
     md5Hash[32] = '\0';
@@ -340,15 +342,45 @@ public:
     char murmurHash[33];
     snprintf(murmurHash, sizeof(murmurHash), "%08x%08x%08x%08x", result[0], result[1], result[2], result[3]);
     hash = murmurHash;
-#endif
+  #elif 0 //xxhash128
+    XXH128_hash_t result;
+    XXH128_canonical_t canonical;
 
+    XXH3_state_t* state = XXH3_createState();
+    XXH3_128bits_reset(state);
+
+    for (const auto& content : contents)
+    {
+      if (content)
+      {
+        XXH3_128bits_update(state, content, strlen(content));
+      }
+    }
+
+    result = XXH3_128bits_digest(state);
+    XXH3_freeState(state);
+    XXH128_canonicalFromHash(&canonical, result);
+    char xxHash[33];
+    snprintf(xxHash, sizeof(xxHash), "%08x%08x%08x%08x", canonical.digest[0], canonical.digest[1], canonical.digest[2], canonical.digest[3]);
+    hash = xxHash;
+  #elif 1
+    vtkStringToken::Hash combinedHash = 0;
+    for(const auto& content : contents)
+    {
+        vtkStringToken token(content);
+        combinedHash ^= token.GetId();
+    }
+    char hashBuffer[9];
+    snprintf(hashBuffer, sizeof(hashBuffer), "%08x", combinedHash);
+    hash = hashBuffer;
+#endif
     auto end = std::chrono::high_resolution_clock::now();
     
-    std::chrono::duration<double, std::milli> duration = end - start;
+    std::chrono::duration<double, std::micro> duration = end - start;
     gTotalTime += duration;
     gCount++;
     double averageTime = gTotalTime.count() / gCount;
-    std::cout << "Average time taken for ComputeMD5: " << averageTime << " milli seconds" << std::endl;
+    std::cout << "Average time taken for ComputeMD5: " << averageTime << " micro seconds" << std::endl;
   }
 };
 

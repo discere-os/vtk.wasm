@@ -208,6 +208,7 @@
             - build/CMakeFiles/CMakeOutput.log
             - build/CMakeFiles/rules.ninja
             - build/install
+            - build/build.ninja
             - compile_output.log
 
 .sphinx_artifacts:

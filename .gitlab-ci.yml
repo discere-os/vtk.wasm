@@ -2759,9 +2759,10 @@ windows-x86_64-java8:build:
         - .cmake_build_java_windows
         - .windows_builder_tags
         - .cmake_maven_artifacts
-        - .weekly_upload_only
+        - .run_manually
     variables:
         VTK_JAVA_VERSION: 8
+        CMAKE_BUILD_TYPE: Debug
     timeout: 4 hours
     needs: []
 
@@ -2771,9 +2772,10 @@ windows-x86_64-java11:build:
         - .cmake_build_java_windows
         - .windows_builder_tags
         - .cmake_maven_artifacts
-        - .weekly_upload_only
+        - .run_manually
     variables:
         VTK_JAVA_VERSION: 11
+        CMAKE_BUILD_TYPE: Debug
     timeout: 4 hours
     needs: []
 

@@ -883,6 +883,7 @@
         - linux-x86_64
         - docker
         - build
+        - vtk
 
     script:
         - dnf install -y --setopt=install_weak_deps=False git-core git-lfs wget xz zip
@@ -900,6 +901,7 @@
         - linux-x86_64
         - docker
         - build
+        - vtk
 
     script:
         - 'version="$( echo "$CI_COMMIT_TAG" | sed -e "s/^v//" )"'

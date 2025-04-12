@@ -319,6 +319,16 @@ public:
    */
   bool IsAnyHandleSelected() { return (this->PickedAxis != -1) && (this->PickedDir != -1); }
 
+  /**
+   * Change colors of CameraOrientationWidget handles
+   *    xyzPlusBgColor[3][3] : colors of '+' handles
+   *    xyzMinusBgColor[3][3] : colors of '-' handles
+   * syntax: SetColor({{Rx, Gx, Bx}, {Ry, Gy, By}, {Rz, Gz, Bz}}, {{R-x, G-x, B-x}, {R-y, G-y, B-y},
+   * {R-z, G-z, B-z}}) Representation of vtkCameraOrientationWidget can be accessed by
+   * vtkCameraOrientationWidget->GetRepresentation()
+   */
+  void SetColor(double xyzPlusBgColor[3][3], double xyzMinusBgColor[3][3]);
+
 protected:
   vtkCameraOrientationRepresentation();
   ~vtkCameraOrientationRepresentation() override;

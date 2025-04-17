@@ -1,0 +1,239 @@
+// SPDX-FileCopyrightText: Copyright (c) Ken Martin, Will Schroeder, Bill Lorensen
+// SPDX-License-Identifier: BSD-3-Clause
+
+// Description
+// This test creates multiple random circles (in an xy-image) with different
+// region ids, and then produces sampled points from the image. Using the
+// vtkVoronoi2D class, a Voronoi tessellation is then produced.
+
+#include "vtkActor.h"
+#include "vtkCellData.h"
+#include "vtkFeatureEdges.h"
+#include "vtkIdTypeArray.h"
+#include "vtkImageData.h"
+#include "vtkIntArray.h"
+#include "vtkLabeledImagePointSampler.h"
+#include "vtkMath.h"
+#include "vtkNew.h"
+#include "vtkOutlineFilter.h"
+#include "vtkPointData.h"
+#include "vtkPoints.h"
+#include "vtkPolyData.h"
+#include "vtkPolyDataMapper.h"
+#include "vtkPolyDataWriter.h"
+#include "vtkProperty.h"
+#include "vtkRegressionTestImage.h"
+#include "vtkRenderWindow.h"
+#include "vtkRenderWindowInteractor.h"
+#include "vtkRenderer.h"
+#include "vtkSMPTools.h"
+#include "vtkSurfaceNets3D.h"
+#include "vtkTesting.h"
+#include "vtkTimerLog.h"
+#include "vtkVoronoi2D.h"
+
+namespace
+{
+
+  struct Circle
+  {
+    int RegionId;
+    double Center[3];
+    double Radius;
+    Circle(int rid, double x, double y, double r)
+      : RegionId(rid)
+      , Center{ x, y, 0.0 }
+      , Radius(r)
+    {
+    }
+
+    // Label pixels within circle
+    void LabelPixels(vtkImageData* image)
+    {
+      int dims[3];
+      image->GetDimensions(dims);
+      vtkIdType numPts = image->GetNumberOfPoints();
+      assert(numPts == (dims[0] * dims[1] * dims[2]));
+
+      vtkDataArray* scalars = image->GetPointData()->GetScalars();
+      int* sPtr = vtkIntArray::FastDownCast(scalars)->GetPointer(0);
+
+      double R2 = (this->Radius * this->Radius);
+      // Make the circle sampling a little faster
+      vtkSMPTools::For(0, numPts,
+        [this, &image, &R2, &sPtr](vtkIdType ptId, vtkIdType endPtId)
+        {
+          double d2, x[3];
+          int* s = sPtr + ptId;
+          for (; ptId < endPtId; ++ptId, ++s)
+          {
+            image->GetPoint(ptId, x);
+            d2 = vtkMath::Distance2BetweenPoints(x, this->Center);
+            if (d2 <= R2)
+            {
+              *s = this->RegionId;
+            }
+         }
+      }); // end lambda
+    }     // Label pixels
+  };      // Circle
+
+} // anonymous
+
+int TestLabeledImagePointSampler3(int argc, char* argv[])
+{
+  // Create an xy image
+  bool debug = false;
+  int numCircles = 1;
+  const int DIM = 131;
+  int dims[3] = { 2*DIM+1, DIM, 1};
+
+  double xRange[2] = { -4, 4 };
+  double yRange[2] = { -2, 2 };
+  double zRange[2] = {  0, 0 };
+  double rRange[2] = { 0.2, 0.75 };
+
+  double spacing[3];
+  spacing[0] = (xRange[1] - xRange[0]) / static_cast<double>(dims[0] - 1);
+  spacing[1] = (yRange[1] - yRange[0]) / static_cast<double>(dims[1] - 1);
+  spacing[2] = 0.0;
+  double minSpacing = (spacing[0] < spacing[1] ? spacing[0] : spacing[1]);
+
+  vtkNew<vtkImageData> image;
+  image->SetDimensions(dims);
+  image->SetOrigin(xRange[0], yRange[0], zRange[0]);
+  image->SetSpacing(spacing);
+  image->AllocateScalars(VTK_INT, 1);
+  vtkIntArray* scalars = vtkIntArray::FastDownCast(image->GetPointData()->GetScalars());
+  int* sPtr = scalars->GetPointer(0);
+  vtkSMPTools::Fill(sPtr, sPtr + image->GetNumberOfPoints(), VTK_INT_MAX);
+
+  // Generate the circles
+  std::vector<Circle> circles;
+  for (int rid = 0; rid < numCircles; ++rid)
+  {
+    double x = vtkMath::Random(xRange[0], xRange[1]);
+    double y = vtkMath::Random(yRange[0], yRange[1]);
+    double r = vtkMath::Random(rRange[0], rRange[1]);
+    circles.emplace_back(Circle(rid + 1, x, y, r));
+  }
+
+  if ( debug )
+  {
+    Circle dCircle(1,0,0,.125);
+    dCircle.LabelPixels(image);
+  }
+  else
+  {
+    // Populate the image. This sets region ids within the circles.
+    for (auto& sItr : circles)
+    {
+      sItr.LabelPixels(image);
+    }
+  }
+
+  // Time processing
+  vtkNew<vtkTimerLog> timer;
+
+  // Sampled points
+  vtkNew<vtkLabeledImagePointSampler> sampler;
+  sampler->SetInputData(image);
+  sampler->GenerateLabels(numCircles, 1, numCircles);
+  sampler->SetDensityDistributionToExponential();
+  //  sampler->SetDensityDistributionToLinear();
+  sampler->SetN(2);
+  sampler->SetOutputTypeToLabeledPoints();
+  sampler->SetOutputTypeToUnlabeledPoints();
+  //  sampler->SetOutputTypeToAllPoints();
+  sampler->GenerateVertsOn();
+  sampler->RandomizeOff();
+  sampler->JitterOn();
+  sampler->JitterRadiusIsAbsoluteOn();
+  sampler->SetJitterRadius(0.001);
+
+  timer->StartTimer();
+  sampler->Update();
+  timer->StopTimer();
+  auto time = timer->GetElapsedTime();
+  cout << "Time to sample data: " << time << "\n";
+
+  // Voronoi tessellation
+  vtkNew<vtkVoronoi2D> vor;
+  vor->SetInputConnection(sampler->GetOutputPort());
+  vor->SetGenerateCellScalarsToRandom();
+  //  vor->SetGenerateCellScalarsToRegionIds();
+  vor->SetOutputTypeToVoronoi();
+
+  timer->StartTimer();
+  vor->Update();
+  timer->StopTimer();
+  time = timer->GetElapsedTime();
+  cout << "Time to Voronoi data: " << time << "\n";
+  cout << "\tNumber of threads used: " << vor->GetNumberOfThreadsUsed() << "\n";
+
+  // Edges
+  vtkNew<vtkFeatureEdges> feats;
+  feats->SetInputConnection(vor->GetOutputPort());
+  feats->ExtractAllEdgeTypesOff();
+  feats->BoundaryEdgesOn();
+  feats->NonManifoldEdgesOn();
+
+  vtkNew<vtkPolyDataMapper> featsMapper;
+  featsMapper->SetInputConnection(feats->GetOutputPort());
+  featsMapper->ScalarVisibilityOff();
+
+  vtkNew<vtkActor> featsActor;
+  featsActor->SetMapper(featsMapper);
+  featsActor->GetProperty()->SetColor(0, 1, 0);
+
+  vtkNew<vtkPolyDataMapper> mapper;
+  mapper->SetInputConnection(sampler->GetOutputPort());
+  mapper->SetInputConnection(vor->GetOutputPort());
+  mapper->SetScalarRange(1, numCircles + 1);
+  mapper->SetScalarRange(0,64);
+  mapper->SetScalarModeToUseCellData();
+  mapper->ScalarVisibilityOn();
+
+  vtkNew<vtkActor> actor;
+  actor->SetMapper(mapper);
+  actor->GetProperty()->SetColor(1, 1, 1);
+  actor->GetProperty()->SetPointSize(2);
+
+  // Report some stats
+  sampler->Update();
+  cout << "\tNumber of input Voroni points: " << sampler->GetOutput()->GetNumberOfPoints() << "\n";
+  cout << "\tNumber of output Voronoi points: " << vor->GetOutput()->GetNumberOfPoints() << "\n";
+  cout << "\tNumber of output Voronoi cells: " << vor->GetOutput()->GetNumberOfCells() << "\n";
+
+  // Bounding box
+  vtkNew<vtkOutlineFilter> outline;
+  outline->SetInputData(image);
+
+  vtkNew<vtkPolyDataMapper> outlineMapper;
+  outlineMapper->SetInputConnection(outline->GetOutputPort());
+
+  vtkNew<vtkActor> outlineActor;
+  outlineActor->SetMapper(outlineMapper);
+
+  vtkNew<vtkRenderer> ren;
+  ren->AddActor(actor);
+  //  ren->AddActor(featsActor);
+  ren->AddActor(outlineActor);
+
+  vtkNew<vtkRenderWindow> renWin;
+  renWin->SetSize(400, 400);
+  renWin->AddRenderer(ren);
+
+  vtkNew<vtkRenderWindowInteractor> iren;
+  iren->SetRenderWindow(renWin);
+
+  ren->ResetCamera();
+  renWin->Render();
+
+  int retVal = vtkRegressionTestImage(renWin);
+  if (retVal == vtkRegressionTester::DO_INTERACTOR)
+  {
+    iren->Start();
+  }
+  return !retVal;
+}

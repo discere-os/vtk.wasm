@@ -1475,6 +1475,7 @@ struct VHull
             numClips++;
           }
         } // process all points in requested shell
+        initQuery = false;
       }
       else // Subsequent passes
       {
@@ -1498,7 +1499,6 @@ struct VHull
 
       // After the initial request FindNPointsInShell(), we can start
       // checking search against the circumflower and Voronoi flower.
-      initQuery = false;
       circumFlower2 = this->Metric.UpdateCircumFlower(this->VP0);
 
       // See if circumflower radius is less then radius of shell request; if so, the

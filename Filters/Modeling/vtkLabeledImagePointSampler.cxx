@@ -30,6 +30,14 @@ vtkStandardNewMacro(vtkLabeledImagePointSampler);
 //------------------------------------------------------------------------------
 namespace // anonymous
 {
+
+// Type of input image
+enum InputImageType
+{
+  XYSLICE = 0,
+  VOLUME = 1
+};
+
 // Determine if an integer number x is a power of y. Specialized for this
 // filter.
 unsigned int IsPower(unsigned int x, unsigned y)
@@ -63,7 +71,7 @@ unsigned int IsMultiple(unsigned int x, unsigned y)
   }
   else
   {
-    double r = (x / y);
+    double r = static_cast<double>(x) / static_cast<double>(y);
     return static_cast<unsigned int>(r == std::floor(r));
   }
 }
@@ -74,7 +82,7 @@ unsigned int IsMultiple(unsigned int x, unsigned y)
 struct VIndex
 {
   int EdgeType;          // the type of edge: x, y, or z
-  vtkIdType Dims[3];     // the dimensions of the volume
+  vtkIdType Dims[3];     // the dimensions of the volume or xy image
   vtkIdType Incr;        // depending on the edge type, the index increment
   vtkIdType SliceOffset; // size of a z-slice
   vtkIdType Idx;         // the i-j-k index of the volume
@@ -96,7 +104,7 @@ struct VIndex
     this->Dims[0] = dims[0];
     this->Dims[1] = dims[1];
     this->Dims[2] = dims[2];
-    this->SliceOffset = dims[0] * dims[1];
+    this->SliceOffset = (dims[2]<=1 ? 0 : dims[0] * dims[1]);
 
     switch (this->EdgeType)
     {
@@ -119,7 +127,7 @@ struct VIndex
   // Initialize() is called first.
   vtkIdType Begin(int i, int j, int k)
   {
-    this->Idx = i + j * this->Dims[0] + k * SliceOffset;
+    this->Idx = i + (j*this->Dims[0]) + (k*SliceOffset);
     return this->Idx;
   }
 
@@ -236,11 +244,6 @@ struct ProcessEdge
   // Assign a distance value to the current voxel id.
   void AssignDistance(unsigned int dist, unsigned int* dPtr)
   {
-    // Volume initialized with VTK_INT_MAX
-    if (dist == VTK_INT_MAX)
-    {
-      return;
-    }
     // Take the lesser of the values.
     if (dist < *dPtr)
     {
@@ -252,11 +255,10 @@ struct ProcessEdge
   // distance.
   unsigned int IncrementDistance(unsigned int dist, unsigned int* dPtr)
   {
-    if (dist == VTK_INT_MAX)
+    if (dist < VTK_INT_MAX)
     {
-      return VTK_INT_MAX;
+      ++dist;
     }
-    ++dist;
     dist = (dist < *dPtr ? dist : *dPtr);
     return dist;
   }
@@ -286,28 +288,28 @@ struct ProcessEdge
 
     // Keep track of left/right region ids and distances.
     int ridL, ridR;
-    unsigned int *dLPtr, *dRPtr;
+    unsigned int dist, *dLPtr, *dRPtr;
     bool isLabelL, isLabelR;
 
     // Forward and backward iteration over each edge
     int numVoxels = vL.GetNumVoxelsAlongEdge();
     for (; edgeId < endEdgeId; ++edgeId)
     {
-      // Setup for forward iteration, in the vL -> vR direction.  Traverse
-      // the edge, setting distance values depending on region boundaries
-      // and the results of previous edge passes.
+      // Setup for forward and backward iterations. Traverse the edge,
+      // setting distance values depending on region boundaries and the
+      // results of previous edge passes.
       vR.Begin(edgeId);
       ridR = this->GetRegionId(vR);
       isLabelR = lMap->IsLabelValue(ridR);
       dRPtr = this->GetDistancePtr(vR);
-      unsigned int dist = VTK_INT_MAX;
+      dist = VTK_INT_MAX; //initial distance on forward iteration
       this->AssignDistance(dist, dRPtr);
 
       for (int idx = 0; idx < (numVoxels - 1); ++idx)
       {
-        // Forward advance along the edge. Forward iteration sets the distance=1
-        // on either side of region boundaries. It also forward propagates the
-        // distance.
+        // Forward advance along the edge (vL->vR direction). Forward iteration
+        // sets the distance=1 on either side of region boundaries. It also forward
+        // propagates the distance.
         vL = vR;
         ++vR;
         ridL = ridR;
@@ -316,23 +318,22 @@ struct ProcessEdge
         isLabelR = lMap->IsLabelValue(ridR);
         dLPtr = dRPtr;
         dRPtr = this->GetDistancePtr(vR);
-        dist = this->IncrementDistance(dist, dRPtr);
 
-        // See if we are stradding a region boundary, and mark accordingly.
+        // See if we are straddling a region boundary, and mark accordingly.
         if (ridL != ridR && (isLabelL || isLabelR))
         {
-          *dLPtr = 1;
-          *dRPtr = 1;
           dist = 1;
+          *dLPtr = dist;
+          *dRPtr = dist;
         }
         else
         {
-          this->AssignDistance(dist, dRPtr);
           dist = this->IncrementDistance(dist, dRPtr);
+          this->AssignDistance(dist, dRPtr);
         }
       }
 
-      // Setup for backward iteration, in the vL <- vR direction.
+      // Setup for backward iteration, in the vL<-vR direction.
       vL.End(edgeId);
       dLPtr = this->GetDistancePtr(vL);
       dist = *dLPtr;
@@ -399,7 +400,8 @@ void ProcessZEdges(
 // point or not.
 struct MarkVoxels
 {
-  int Dims[3]; // input volume dimensions
+  int ImageType;        // volume or xyslice
+  int Dims[3];          // input volume dimensions
   vtkIdType Slice;
   unsigned int* Dists;
   const int* RegionIds;
@@ -435,6 +437,7 @@ struct MarkVoxels
     this->Randomize = this->Filter->GetRandomize();
     this->Filter->GetRandomProbabilityRange(this->RandomRange);
 
+    this->ImageType = (dims[2]<=1 ? XYSLICE : VOLUME);
     this->Slice = this->Dims[0] * this->Dims[1];
   }
 
@@ -465,7 +468,7 @@ struct MarkVoxels
       localGen.Seed(edgeId);
 
       int j = edgeId % this->Dims[1];
-      int k = edgeId / this->Dims[1];
+      int k = (this->ImageType == XYSLICE ? 0 : edgeId / this->Dims[1]);
       int startVoxId = j * this->Dims[0] + k * this->Slice;
 
       // Run along x-edge
@@ -486,13 +489,16 @@ struct MarkVoxels
         }
 
         // Prefilter with probability distribution
-        double pThresh = 1.0 / static_cast<double>(this->Dists[voxId]);
-        pThresh = (pThresh < pRange[0] ? pRange[0] : (pThresh > pRange[1] ? pRange[1] : pThresh));
-
-        if (localGen.Next() > pThresh)
+        if ( this->Randomize )
         {
-          this->Dists[voxId] = 0;
-          continue;
+          double pThresh = 1.0 / static_cast<double>(this->Dists[voxId]);
+          pThresh = (pThresh < pRange[0] ? pRange[0] : (pThresh > pRange[1] ? pRange[1] : pThresh));
+
+          if (localGen.Next() > pThresh)
+          {
+            this->Dists[voxId] = 0;
+            continue;
+          }
         }
 
         // Evaluate distribution function
@@ -593,6 +599,7 @@ struct CountPoints
 // over each x-edge.
 struct GeneratePoints
 {
+  int ImageType;           // 3D volume, 2D x-y slice
   int Dims[3];             // input volume dimensions
   double Origin[3];        // input volume origin
   double Spacing[3];       // input volume spacing
@@ -622,6 +629,7 @@ struct GeneratePoints
     , OutPts(outPts)
     , OutputRegionIds(outRegionIds)
   {
+    this->ImageType = (dims[2]<=1 ? XYSLICE : VOLUME);
     this->Slice = this->Dims[0] * this->Dims[1];
   }
 
@@ -644,7 +652,7 @@ struct GeneratePoints
     {
       // Get pointers to the beginning of the current x-edge data.
       int j = edgeId % this->Dims[1];
-      int k = edgeId / this->Dims[1];
+      int k = (this->ImageType == XYSLICE ? 0 : edgeId / this->Dims[1]);
       dists = this->Distances + j * this->Dims[0] + k * this->Slice;
       rids = this->RegionIds + j * this->Dims[0] + k * this->Slice;
 
@@ -671,7 +679,14 @@ struct GeneratePoints
           xOut[2] = origin[2] + k * spacing[2];
           if (jitter)
           {
-            vtkJitterPoints::JitterXYZ(xOut, xOut, radius, localGen);
+            if ( this->ImageType == XYSLICE )
+            {
+              vtkJitterPoints::JitterXY(xOut, xOut, radius, localGen);
+            }
+            else
+            {
+              vtkJitterPoints::JitterXYZ(xOut, xOut, radius, localGen);
+            }
           }
           *ridsOut = *(rids + i);
           xOut += 3;
@@ -824,7 +839,7 @@ int vtkLabeledImagePointSampler::RequestData(
   }
   int* regionIds = rIds->GetPointer(0);
 
-  // Determine the extent, make sure it's a volume
+  // Determine the extent, make sure it's a volume or an x-y plane
   int* inExt = input->GetExtent();
   int exExt[6];
   inInfo->Get(vtkStreamingDemandDrivenPipeline::UPDATE_EXTENT(), exExt);
@@ -839,9 +854,9 @@ int vtkLabeledImagePointSampler::RequestData(
       exExt[2 * i + 1] = inExt[2 * i + 1];
     }
   }
-  if (exExt[0] >= exExt[1] || exExt[2] >= exExt[3] || exExt[4] >= exExt[5])
+  if (exExt[0] >= exExt[1] || exExt[2] >= exExt[3])
   {
-    vtkDebugMacro(<< "Filter requires 3D data");
+    vtkDebugMacro(<< "Filter requires 3D volume data or XY image");
     return 0;
   }
   // We'll need the volume origin and spacing later.
@@ -854,7 +869,7 @@ int vtkLabeledImagePointSampler::RequestData(
   dims[0] = exExt[1] - exExt[0] + 1;
   dims[1] = exExt[3] - exExt[2] + 1;
   dims[2] = exExt[5] - exExt[4] + 1;
-  vtkIdType numVoxels = dims[0] * dims[2] * dims[2];
+  vtkIdType numVoxels = dims[0] * dims[1] * dims[2];
 
   // Distances from region boundaries are large to begin with, and adjusted
   // down as edges are processed.
@@ -867,7 +882,10 @@ int vtkLabeledImagePointSampler::RequestData(
   // distances from region boundaries.
   ProcessXEdges(dims, regionIds, dists, this);
   ProcessYEdges(dims, regionIds, dists, this);
-  ProcessZEdges(dims, regionIds, dists, this);
+  if ( dims[2] > 1 ) // check if a xyslice or a volume
+  {
+    ProcessZEdges(dims, regionIds, dists, this);
+  }
 
   // Now we are ready to generate output points. We first mark the voxels
   // which will produce output points, count the number of resulting points,

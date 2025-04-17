@@ -5,14 +5,14 @@
  * @brief   produce sampled points from segmented volume
  *
  * vtkLabeledImagePointSampler is a utility filter that produces points from
- * a labeled input 3D volume. This can be used to reduce the overall size of
- * the data, and/or convert data (from a 3D volume to vtkPointSet) for
- * filters like vtkGeneralizedSurfaceNets3D which requires points. The
- * required input volume data is a integer region id point data array (i.e.,
- * the labels).  (The filter is akin to dividing cubes, which is a way to
- * represent contours with point clouds.) The output of the filter is
- * represented by the vtkPointSet subclass vtkPolyData containing a list of
- * points, and a point data array identifying the region from which each
+ * a labeled input 3D volume or 2D xy image. This can be used to reduce the
+ * overall size of the data, and/or convert data (from a segmented image to
+ * sampled vtkPointSet) for filters like vtkGeneralizedSurfaceNets3D which
+ * requires points. The required input volume data is a integer region id
+ * point data array (i.e., the labels).  (The filter is akin to dividing cubes,
+ * which is a way to represent contours with point clouds.) The output of the
+ * filter is represented by the vtkPointSet subclass vtkPolyData containing a
+ * list of points, and a point data array identifying the region from which each
  * point is generated.
  *
  * The filter produces points in an adaptive manner, more dense near

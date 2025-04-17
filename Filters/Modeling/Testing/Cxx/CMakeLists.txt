@@ -3,6 +3,7 @@ vtk_add_test_cxx(vtkFiltersModelingCxxTests tests
   TestDijkstraGraphGeodesicPath.cxx,NO_DATA,NO_VALID,NO_OUTPUT
   TestLabeledImagePointSampler.cxx
   TestLabeledImagePointSampler2.cxx
+  TestLabeledImagePointSampler3.cxx
   TestLinearCellExtrusion.cxx
   TestNamedColorsIntegration.cxx
   TestPolyDataPointSampler.cxx

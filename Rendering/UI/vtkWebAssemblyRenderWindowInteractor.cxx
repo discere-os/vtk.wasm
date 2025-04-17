@@ -505,13 +505,67 @@ void vtkWebAssemblyRenderWindowInteractor::ProcessEvent(int type, const std::uin
     case EMSCRIPTEN_EVENT_WHEEL:
     {
       auto emEvent = reinterpret_cast<const EmscriptenWheelEvent*>(event);
-      this->SetEventInformationFlipY(emEvent->mouse.targetX, emEvent->mouse.targetY,
-        emEvent->mouse.ctrlKey, emEvent->mouse.shiftKey);
-      this->SetAltKey(emEvent->mouse.altKey);
-      this->InvokeEvent(emEvent->deltaY < 0 ? vtkCommand::MouseWheelForwardEvent
-                                            : vtkCommand::MouseWheelBackwardEvent);
-      this->InvokeEvent(
-        emEvent->deltaX > 0 ? vtkCommand::MouseWheelRightEvent : vtkCommand::MouseWheelLeftEvent);
+      if (this->MultitouchTrackpadSupport)
+      {
+        this->SetAltKey(emEvent->mouse.altKey);
+        this->DeltaX = emEvent->deltaX;
+        this->DeltaY = emEvent->deltaY;
+        /// absDeltaY varies depending on web browsers, for actual mouse wheel increments (as
+        /// opposed to 2-finger gestures):
+        /// - chrome: 100 (v.122.0 and v.126.0.6478.127, Windows 11)
+        /// - chromium: 120 (v.122.0, CentOS 8.3 via UltraVNC)
+        /// - edge: 100 (v.122.0 and v.126.0.2592.102, Windows 11)
+        /// - firefox: 102 (v.123.0 and v.128.0, Windows 11), 114 (v.123.0, CentOS 8.3 via UltraVNC)
+        float absDeltaY = fabs(emEvent->deltaY);
+        /// If MouseWheelDeltaYStepSet, test only against MouseWheelDeltaYStep value set with
+        /// SetMouseWheelDeltaYStep
+        bool isNotMouseWheelDeltaY = (absDeltaY != this->MouseWheelDeltaYStep);
+        /// Otherwise test against known values from list above
+        if (!this->MouseWheelDeltaYStepSet)
+        {
+          isNotMouseWheelDeltaY =
+            (absDeltaY != 100.0 && absDeltaY != 102.0 && absDeltaY != 114.0 && absDeltaY != 120.0);
+        }
+        /// Pinch gestures with multitouch trackpads (with ctrlKey true as wheel event parameter)
+        if (emEvent->mouse.ctrlKey)
+        {
+          this->SetScale(-1.0 * emEvent->deltaY);
+          this->InvokeEvent(vtkCommand::PinchEvent, nullptr);
+          this->SetScale(0.0); // reset after pinch event for mouse wheel
+        }
+        /// Pan gestures with multitouch trackpads
+        else if (isNotMouseWheelDeltaY || fabs(emEvent->deltaX) != 0.0)
+        {
+          int eventPosition[2];
+          this->GetEventPosition(eventPosition);
+          eventPosition[0] += -1.0 * emEvent->deltaX;
+          eventPosition[1] += 1.0 * emEvent->deltaY;
+          this->SetEventInformation(eventPosition[0], eventPosition[1]);
+          this->InvokeEvent(vtkCommand::PanEvent, nullptr);
+        }
+        /// Actual mouse wheel
+        else
+        {
+          this->SetEventInformationFlipY(emEvent->mouse.targetX, emEvent->mouse.targetY,
+            emEvent->mouse.ctrlKey, emEvent->mouse.shiftKey);
+          this->SetAltKey(emEvent->mouse.altKey);
+          this->InvokeEvent(emEvent->deltaY < 0 ? vtkCommand::MouseWheelForwardEvent
+                                                : vtkCommand::MouseWheelBackwardEvent);
+
+          this->InvokeEvent(emEvent->deltaX > 0 ? vtkCommand::MouseWheelRightEvent
+                                                : vtkCommand::MouseWheelLeftEvent);
+        }
+      }
+      else
+      {
+        this->SetEventInformationFlipY(emEvent->mouse.targetX, emEvent->mouse.targetY,
+          emEvent->mouse.ctrlKey, emEvent->mouse.shiftKey);
+        this->SetAltKey(emEvent->mouse.altKey);
+        this->InvokeEvent(emEvent->deltaY < 0 ? vtkCommand::MouseWheelForwardEvent
+                                              : vtkCommand::MouseWheelBackwardEvent);
+        this->InvokeEvent(
+          emEvent->deltaX > 0 ? vtkCommand::MouseWheelRightEvent : vtkCommand::MouseWheelLeftEvent);
+      }
       break;
     }
     case EMSCRIPTEN_EVENT_TOUCHSTART:
@@ -555,6 +609,13 @@ void vtkWebAssemblyRenderWindowInteractor::ProcessEvent(int type, const std::uin
       vtkWarningMacro(<< "Unhandled event " << type);
       break;
   }
+}
+
+//------------------------------------------------------------------------------
+void vtkWebAssemblyRenderWindowInteractor::SetMouseWheelDeltaYStep(double step)
+{
+  this->MouseWheelDeltaYStep = step;
+  this->MouseWheelDeltaYStepSet = true;
 }
 
 //------------------------------------------------------------------------------

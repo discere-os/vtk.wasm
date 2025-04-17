@@ -65,6 +65,30 @@ public:
   void ExitCallback() override;
 
   /**
+   * Methods to activate multitouch trackpad support.
+   */
+  vtkSetMacro(MultitouchTrackpadSupport, bool);
+  vtkGetMacro(MultitouchTrackpadSupport, bool);
+  vtkBooleanMacro(MultitouchTrackpadSupport, bool);
+
+  /**
+   * Method to set and get mouse wheel deltaY step.
+   * Value varies across browsers, OS, and use of VNC.
+   */
+  void SetMouseWheelDeltaYStep(double step);
+  vtkGetMacro(MouseWheelDeltaYStep, double);
+
+  /**
+   * Method to get mouse wheel deltaX.
+   */
+  vtkGetMacro(DeltaX, double);
+
+  /**
+   * Method to get mouse wheel deltaY.
+   */
+  vtkGetMacro(DeltaY, double);
+
+  /**
    * Specify the selector of the canvas element in the DOM.
    */
   vtkGetStringMacro(CanvasSelector);
@@ -133,6 +157,13 @@ private:
   friend class vtkInternals;
   class vtkInternals;
   std::shared_ptr<vtkInternals> Internals; // the pointer is also shared with timer's callback data.
+
+  double MouseWheelDeltaYStep =
+    100.0; // mouse wheel deltaY step (varies across browsers, OS, and use of VNC)
+  bool MouseWheelDeltaYStepSet = false;   // status of mouse wheel deltaY step configuration
+  bool MultitouchTrackpadSupport = false; // status of multitouch trackpad support activation
+  double DeltaX;                          // value of mouse wheel deltaX
+  double DeltaY;                          // value of mouse wheel deltaY
 };
 
 extern "C"

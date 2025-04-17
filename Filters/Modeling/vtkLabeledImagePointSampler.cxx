@@ -611,13 +611,18 @@ struct GeneratePoints
   double JitterRadius;     // radius of jitter perturbation
   double* OutPts;          // output points
   int* OutputRegionIds;    // output region ids
+  bool MapUnlabeledPoints; // indicate whether to map unlabeled points
+  int UnlabeledPointLabel; // the label to use for unlabeled points
+  vtkLabeledImagePointSampler* Filter; // owning filter instance
 
   // For jittering points
   vtkSMPThreadLocal<vtkRandom01Range> LocalGenerator;
+  // Each thread requires its own label lookup instance.
+  vtkSMPThreadLocal<vtkLabelMapLookup<int>*> LMap;
 
   GeneratePoints(int dims[3], double origin[3], double spacing[3], unsigned int* distances,
     const int* regionIds, vtkIdType* eMD, bool jitter, double jitterRadius, double* outPts,
-    int* outRegionIds)
+    int* outRegionIds, vtkLabeledImagePointSampler* filter)
     : Dims{ dims[0], dims[1], dims[2] }
     , Origin{ origin[0], origin[1], origin[2] }
     , Spacing{ spacing[0], spacing[1], spacing[2] }
@@ -628,9 +633,23 @@ struct GeneratePoints
     , JitterRadius(jitterRadius)
     , OutPts(outPts)
     , OutputRegionIds(outRegionIds)
+    , Filter(filter)
   {
     this->ImageType = (dims[2]<=1 ? XYSLICE : VOLUME);
     this->Slice = this->Dims[0] * this->Dims[1];
+
+    this->MapUnlabeledPoints = filter->GetUnlabeledPointMapping();
+    this->UnlabeledPointLabel = filter->GetUnlabeledPointLabel();
+  }
+
+  // Initialize the processing of the thread.
+  void Initialize()
+  {
+    // Specify the segmented label set. These are used to determine if a
+    // segmented region is part of the background, or should be used to
+    // produce output points.
+    this->LMap.Local() = vtkLabelMapLookup<int>::CreateLabelLookup(
+      this->Filter->GetValues(), this->Filter->GetNumberOfLabels());
   }
 
   // Thread over x-edges.
@@ -640,6 +659,9 @@ struct GeneratePoints
     const int* rids;
     double* outPts = this->OutPts;
     int* outRIds = this->OutputRegionIds;
+    bool mapUnlabeledPoints = this->MapUnlabeledPoints;
+    int unlabeledPointLabel = this->UnlabeledPointLabel;
+    vtkLabelMapLookup<int>* lMap = this->LMap.Local();
     int* dims = this->Dims;
     double* origin = this->Origin;
     double* spacing = this->Spacing;
@@ -688,7 +710,12 @@ struct GeneratePoints
               vtkJitterPoints::JitterXYZ(xOut, xOut, radius, localGen);
             }
           }
-          *ridsOut = *(rids + i);
+          int regionId = *(rids + i);
+          if ( mapUnlabeledPoints && !lMap->IsLabelValue(regionId) )
+          {
+            regionId = unlabeledPointLabel;
+          }
+          *ridsOut = regionId;
           xOut += 3;
           ridsOut++;
           pointCount++;
@@ -696,6 +723,17 @@ struct GeneratePoints
       } // for all data along this x-edge
     }   // for all x-edges in this batch of edges
   }
+
+  // Clean up
+  void Reduce()
+  {
+    // Delete all of the label map lookups. Need auto_ptr eventually.
+    for (auto lmItr = this->LMap.begin(); lmItr != this->LMap.end(); ++lmItr)
+    {
+      delete *lmItr;
+    } // over all threads
+  }
+
 }; // GeneratePoints
 
 // Generate the output points and regions ids point data. After the
@@ -737,7 +775,7 @@ void ProducePoints(int dims[3], double origin[3], double spacing[3], bool jitter
   double* newPtsPtr = vtkDoubleArray::FastDownCast(newPts->GetData())->GetPointer(0);
   ptRegions->SetNumberOfTuples(numPts);
   GeneratePoints genPoints(dims, origin, spacing, dists, regionIds, eMD.data(), jitter,
-    jitterRadius, newPtsPtr, ptRegions->GetPointer(0));
+    jitterRadius, newPtsPtr, ptRegions->GetPointer(0), filter);
   vtkSMPTools::For(0, numXEdges, genPoints);
 
   // For rendering, a vertex cell must be generated.
@@ -766,6 +804,9 @@ void ProducePoints(int dims[3], double origin[3], double spacing[3], bool jitter
 // Construct object with a single contour value of 0.0.
 vtkLabeledImagePointSampler::vtkLabeledImagePointSampler()
 {
+  this->UnlabeledPointMapping = false;
+  this->UnlabeledPointLabel = (-100);
+
   this->DensityDistribution = vtkLabeledImagePointSampler::EXPONENTIAL;
   this->N = 2;
   this->OutputType = vtkLabeledImagePointSampler::ALL_POINTS;
@@ -938,6 +979,9 @@ void vtkLabeledImagePointSampler::PrintSelf(ostream& os, vtkIndent indent)
 
   this->Labels->PrintSelf(os, indent.GetNextIndent());
 
+  os << indent << "Unlabeled Point Mapping: "
+     << (this->UnlabeledPointMapping ? "On\n" : "Off\n");
+  os << indent << "Unlabeled Point Label: " << this->UnlabeledPointLabel << endl;
   os << indent << "Density Distribution: " << this->DensityDistribution << endl;
   os << indent << "N: " << this->N << endl;
   os << indent << "Output Type: " << this->OutputType << "n";

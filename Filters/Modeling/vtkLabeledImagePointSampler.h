@@ -7,13 +7,14 @@
  * vtkLabeledImagePointSampler is a utility filter that produces points from
  * a labeled input 3D volume or 2D xy image. This can be used to reduce the
  * overall size of the data, and/or convert data (from a segmented image to
- * sampled vtkPointSet) for filters like vtkGeneralizedSurfaceNets3D which
- * requires points. The required input volume data is a integer region id
- * point data array (i.e., the labels).  (The filter is akin to dividing cubes,
- * which is a way to represent contours with point clouds.) The output of the
- * filter is represented by the vtkPointSet subclass vtkPolyData containing a
- * list of points, and a point data array identifying the region from which each
- * point is generated.
+ * sampled vtkPointSet) for filters like vtkVoronoi2D/3D or
+ * vtkGeneralizedSurfaceNets3D which requires points. The required input
+ * image data is a integer region id point data array (i.e., the labels).
+ * (The filter is akin to dividing cubes, which is a way to represent
+ * contours with point clouds.) The output of the filter is represented by
+ * the vtkPointSet subclass vtkPolyData containing a list of points, and a
+ * point data array identifying the region from which each point is
+ * generated.
  *
  * The filter produces points in an adaptive manner, more dense near
  * segmented region boundaries, and less dense moving away from region
@@ -21,14 +22,21 @@
  * a linear density distribution, choosing every Nth point, or an exponential
  * distribution, with power N (e.g., point density reduced as a power of 2).
  *
- * Regions within the input volume are selected by specifying one or more
- * labels. Optionally, only points within labeled regions can be output.
+ * Segmented regions within the input image are identified by specifying a
+ * set of one or more values/labels. Points not in any defined (labeled)
+ * regions (e.g., background) are called unlabeled points. As expected,
+ * labeled points are generated from the input set of voxel/pixel labels.
+ * Unlabeled points can be given a "UnlabeledPointLabel" which can be used by
+ * other filters for thresholding, or for generating tessellations (e.g.,
+ * Voronoi filters). (By default, the UnlabledPointLabel is a large negative
+ * integral number.) By default, both labeled and unlabeled points are
+ * output; optionally, only points within labeled or unlabeled regions can be
+ * output.
  *
  * In some applications, it may be advantageous to randomly "jitter" the
- * generated output points. Because a volume is being sampled, it can produce
+ * generated output points. Because a image is being sampled, it can produce
  * regularly spaced points which can affect the performance and numerical
- * stability of certain filters like Voronoi and Delaunay. Use the filter
- * vtkJitterPoints to accomplish such point perturbations.
+ * stability of certain filters like Voronoi and Delaunay.
  *
  * @warning
  * This filter can produce large numbers of points. It is recommended that
@@ -41,7 +49,8 @@
  * VTK_SMP_IMPLEMENTATION_TYPE) may improve performance significantly.
  *
  * @sa
- * vtkGeneralizedSurfaceNets3D vtkJitterPoints
+ * vtkVoronoi2D vtkVoronoi2D vtkGeneralizedSurfaceNets3D vtkJitterPoints
+ * vtkFillPointCloud
  */
 
 #ifndef vtkLabeledImagePointSampler_h
@@ -65,6 +74,25 @@ public:
   static vtkLabeledImagePointSampler* New();
   vtkTypeMacro(vtkLabeledImagePointSampler, vtkPolyDataAlgorithm);
   void PrintSelf(ostream& os, vtkIndent indent) override;
+  ///@}
+
+  ///@{
+  /**
+   * These methods are used to control how output region labels are assigned
+   * to unlabeled points. By default, UnlabeledPointMapping is off, so the
+   * input image labels are used. If however, UnlabeledPointMapping is on,
+   * then the UnlabeledPointLabel is assigned to unlabeled points. (Recall
+   * that unlabeled points have input labels/values that do not exist in the
+   * specified set of labels/values). By default, the UnlabeledPointLabel is
+   * set to a negative integral number that typically denotes the point is
+   * outside of the segmented points. (Make sure that the unlabeled id is not
+   * a value in the set of labels/values or havoc may ensue).
+   */
+  vtkSetMacro(UnlabeledPointMapping, int);
+  vtkGetMacro(UnlabeledPointMapping, int);
+  vtkBooleanMacro(UnlabeledPointMapping, int);
+  vtkSetMacro(UnlabeledPointLabel, int);
+  vtkGetMacro(UnlabeledPointLabel, int);
   ///@}
 
   ///@{
@@ -278,6 +306,8 @@ protected:
   vtkLabeledImagePointSampler();
   ~vtkLabeledImagePointSampler() override = default;
 
+  vtkTypeBool UnlabeledPointMapping;
+  int UnlabeledPointLabel;
   int DensityDistribution;
   int N;
   int OutputType;

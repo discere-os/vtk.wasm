@@ -84,8 +84,8 @@ int TestLabeledImagePointSampler3(int argc, char* argv[])
 {
   // Create an xy image
   bool debug = false;
-  int numCircles = 1;
-  const int DIM = 131;
+  int numCircles = 30;
+  const int DIM = 401;
   int dims[3] = { 2*DIM+1, DIM, 1};
 
   double xRange[2] = { -4, 4 };
@@ -106,7 +106,7 @@ int TestLabeledImagePointSampler3(int argc, char* argv[])
   image->AllocateScalars(VTK_INT, 1);
   vtkIntArray* scalars = vtkIntArray::FastDownCast(image->GetPointData()->GetScalars());
   int* sPtr = scalars->GetPointer(0);
-  vtkSMPTools::Fill(sPtr, sPtr + image->GetNumberOfPoints(), VTK_INT_MAX);
+  vtkSMPTools::Fill(sPtr, sPtr + image->GetNumberOfPoints(), 0); //fill with background
 
   // Generate the circles
   std::vector<Circle> circles;
@@ -144,7 +144,9 @@ int TestLabeledImagePointSampler3(int argc, char* argv[])
   sampler->SetN(2);
   sampler->SetOutputTypeToLabeledPoints();
   sampler->SetOutputTypeToUnlabeledPoints();
-  //  sampler->SetOutputTypeToAllPoints();
+  sampler->SetOutputTypeToAllPoints();
+  sampler->UnlabeledPointMappingOn();
+  sampler->SetUnlabeledPointLabel(-100);
   sampler->GenerateVertsOn();
   sampler->RandomizeOff();
   sampler->JitterOn();
@@ -161,7 +163,9 @@ int TestLabeledImagePointSampler3(int argc, char* argv[])
   vtkNew<vtkVoronoi2D> vor;
   vor->SetInputConnection(sampler->GetOutputPort());
   vor->SetGenerateCellScalarsToRandom();
-  //  vor->SetGenerateCellScalarsToRegionIds();
+  vor->SetGenerateCellScalarsToRegionIds();
+  vor->PruneSpokesOn();
+  vor->SetPruneTolerance(0.000001);
   vor->SetOutputTypeToVoronoi();
 
   timer->StartTimer();
@@ -189,8 +193,8 @@ int TestLabeledImagePointSampler3(int argc, char* argv[])
   vtkNew<vtkPolyDataMapper> mapper;
   mapper->SetInputConnection(sampler->GetOutputPort());
   mapper->SetInputConnection(vor->GetOutputPort());
-  mapper->SetScalarRange(1, numCircles + 1);
-  mapper->SetScalarRange(0,64);
+  mapper->SetScalarRange(0, numCircles + 1);
+  //  mapper->SetScalarRange(0,64);
   mapper->SetScalarModeToUseCellData();
   mapper->ScalarVisibilityOn();
 

@@ -11,6 +11,7 @@
 #include "vtkRenderWindow.h"
 #include "vtkRenderWindowInteractor.h"
 #include "vtkRenderer.h"
+#include "vtkWebAssemblyRenderWindowInteractor.h"
 
 //------------------------------------------------------------------------------
 // Main
@@ -25,6 +26,12 @@ int main(int argc, char* argv[])
   renderWindow->AddRenderer(renderer);
   vtkNew<vtkRenderWindowInteractor> renderWindowInteractor;
   renderWindowInteractor->SetRenderWindow(renderWindow);
+
+  if (auto* wasmInteractor =
+        vtkWebAssemblyRenderWindowInteractor::SafeDownCast(renderWindowInteractor))
+  {
+    wasmInteractor->SetMultitouchTrackpadSupport(true);
+  }
 
   vtkNew<vtkInteractorStyleTrackballCamera> style;
   renderWindowInteractor->SetInteractorStyle(style);

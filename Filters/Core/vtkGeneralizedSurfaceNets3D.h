@@ -83,6 +83,29 @@
  * segmented) volumes. This filter implementes a generalized version of
  * surface nets for labeled, unorganized point clouds.
  *
+ * @note
+ * There are several utility classes that can be used with vtkVoronoi3D (and
+ * related classes) to massage data and improve performance.
+ * ```
+ * vtkFillPointCloud can add points to a set of input points P. These points
+ * are labeled "outside" of P, placed in areas where no existing points exist
+ * in P. Adding these outside points can markedly improve performance and
+ * improve the quality of the output mesh.
+ *
+ * vtkLabeledImagePointSampler can be used to transform a segmented image
+ * into a point cloud suitable for processing by vtkVoronoi3D (and related
+ * filters). By using this filter along with image crop filters it is
+ * possible to "snip" out areas of interest, producing a sample of points
+ * and processing them as an input point cloud.
+ *
+ * vtkJitterPoints can be used to improve the performance and quality of
+ * the output mesh. Voronoi and Delaunay methods are known for their
+ * sensitivity to numerical degeneracies (e.g., more than n+1 points
+ * cospherical to a n-dimensional simplex in a n-dimensional Delaunay
+ * trianglulation). The filter randomly perturbs (i.e., jitters) a point
+ * set thereby removing degeneracies.
+ * ```
+ *
  * @warning
  * Coincident input points are discarded. The Voronoi tessellation requires
  * unique input points.
@@ -215,7 +238,7 @@ public:
    * is outside. That is, the output 2-tuple cell data array indicates which
    * segmented region is on either side of it. To indicate that one side is
    * on the boundary, the BackgroundLabel value is used. The BackgroundLabel
-   * must be <0. By default the background label is 0.
+   * must be <0. By default the background label is -100.
    */
   vtkSetClampMacro(BackgroundLabel, int, VTK_INT_MIN, -1);
   vtkGetMacro(BackgroundLabel, int);

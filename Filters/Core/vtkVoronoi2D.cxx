@@ -30,6 +30,18 @@ vtkStandardNewMacro(vtkVoronoi2D);
 namespace // anonymous
 {
 
+//======= Some generic helper functions
+
+// If necessary, convert input labels/region ids/scalars to signed int.
+vtkSmartPointer<vtkIntArray> ConvertRegionLabels(vtkDataArray* inScalars)
+{
+  vtkNew<vtkIntArray> rIds;
+  rIds->SetNumberOfTuples(inScalars->GetNumberOfTuples());
+  rIds->DeepCopy(inScalars);
+
+  return rIds;
+}
+
 // Evaluate the 2D line equation. Normal n is expected to be a unit
 // normal. The point o is a point on the line (typically the midpoint between
 // two Voronoi points).
@@ -38,11 +50,85 @@ double EvaluateLine(double x[2], double o[2], double n[2])
   return ((x[0] - o[0]) * n[0] + (x[1] - o[1]) * n[1]);
 }
 
+//======= These structs and methods are for topologically merging points.
+
+// The struct TopoCoord is the coordinate of a Voronoi tile vertex/point
+// represented in terms of a 3-tuple: the three neighboring Voronoi generators
+// which produce the tile vertex. The components of the 3-tuple are sorted in
+// ascending order. It just so happens that due to the dual relationship of
+// Voronoi and Delaunay, the TopoCoord also defines a Delaunay triangle,
+// and the x-y point corresponding to the vertex/point position is the
+// circumcenter of the triangle.
+struct TopoCoord
+{
+  // Three points defining a topological coord tuple / Delaunay tet. std::array
+  // has some nice properties including being easily sortable.
+  std::array<vtkIdType, 3> Ids; // three points defining a topological tuple
+
+  // Various flavors of constructors
+  TopoCoord()
+    : Ids{ 0 }
+  {
+  }
+  TopoCoord(vtkIdType v0, vtkIdType v1, vtkIdType ptId)
+    : Ids{ v0, v1, ptId }
+  {
+    std::sort(this->Ids.data(), this->Ids.data() + this->Ids.size());
+  }
+
+  // Copy constructor assumes that tuple ids are already sorted.
+  TopoCoord(const TopoCoord& tt) { this->Ids = tt.Ids; }
+
+  // Operator< used to support a subsequent sort operation of the 4-tuples
+  // (used for uniquely identifying and producing a topologcally coincident
+  // point).
+  bool operator<(const TopoCoord& tuple) const { return this->Ids < tuple.Ids; }
+}; // TopoCoord
+
+// The struct DelTri is the ordered connectivity of a Delaunay traingle.
+// It is used when producing an output Delaunay triangulation. Note that unlike
+// TopoCoord, we do not sort the tuple because we want to preserve the winding
+// order (consistent with the normal).
+struct DelTri
+{
+  // Three points defining a triangle.
+  std::array<vtkIdType, 3> Ids;
+
+  // The tuple (v0,v1,v2) is expected to be ordered. We presume v0 is the
+  // id of the generating tile which produced the Delaunay triangle.
+  DelTri(vtkIdType v0, vtkIdType v1, vtkIdType v2)
+    : Ids{ v0, v1, v2 }
+  {
+  }
+
+  // Copy constructor
+  DelTri(const DelTri& tt) { this->Ids = tt.Ids; }
+}; // DelTri
+
+// The MergeTuple is used to keep track of the ids of the tile vertices that
+// produce a corresponding TopoCoord. All tile vertices with the same
+// TopoCoord are topologically coincident.
+struct MergeTuple : public TopoCoord
+{
+  vtkIdType TileVId; // the id of the tile vertex that produced this tuple
+
+  MergeTuple()
+    : TileVId(-1)
+  {
+  }
+  bool operator!=(const MergeTuple& mt) const { return (this->Ids != mt.Ids); }
+}; // MergeTuple
+
+using TopoCoordType = std::vector<TopoCoord>;   // topological coordinates
+using DelTriType = std::vector<DelTri>;         // Delaunay triangles
+using MergeTupleType = std::vector<MergeTuple>; // support point merging/smoothing
+using MergeMapType = std::vector<vtkIdType>;    // maps point ids
+
 // The data structure for representing a Voronoi tile vertex and implicitly,
 // a Voronoi tile edge. The tile vertex has a position X, and the current
-// value of the half-space clipping function. In counterclockwise direction,
+// value of the half-space clipping function. In the counterclockwise direction,
 // the PointId refers to the point id in the neighboring tile that, together
-// with this tile's point id, produced a connected edge between two points
+// with this tile's point id, produced a tile edge between the two points
 // (i.e., a spoke). The radius**2 is computed on demand, including being
 // clipped by the bounding box to reduce the size of the Flower neighborhood
 // metric with large padding.
@@ -178,7 +264,7 @@ struct VTile
   vtkIdType PointId;                // generating tile point id (in tile)
   double TileX[2];                  // generating tile point - x-y coordinates
   VertexRingType Verts;             // counterclockwise ordered loop of vertices
-  VertexRingType NewVerts;          // accumulate new vertices to modify the tile
+  VertexRingType NewVerts;          // accumulate new vertices to construct the tile
   vtkStaticPointLocator2D* Locator; // locator
   double PaddedBounds[4];           // the domain over which Voronoi is calculated
   double Bounds[4];                 // locator bounds
@@ -186,7 +272,11 @@ struct VTile
   double H[2];                      // locator spacing
   double Padding2;                  // Bounding box padding distance
   vtkIdType NumClips;               // The number of clips so far
-  FlowerMetric Metric;             // Voronoi flower metric
+  FlowerMetric Metric;              // Voronoi flower metric
+
+  // These are for managing degeneracies
+  double Tol;
+  double Tol2;
 
   // Instantiate with initial values. Typically tiles consist of 5 to 6
   // vertices. Preallocate for performance.
@@ -251,6 +341,10 @@ struct VTile
     v[0] = bds[1];
     v[1] = bds[2];
     this->Verts.emplace_back(VVertex(this->TileX, v, (-4)));
+
+    // The initial tolerance is determined by the first half-space clip.
+    // Here we indicate that the tolerance is uninitialized.
+    this->Tol = this->Tol2 = (-1); // mark unset
   }
 
   // Initialize with a convex polygon. The points must be in counterclockwise order
@@ -277,6 +371,10 @@ struct VTile
       pts->GetPoint(p[i], v);
       this->Verts.emplace_back(VVertex(this->TileX, v, ((i + 1) * (-1))));
     }
+
+    // The initial tolerance is determined by the first half-space clip.
+    // Here we indicate that the tolerance is uninitialized.
+    this->Tol = this->Tol2 = (-1); // mark unset
   }
 
   // Convenience methods for moving around the modulo ring of the tile
@@ -356,17 +454,21 @@ struct VTile
   }
 
   // Clip the convex tile with a 2D half-space line. Return whether there was
-  // clip performed or not (1 or 0).  The line is represented by an origin
-  // and unit normal.
-  int ClipTile(vtkIdType ptId, const double p[3])
+  // clip performed or not.
+  bool ClipTile(double origin[2], double normal[3], vtkIdType neiPtId)
   {
-    // Create half-space
-    double origin[2], normal[2];
-    origin[0] = (p[0] + this->TileX[0]) / 2.0;
-    origin[1] = (p[1] + this->TileX[1]) / 2.0;
-    normal[0] = p[0] - this->TileX[0];
-    normal[1] = p[1] - this->TileX[1];
-    vtkMath::Normalize2D(normal);
+    // Check to see if a tolerance has been determined. The first clip plane
+    // (i.e., the first time this method is invoked for the current
+    // tile) will be the closest point to the initial tile (due to radial sort),
+    // so it is a good time to define the tolerance for this polygonal tile.
+    // Note this means the tolerance is adaptive to point spacing.
+    if (this->Tol < 0)
+    {
+      double e = std::numeric_limits<double>::epsilon();
+      this->Tol = 10 * e * sqrt((origin[0]-this->TileX[0])*(origin[0]-this->TileX[0]) +
+                                (origin[1]-this->TileX[1])*(origin[1]-this->TileX[1]));
+      this->Tol2 = this->Tol * this->Tol;
+    }
 
     // Evaluate all the points of the convex polygon. Positive valued points
     // are eventually clipped away from the tile.
@@ -374,22 +476,25 @@ struct VTile
     for (auto v = this->Verts.begin(); v != this->Verts.end(); ++v)
     {
       v->Val = EvaluateLine(v->X, origin, normal);
-      intersection = (v->Val >= 0.0 ? true : intersection);
+      v->Val = ((-this->Tol <= v->Val && v->Val <= this->Tol) ? 0.0 : v->Val);
+      if (v->Val > 0)
+      {
+        intersection = true;
+      }
     }
     if (!intersection)
     {
-      return 0;
+      return false;
     }
 
-    // The tile has been determined to be clipped by the half-space line. Add
-    // the remaining tile vertices and new intersection points to modify the
-    // tile. Care is taken to preserve the counterclockwise vertex ordering.
-    intersection = false;
+    // The tile intersects the half-space line. Add the remaining tile
+    // vertices and new intersection points to modify the tile. Care is
+    // taken to preserve the counterclockwise vertex ordering.
     this->NewVerts.clear();
     for (auto v = this->Verts.begin(); v != this->Verts.end(); ++v)
     {
       // If the vertex is inside the clip, just add it.
-      if (v->Val < 0.0)
+      if (v->Val <= 0.0)
       {
         this->NewVerts.emplace_back(VVertex(*v));
       }
@@ -399,12 +504,12 @@ struct VTile
       // has to be treated differently (i.e., the neigboring tile id).
       double t, x[2];
       VertexRingIterator vNext = this->Next(v);
-      if ((v->Val < 0.0 && vNext->Val >= 0.0) || (v->Val >= 0.0 && vNext->Val < 0.0))
+      if ((v->Val <= 0.0 && vNext->Val > 0.0) || (v->Val > 0.0 && vNext->Val <= 0.0))
       {
         t = (-v->Val) / (vNext->Val - v->Val);
         x[0] = v->X[0] + t * (vNext->X[0] - v->X[0]);
         x[1] = v->X[1] + t * (vNext->X[1] - v->X[1]);
-        vtkIdType pId = (v->Val < 0.0 ? ptId : v->PointId);
+        vtkIdType pId = (v->Val < 0.0 ? neiPtId : v->PointId);
         this->NewVerts.emplace_back(VVertex(this->TileX, x, pId));
       } // check for intersecting edge
     }   // clip verts & edges
@@ -412,7 +517,43 @@ struct VTile
     // Now just swap the newly added vertices to update the tile.
     this->Verts.swap(this->NewVerts);
 
-    return 1;
+    return true;
+  } // ClipTile
+
+  /**
+   * Insert the next point neighboring point p_j. The method will return
+   * true if the v_i is modified as a result of inserting the point. Otherwise
+   * the v_i is not modified.
+   */
+  bool InsertPoint(vtkIdType neiPtId, const double neiPt[3])
+  {
+    // Order the calculations to obtain the same result.
+    double origin[2], normal[2];
+    bool negate = false;
+    if (neiPtId < this->PointId)
+    {
+      origin[0] = (neiPt[0] + this->TileX[0]) / 2.0;
+      origin[1] = (neiPt[1] + this->TileX[1]) / 2.0;
+      normal[0] = neiPt[0] - this->TileX[0];
+      normal[1] = neiPt[1] - this->TileX[1];
+    }
+    else
+    {
+      origin[0] = (this->TileX[0] + neiPt[0]) / 2.0;
+      origin[1] = (this->TileX[1] + neiPt[1]) / 2.0;
+      normal[0] = this->TileX[0] - neiPt[0];
+      normal[1] = this->TileX[1] - neiPt[1];
+      negate = true;
+    }
+    vtkMath::Normalize2D(normal);
+    if (negate)
+    {
+      normal[0] = (-normal[0]);
+      normal[1] = (-normal[1]);
+    }
+
+    // Clip the tile with the half-space.
+    return this->ClipTile(origin, normal, neiPtId);
   }
 
   // If spoke pruning is requested, then edges that are "small" relative to
@@ -496,12 +637,14 @@ struct VTile
           const vtkIdType& ptId = results[i].Id;
           v = pts + 3 * ptId;
           // Only check CircumFlower and InFlower() after the first pass
-          if (this->ClipTile(ptId, v))
+          if (this->InsertPoint(ptId, v))
           {
             numClips++;
           }
         } // process all points in requested annulus
-      }
+        initQuery = false;
+      } // If initial query
+
       else // Subsequent passes
       {
         // Radii only needed after first annular request. The flower has been
@@ -514,7 +657,7 @@ struct VTile
           // check InCircumFlower() and InFlower() after the first pass
           if (ptRadii2 <= circumFlower2 && this->InFlower(v))
           {
-            if (this->ClipTile(ptId, v))
+            if (this->InsertPoint(ptId, v))
             {
               numClips++;
             }
@@ -524,7 +667,6 @@ struct VTile
 
       // After the initial request FindNPointsInAnnulus(), we can start
       // checking search against the circumflower and Voronoi flower.
-      initQuery = false;
       double circumFlower2 = this->Metric.UpdateCircumFlower(this->Verts);
 
       // See if circumflower radius is less then radius of the annular request;
@@ -553,8 +695,8 @@ struct VTile
   }
 }; // VTile
 
-// Used to accumulate the points within a thread from each tile. Later in
-// Reduce() we composite the output from all of the threads.
+// Used to accumulate the tile vertices within a thread from each tile.
+// Later in Reduce() we composite the output from all of the threads.
 struct TileVertex
 {
   double X;
@@ -570,7 +712,7 @@ using TileVertexType = std::vector<TileVertex>;
 //======= These structs and methods are for creating the processing the
 //======= adjacency graph / wheel and spokes data structure.
 
-// The adjaency graph is composed of spokes and wheels. Spokes are used to
+// The adjacency graph is composed of spokes and wheels. Spokes are used to
 // track connecting edges between generating points (i.e., a connected edge,
 // or spoke, connects two generating Voronoi points that produce a clipping
 // half-space). A sorted list of spokes (sorted around each generating point
@@ -582,26 +724,29 @@ using TileVertexType = std::vector<TileVertex>;
 // differently, for example a spoke might connect the "infinite" or boundary
 // Voronoi tile, which means it is not used to construct the Delaunay
 // triangulation. Also a spoke is associated with a particular wheel, the
-// other wheel it is connected to is recorded by the spoke Id.
+// other wheel it is connected to is recorded by the spoke neighbor id.
+//
+// Note: the wheels & spokes carry other information which is used somewhat
+// mysteriously throughout the code. That is, the number of spokes in a wheel
+// equals the number of edges and points in the Voronoi tile. Thus, the total
+// number of unmerged output points (defining the Voronoi tiles) is equal to
+// the total number of spokes.
 struct Spoke
 {
-  vtkIdType Id;                 // Id of the wheel that the spoke is connected to (wheelId,Id)
+  vtkIdType NeiId; // Id of the wheel that the spoke is connected to (wheelId,NeiId)
   unsigned char Classification; // Indicate the classification of this spoke
   enum SpokeClass
   {
     VALID = 0,      // Valid edge, contributes to the output
     BOUNDARY = 1,   // Edge connected to the Voronoi boundary
-    DEGENERATE = 2, // Edge connects two points but in only one direction
-    BUBBLE = 3,     // Intersecting edge, part of a topological bubble
-    SINGLETON = 4,  // Wheel with only one edge, should never happen
   };
   Spoke()
-    : Id(-1)
+    : NeiId(-1)
     , Classification(VALID)
   {
   }
   Spoke(vtkIdType id, unsigned char classification)
-    : Id(id)
+    : NeiId(id)
     , Classification(classification)
   {
   }
@@ -616,8 +761,9 @@ using SpokeType = std::vector<Spoke>;
 using SpokerIterator = SpokeType::iterator;
 
 // Class to manage batches of points. This is used to improve threaded
-// performance and reduce memory. Note the "exception" when a subset of items
-// is to be processed in a single batch (e.g., single point of interest).
+// performance, reduce memory, and quite importantly-preserve the results
+// invariant property of this algorithm. (This means, that the order of the
+// output Voronoi tiles is the same as the input points.)
 struct BatchManager
 {
   vtkIdType Num;        // Number of total items to process
@@ -643,11 +789,11 @@ struct BatchManager
 // process items (e.g., generated points) in a batch.
 struct BatchInfo
 {
-  vtkIdType Id;  // the batch id
-  vtkIdType Num; // the number of Voronoi vertices produced in this batch
-  BatchInfo(vtkIdType id, vtkIdType num)
+  vtkIdType Id;     // the batch id
+  vtkIdType NumPts; // the number of Voronoi vertices produced in this batch
+  BatchInfo(vtkIdType id, vtkIdType numPts)
     : Id(id)
-    , Num(num)
+    , NumPts(numPts)
   {
   }
 };
@@ -657,16 +803,18 @@ using BatchInfoType = std::vector<BatchInfo>;
 
 // Track local data on a per-thread basis. In the Reduce() method this
 // information will be used to composite the data from each thread into a
-// single vtkPolyData output and/or generate the wheel/spoke structure for
-// later Delaunay generation.
+// filter outputs and/or generate the wheel/spoke structure for later
+// Delaunay generation.
 struct LocalDataType
 {
   vtkIdType NumberOfTiles;
   vtkIdType NumberOfPoints;
   int MaxSides;
   BatchInfoType LocalBatches; // the list of batches processed by this thread
-  TileVertexType LocalPoints; // x-y coordinates defining the tile vertices
   SpokeType LocalSpokes;      // connecting edges/spokes for each tile
+  TileVertexType LocalPoints; // x-y coordinates defining the tile vertices
+  TopoCoordType LocalTuples;  // points represented in topological tuple space
+  DelTriType LocalTris;       // Delaunay triangles if generated
   VTile Tile;                 // computational tile does the core work
   vtkIdType ThreadId;         // assign a thread id [0,NumThreadsUsed)
 
@@ -677,8 +825,10 @@ struct LocalDataType
     , ThreadId(-1)
   {
     this->LocalBatches.reserve(2048);
-    this->LocalPoints.reserve(2048);
     this->LocalSpokes.reserve(2048);
+    this->LocalPoints.reserve(2048);
+    this->LocalTuples.reserve(2048);
+    this->LocalTris.reserve(2048);
   }
 };
 
@@ -688,8 +838,7 @@ using ThreadMapType = std::vector<LocalDataType*>;
 // FYI- These helper functions are created to break cyclic dependencies
 // between classes.
 // Helper function: Given an input point id (or tile id, since there is a
-// tile for each point), return the number of points defining the tile
-// polygon (i.e., also the number of tile edges, or number of spokes). Only
+// tile for each input generator point), return the spoke offset. Only
 // call this method after VoronoiTiles::Reduce() has been invoked.
 vtkIdType GetWheelOffset(const WheelsType& offsets, vtkIdType id)
 {
@@ -725,142 +874,8 @@ struct RandomColors
   }
 };
 
-// Functor used to generate the filter's Voronoi output. The threading is
-// across the n threads used to compute the Voronoi tiles. So this is
-// effectively a parallel copy to the output polydata.
-struct ProduceVoronoiOutput
-{
-  const BatchManager& Batcher;
-  WheelsType& Wheels;
-  const ThreadMapType& ThreadMap;
-  double* Pts;
-  double Z;
-  vtkIdType* Conn;
-  vtkIdType* Offsets;
-  vtkIdType* Scalars;
-  int ScalarMode;
-  vtkDataArray* RegionIds;
-
-  // Optionally generate random numbers for cell scalars.
-  vtkSMPThreadLocal<RandomColors> LocalGenerator;
-
-  ProduceVoronoiOutput(const BatchManager& batcher, WheelsType& wheels, ThreadMapType& threadMap,
-    double* pts, double z, vtkIdType* conn, vtkIdType* offsets, vtkIdType* scalars, int scalarMode,
-    vtkDataArray* regionIds)
-    : Batcher(batcher)
-    , Wheels(wheels)
-    , ThreadMap(threadMap)
-    , Pts(pts)
-    , Z(z)
-    , Conn(conn)
-    , Offsets(offsets)
-    , Scalars(scalars)
-    , ScalarMode(scalarMode)
-    , RegionIds(regionIds)
-  {
-  }
-
-  void operator()(vtkIdType threadId, vtkIdType endThreadId)
-  {
-    const BatchManager& batcher = this->Batcher;
-    const WheelsType& wheels = this->Wheels;
-
-    // Produce the primary (Voronoi) output. Traverse each thread, grab its
-    // batches and points in each batch, and copy local data into the filter
-    // output.
-    for (; threadId < endThreadId; ++threadId)
-    {
-      LocalDataType& localData = *(this->ThreadMap[threadId]);
-      vtkIdType ptId, endPtId, ptOffset;
-      double* pts;
-      auto pItr = localData.LocalPoints.begin();
-
-      // Process all point batches in the current thread. Recall that
-      // a batch consists of a set of contiguous point ids. Also recall
-      // that the point id and the tile id are the same (i.e., for every
-      // generating point, a tile is created).
-      for (auto& batchInfo : localData.LocalBatches)
-      {
-        vtkIdType numBatchPts = batcher.GetBatchItemRange(batchInfo.Id, ptId, endPtId);
-        ptOffset = GetWheelOffset(wheels, ptId);
-        vtkIdType totalTilePts = batchInfo.Num;
-
-        // First copy all the tile points in this batch
-        pts = this->Pts + 3 * ptOffset;
-        for (auto i = 0; i < totalTilePts; ++i, ++pItr)
-        {
-          *pts++ = pItr->X;
-          *pts++ = pItr->Y;
-          *pts++ = this->Z;
-        } // for all points in this batch
-
-        // Generate the cell array using the more efficient
-        // vtkCellArray::SetData() method. Start by generating the
-        // connectivity, writing into the output connectivity array.
-        vtkIdType pId = ptOffset;
-        vtkIdType* connPtr = this->Conn + ptOffset;
-        std::generate(connPtr, connPtr + totalTilePts, [&] { return pId++; });
-
-        // Now generate the cell offsets for this run of contiguous tiles.
-        // Each point in the batch generates a tile.
-        vtkIdType* offsetPtr = this->Offsets + ptId;
-        for (auto i = 0; i < numBatchPts; ++i)
-        {
-          *offsetPtr++ = GetWheelOffset(wheels, ptId + i);
-        }
-
-        // Generate cell scalars if requested
-        if (this->Scalars != nullptr)
-        {
-          vtkIdType* scalars = this->Scalars + ptId;
-          // If requested, thread id
-          if (this->ScalarMode == vtkVoronoi2D::THREAD_IDS)
-          {
-            std::fill_n(scalars, numBatchPts, threadId);
-          }
-          // the generating point id
-          else if (this->ScalarMode == vtkVoronoi2D::POINT_IDS)
-          {
-            pId = ptId;
-            std::generate(scalars, scalars + numBatchPts, [&] { return pId++; });
-          }
-          // Region ids for output tiles
-          else if (this->ScalarMode == vtkVoronoi2D::REGION_IDS && this->RegionIds)
-          {
-            for (auto i = 0; i < numBatchPts; ++i)
-            {
-              *scalars++ = this->RegionIds->GetComponent(ptId + i, 0);
-            }
-          }
-          // the number of sides of the voronoi tile
-          else if (this->ScalarMode == vtkVoronoi2D::NUMBER_SIDES)
-          {
-            for (auto i = 0; i < numBatchPts; ++i)
-            {
-              *scalars++ = GetNumberOfSpokes(wheels, ptId + i);
-            }
-          }
-          else // if ( this->ScalarMode == vtkVoronoi2D::RANDOM )
-          {
-            // We want the "random" values to be reproducible / invariant,
-            // so seed with starting batch point id.
-            auto& localGen = this->LocalGenerator.Local();
-            localGen.Seed(ptId);
-            for (auto i = 0; i < numBatchPts; ++i)
-            {
-              *scalars++ = static_cast<vtkIdType>(localGen.Next());
-            }
-          }
-        } // if cell/tile scalars generated
-      }   // for all batches in this thread
-    }     // for all threads to process
-  }
-
-}; // ProduceVoronoiOutput
-
-// Functor used to generate the filter's Delaunay structures. The threading
-// is across the n threads used to compute the Voronoi tiles. So this is
-// effectively a parallel generation of the wheels/spokes data structure.
+// Functor used to generate the filter's adjacency graph (wheels and spokes).
+// The threading is across the n threads used to compute the Voronoi tiles.
 struct ProduceWheels
 {
   const BatchManager& Batcher;
@@ -898,56 +913,64 @@ struct ProduceWheels
 
         // Loop over all contiguous spokes in this batch
         spokes = this->Spokes.data() + GetWheelOffset(wheels, ptId);
-        vtkIdType totalSpokes = batchInfo.Num;
+        vtkIdType totalSpokes = batchInfo.NumPts;
         for (; ptId < endPtId; ++ptId)
         {
           vtkIdType numSpokes = GetNumberOfSpokes(wheels, ptId);
           for (auto i = 0; i < numSpokes; ++i, ++spItr, ++spokes)
           {
-            spokes->Id = spItr->Id;
+            spokes->NeiId = spItr->NeiId;
             spokes->Classification = spItr->Classification;
           }
         } // for all contiguous points in this batch
       }   // for all batches
     }     // across all threads in this batch
   }
-
 }; // ProduceWheels
 
 // The threaded core of the algorithm. This could be templated over point
-// type, but due to numerical sensitivity we'll just process doubles for now.
+// type and region type, but due to numerical sensitivity we'll just process
+// double points, and integer region labels, for now.
 struct VoronoiTiles
 {
   const BatchManager& Batcher;      // Controls processing of tile generating points
+  ThreadMapType ThreadMap;          // Keep track of local thread data for later access
   vtkIdType NPts;                   // The number of input (Voronoi tile generation) points
   const double* Points;             // Input points
-  vtkDataArray* RegionIds;          // Optional region ids to control tessellation
+  vtkIntArray* RegionIds;           // Optional region ids to control tessellation
   vtkStaticPointLocator2D* Locator; // Used to (quickly) find nearby points
   double PaddedBounds[4];           // the expanded domain over which Voronoi is calculated
-  double Bounds[4];                 // locator bounds
+  double Bounds[4];                 // spatial locator bounds
   int Divisions[2];                 // Internal parameters for computing
   double H[2];                      // Locator bin spacing
   double Padding;                   // The padding distance**2 around the bounding box
 
   vtkPoints* NewPoints;    // New Voronoi points generated
   vtkCellArray* Tiles;     // Actual output convex polygons (Voronoi tiles)
-  int ScalarMode;          // Indicate how to compute scalars
-  vtkIdTypeArray* Scalars; // Output Scalars if requested
+  int GenerateCellScalars; // Indicate how to compute output cell scalars
   vtkIdType MaxClips;      // Control the maximum number of half-space clips
   int NumThreadsUsed;      // Keep track of the number of threads used
 
   // This are used to create the spokes and wheels graph used to validate
   // the tessllation and produce a Delaunay triangulation.
+  int MaxPoints;         // Maximum number of points in a tile
   int MaxSides;          // Maximum number of sides (i.e., spokes) in a generated Voronoi tile
   WheelsType Wheels;     // Wheel/spokes data structure: offset array to spokes
   vtkIdType NumSpokes;   // Total number of edges / spokes
   SpokeType Spokes;      // Spokes / edges with classification
   bool PruneSpokes;      // Indicate whether to prune small edges / spokes
   double PruneTol2;      // Specify a spoke prune tolerance
-  vtkCellArray* DelTris; // If requested, triangles are placed here for Delaunay
+  vtkCellArray* DelTris; // If requested, triangles are placed here for Delaunay output
 
   // Used for controlling filter abort and accessing filter information
   vtkVoronoi2D* Filter;
+
+  // Control whether points are merged and/or smoothing is performed. Define
+  // the infrastructure for merging points.
+  bool MergePoints;
+  MergeTupleType MergeTuples; // temporary array for merging points
+  MergeMapType MergeMap;      // maps tile vertex point ids to merged point ids
+  vtkIdType NumMergedPts;     // after merging, the number of points remaining
 
   // Storage local to each thread. We don't want to allocate working arrays
   // on every thread invocation. Thread local storage saves lots of
@@ -955,7 +978,7 @@ struct VoronoiTiles
   vtkSMPThreadLocal<vtkDist2TupleArray> Dist2Tuples;
   vtkSMPThreadLocal<LocalDataType> LocalData;
 
-  VoronoiTiles(BatchManager& batcher, vtkIdType npts, double* points, vtkDataArray* regionIds,
+  VoronoiTiles(BatchManager& batcher, vtkIdType npts, double* points, vtkIntArray* regionIds,
     vtkStaticPointLocator2D* loc, double padding, vtkPolyData* output, int scalarMode,
     vtkPolyData* delOutput, vtkIdType maxClips, vtkVoronoi2D* filter)
     : Batcher(batcher)
@@ -964,7 +987,7 @@ struct VoronoiTiles
     , RegionIds(regionIds)
     , Locator(loc)
     , Padding(padding)
-    , ScalarMode(scalarMode)
+    , GenerateCellScalars(scalarMode)
     , MaxClips(maxClips)
     , NumThreadsUsed(0)
     , MaxSides(0)
@@ -978,11 +1001,8 @@ struct VoronoiTiles
     this->Wheels.resize(this->NPts + 1, 0); // initialized to zero
     this->Tiles = output->GetPolys();
 
-    // Output scalars may be produced if desired
-    this->Scalars = vtkIdTypeArray::FastDownCast(output->GetCellData()->GetScalars());
-
-    // Compute some local data for speed. Just need 2D info because
-    // everything is happening in 2D.
+    // Compute some local data for speed. Just need 2D info because everything
+    // is happening in 2D.
     loc->GetBounds(this->Bounds);
     loc->GetDivisions(this->Divisions);
     this->H[0] = (this->Bounds[1] - this->Bounds[0]) / static_cast<double>(this->Divisions[0]);
@@ -1007,6 +1027,10 @@ struct VoronoiTiles
     {
       this->DelTris = delOutput->GetPolys();
     }
+
+    // Control merging coincident points
+    this->MergePoints = this->Filter->GetMergePoints();
+    this->NumMergedPts = 0;
   }
 
   // Allocate a little bit of memory to get started. Set some initial values
@@ -1035,7 +1059,7 @@ struct VoronoiTiles
   void operator()(vtkIdType batchId, vtkIdType endBatchId)
   {
     const BatchManager& batcher = this->Batcher;
-    vtkDataArray* regionIds = this->RegionIds;
+    vtkIntArray* regionIds = this->RegionIds;
     vtkDist2TupleArray& d2Tuples = this->Dist2Tuples.Local();
     LocalDataType& localData = this->LocalData.Local();
     vtkIdType& numTiles = localData.NumberOfTiles;
@@ -1043,6 +1067,8 @@ struct VoronoiTiles
     int& maxSides = localData.MaxSides;
     BatchInfoType& lBatches = localData.LocalBatches;
     TileVertexType& lPoints = localData.LocalPoints;
+    TopoCoordType& lTups = localData.LocalTuples;
+    DelTriType& lTris = localData.LocalTris;
     SpokeType& lSpokes = localData.LocalSpokes;
     VTile& tile = localData.Tile;
     bool isFirst = vtkSMPTools::GetSingleThread();
@@ -1090,38 +1116,41 @@ struct VoronoiTiles
         // points it to thread local storage.
         int maxClips =
           (this->MaxClips < this->NPts ? this->MaxClips : (this->NPts > 1 ? (this->NPts - 1) : 0));
-        if (tile.BuildTile(
-              d2Tuples, this->Points, maxClips, this->PruneSpokes, this->PruneTol2))
+        if (tile.BuildTile(d2Tuples, this->Points, maxClips, this->PruneSpokes, this->PruneTol2))
         {
-          // Now accumulate the tile / convex polygon in this thread
+          // Now accumulate the tile / convex polygon in this thread. The wheels records
+          // the number of points / edges / spokes of the tile.
           vtkIdType i, nPts = static_cast<vtkIdType>(tile.Verts.size());
-          this->Wheels[ptId] =
-            nPts; // initially, the number of points. Later prefix sum for offsets.
+          this->Wheels[ptId] = nPts; // the number of points / edges / spokes
           maxSides = (nPts > maxSides ? nPts : maxSides);
 
-          // Now accumulate the tile points for this Voronoi tile. Note that
-          // the connectivity is not needed, since no points are shared between
-          // tiles. So the connectivity is implicitly ordered.
+          // Now accumulate the tile points, spokes, topological coordinates and (optional)
+          // Delaunay tris for this Voronoi tile.
           for (i = 0; i < nPts; ++i)
           {
-            lPoints.emplace_back(TileVertex(tile.Verts[i].X[0], tile.Verts[i].X[1]));
-          }
-
-          // If a Delaunay triangulation is requested, gather information for
-          // later processing. The spoke edges are used to build the
-          // triangulation.  Also classify spokes as being valid, or connected
-          // to the Voronoi boundary.
-          if (this->DelTris != nullptr)
-          {
-            for (i = 0; i < nPts; ++i)
+            const VVertex& vL = tile.Verts[i];
+            const VVertex& vR = tile.Verts[i==0 ? nPts-1 : i-1];
+            vtkIdType LPtId = vL.PointId;
+            vtkIdType RPtId = vR.PointId;
+            lPoints.emplace_back(TileVertex(vL.X[0], vL.X[1]));
+            lTups.emplace_back(TopoCoord(LPtId, RPtId, ptId));
+            lSpokes.emplace_back(Spoke(LPtId, (LPtId < 0 ? Spoke::BOUNDARY : Spoke::VALID)));
+            if ( this->DelTris ) // gather candidate triangles if Delaunay output requested
             {
-              vtkIdType ptId = tile.Verts[i].PointId;
-              lSpokes.emplace_back(Spoke(ptId, (ptId < 0 ? Spoke::BOUNDARY : Spoke::VALID)));
+              if ( ptId < LPtId && ptId < RPtId && //minimal id tri
+                   LPtId >=0 && RPtId >= 0 &&      //all neighbors non-boundary
+                   (!regionIds || (regionIds->GetValue(LPtId) >= 0 && //regions inside
+                                   regionIds->GetValue(RPtId) >= 0)))
+              {
+                lTris.emplace_back(DelTri(ptId,RPtId,LPtId));
+              }
             }
           }
-          totalTilePts += nPts; // total number of tile points generated in this batch
-        }                       // if tile successfully generated
-      }                         // for all points in this batch
+
+          // Accumulate the number of points in this batch
+          totalTilePts += nPts;
+        } // if tile successfully generated
+      }   // for all points in this batch
       lBatches.emplace_back(BatchInfo(batchId, totalTilePts));
     } // for all batches of points
   }
@@ -1132,96 +1161,54 @@ struct VoronoiTiles
     // of spokes. For each thread local data, keep track of the point id and
     // tile id offsets to update the cell connectivity list. This will be
     // used later to create the Voronoi output and/or Delaunay output.
-    vtkIdType totalPoints = 0;
     this->NumThreadsUsed = 0;
     this->NumSpokes = 0;
     this->MaxSides = 0;
-
-    // This vector maps the local thread information via a thread id
-    // with (0 <= threadId < NumThreadsUsed).
-    ThreadMapType threadMap;
 
     // Gather information along with a prefix sum of some information
     // across all the threads.
     for (auto& localData : this->LocalData)
     {
-      threadMap.push_back(&localData);
+      this->ThreadMap.push_back(&localData);
       this->NumSpokes += localData.LocalSpokes.size();
       this->NumThreadsUsed++;
       this->MaxSides = (localData.MaxSides > this->MaxSides ? localData.MaxSides : this->MaxSides);
     } // loop over local thread output
 
     // Prefix sum over tiles to determine connectivity offsets,
-    // as well total number of tile points.
-    vtkIdType offset;
+    // as well total number of tile points (total number of
+    // spokes == total number of [pre-merged] tile points).
+    vtkIdType offset, totalSpokes = 0;
     for (vtkIdType id = 0; id < this->NPts; ++id)
     {
       offset = this->Wheels[id];
-      this->Wheels[id] = totalPoints;
-      totalPoints += offset;
+      this->Wheels[id] = totalSpokes;
+      totalSpokes += offset;
     }
     // Cap off the wheels / tile offsets array.
-    this->Wheels[this->NPts] = totalPoints;
+    this->Wheels[this->NPts] = totalSpokes;
 
-    // If Voronoi output is requested, produce the output convex polygons
-    // (tiles) and associated points.
+    // Now copy the spokes from local thread data to the global
+    // spokes array.
+    this->Spokes.resize(this->NumSpokes);
+
+    // Parallel build the adjacency (wheel and spokes) graph.
+    ProduceWheels produceWheels(this->Batcher, this->ThreadMap, this->Wheels, this->Spokes);
+    vtkSMPTools::For(0, this->NumThreadsUsed, produceWheels);
+
+    // If topological point merging is requested and needed (for Voronoi),
+    // do it now. Composite the topological point 3-tuples, sort them, and
+    // then create a point renumbering map. We do this prior to generating
+    // output points and primitives so that when they are created, we
+    // can renumber them appropriately.
     int outputType = this->Filter->GetOutputType();
-    if (outputType == vtkVoronoi2D::VORONOI || outputType == vtkVoronoi2D::VORONOI_AND_DELAUNAY)
+    if (this->MergePoints && (outputType == vtkVoronoi2D::VORONOI ||
+                              outputType == vtkVoronoi2D::VORONOI_AND_DELAUNAY))
     {
-      // Now copy the data into the global filter output. Points are placed in
-      // the x-y plane.
-      const double z = this->Points[2];
-      this->NewPoints->SetNumberOfPoints(totalPoints);
-      double* pts = vtkDoubleArray::FastDownCast(this->NewPoints->GetData())->GetPointer(0);
-
-      // Structures for cell definitions. Directly create the offsets and
-      // connectivity for efficiency. Be mindful of point of interest
-      // effects.
-      vtkNew<vtkIdTypeArray> offsets;
-      offsets->SetNumberOfTuples(this->NPts + 1);
-      vtkIdType* offsetsPtr = offsets->GetPointer(0);
-      vtkNew<vtkIdTypeArray> connectivity;
-      connectivity->SetNumberOfTuples(totalPoints);
-      vtkIdType* connectivityPtr = connectivity->GetPointer(0);
-      this->Tiles->SetData(offsets, connectivity);
-
-      // If scalars requested, allocate them
-      vtkIdType* scalars = nullptr;
-      if (this->Scalars)
-      {
-        this->Scalars->SetNumberOfTuples(this->NPts);
-        scalars = this->Scalars->GetPointer(0);
-      }
-
-      // Parallel copy the Voronoi-related local thread data (points, cells,
-      // scalars) into the filter output.
-      ProduceVoronoiOutput vorOutput(this->Batcher, this->Wheels, threadMap, pts, z,
-        connectivityPtr, offsetsPtr, scalars, this->ScalarMode, this->RegionIds);
-      vtkSMPTools::For(0, this->NumThreadsUsed, vorOutput);
-
-      // Terminate the output offset array
-      offsetsPtr[this->NPts] = totalPoints;
-    } // If Voronoi tiles output desired
-
-    // Composite the Delaunay info if requested. For each input generation
-    // point, create a "wheel" of circumferentially ordered edge spokes. The
-    // spokes are placed in a contiguous array with the wheel offset
-    // referring to the start of each group of spokes associated with the
-    // generating ptId.
-    if ((outputType == vtkVoronoi2D::DELAUNAY || outputType == vtkVoronoi2D::VORONOI_AND_DELAUNAY))
-    {
-      this->Spokes.resize(this->NumSpokes);
-
-      // Parallel build the Delaunay-related (wheel and spokes) structure.
-      ProduceWheels delWheels(this->Batcher, threadMap, this->Wheels, this->Spokes);
-      vtkSMPTools::For(0, this->NumThreadsUsed, delWheels);
-    } // if Delaunay output desired
-  }
-
-  // A factory method to conveniently instantiate and execute the algorithm.
-  static int Execute(vtkStaticPointLocator2D* loc, vtkIdType numPts, double* points,
-    vtkDataArray* regionIds, double padding, vtkPolyData* output, int sMode, vtkPolyData* delOutput,
-    vtkIdType pointOfInterest, vtkIdType maxClips, int& maxSides, vtkVoronoi2D* filter);
+      VoronoiTiles::ProduceMergingInfo pmi(this);
+      vtkSMPTools::For(0, this->NumThreadsUsed, pmi);
+    }
+  } // Reduce
 
   // Given two wheel ids, determine whether a valid edge connects the wheels.
   // This assumes that the wheel&spokes data structure have been built.
@@ -1232,13 +1219,129 @@ struct VoronoiTiles
 
     for (vtkIdType i = 0; i < numSpokes; ++i, ++spokes)
     {
-      if (spokes->Id == w1Id && spokes->Classification == Spoke::VALID)
+      if (spokes->NeiId == w1Id && spokes->Classification == Spoke::VALID)
       {
         return true;
       }
     } // for all spokes in this wheel
     return false;
   }
+
+  // If point merging, build the data structures to support this. We use the
+  // topological 3-tuples to merge topologically coincident points.
+  // Note that the order in which the tuples are processed here is implicitly
+  // related to the subsequent compositing of Voronoi tile points. That is,
+  // topological tuples ti corresponds to Voronoi tile vertices vi.
+  struct ProduceMergingInfo
+  {
+    VoronoiTiles* VT;
+
+    ProduceMergingInfo(VoronoiTiles* vt)
+      : VT(vt)
+    {
+      // Use the batch information to allocate the merging array.
+      vtkIdType totalPts = vt->Wheels[vt->NPts];
+      vt->MergeTuples.resize(totalPts);
+    }
+
+    void Initialize() {}
+
+    void operator()(vtkIdType threadId, vtkIdType endThreadId)
+    {
+      const BatchManager& batcher = this->VT->Batcher;
+      const WheelsType& wheels = this->VT->Wheels;
+      MergeTupleType& mergeTuples = this->VT->MergeTuples;
+
+      for (; threadId < endThreadId; ++threadId)
+      {
+        // Get the current local thread data. Also get indices into
+        // the local data
+        LocalDataType& localData = *(this->VT->ThreadMap[threadId]);
+        TileVertexType::iterator pItr = localData.LocalPoints.begin();
+        TopoCoordType::iterator tItr = localData.LocalTuples.begin();
+
+        // Loop over the batches that the current thread processed earlier. The batches
+        // are ordered and consistent with the local data.
+        for (auto& batchInfo : localData.LocalBatches)
+        {
+          vtkIdType ptId, endPtId;
+          vtkIdType numBatchPts = batcher.GetBatchItemRange(batchInfo.Id, ptId, endPtId);
+          for (; ptId < endPtId; ++ptId) // produce tuples for this batch
+          {
+            vtkIdType numPts = GetNumberOfSpokes(wheels,ptId);
+            if (numPts > 0) // process if tuples were produced by this point generator
+            {
+              vtkIdType startPtId = GetWheelOffset(wheels,ptId);
+              vtkIdType pId = startPtId;
+              for (int i = 0; i < numPts; ++i, ++pId, ++tItr)
+              {
+                mergeTuples[pId].Ids = tItr->Ids; // composite 3-tuple
+                mergeTuples[pId].TileVId = pId;   // assign a global, unmerged point id
+              }
+            }
+          } // for all points in this batch
+        }   // for all batches
+      }     // for all threads
+    }
+
+    // Now create the point renumbering map. It maps from the tile vertices
+    // (which are disconnected and coincident) to the topologically merged
+    // output points.
+    void Reduce()
+    {
+      // Make sure there is data
+      MergeTupleType& mergeTuples = this->VT->MergeTuples;
+      if (mergeTuples.size() <= 0)
+      {
+        return;
+      }
+
+      // First we sort the tuples. This will create groups of 4-tuples with
+      // the same tuple values. Each group is assigned an id (using a prefix
+      // sum) to create the final point map.
+      vtkSMPTools::Sort(mergeTuples.begin(), mergeTuples.end());
+
+      // Count the number of merged points. Merged points have the same
+      // tile vertex tuple ids.
+      vtkIdType numMergedPts = 1;
+      MergeTuple currentMT = mergeTuples[0];
+      for (vtkIdType i = 1; i < mergeTuples.size(); ++i)
+      {
+        if (currentMT != mergeTuples[i])
+        {
+          numMergedPts++;
+          currentMT = mergeTuples[i];
+        }
+      } // for all tile vertex merge tuples
+
+      // Update the total number of points in the output.
+      this->VT->NumMergedPts = numMergedPts;
+
+      // Allocate merge map, and populate it with the merged point ids.
+      MergeMapType& mergeMap = this->VT->MergeMap;
+      mergeMap.resize(mergeTuples.size());
+
+      // Traverse the tile vertex tuples again and record the merged point
+      // id of each tuple.
+      vtkIdType currentMergeId = 0;
+      currentMT = mergeTuples[0];
+      for (vtkIdType i = 0; i < mergeTuples.size(); ++i)
+      {
+        if (currentMT != mergeTuples[i])
+        {
+          ++currentMergeId;
+          currentMT = mergeTuples[i];
+        }
+        mergeMap[mergeTuples[i].TileVId] = currentMergeId;
+      } // for all tile vertex merge tuples
+    }   // Reduce
+
+  }; // ProduceMergingInfo
+
+  // A factory method to conveniently instantiate and execute the algorithm.
+  static int Execute(vtkStaticPointLocator2D* loc, vtkIdType numPts, double* points,
+    vtkIntArray* regionIds, double padding, vtkPolyData* output, int sMode, vtkPolyData* delOutput,
+    vtkIdType pointOfInterest, vtkIdType maxClips, int& maxPts, int& maxSides, vtkVoronoi2D* filter);
 
 }; // VoronoiTiles
 
@@ -1273,504 +1376,301 @@ struct Wheel
     this->NumSpokes = GetNumberOfSpokes(vt->Wheels, id);
     this->Spokes = &vt->Spokes[vt->Wheels[id]];
   }
-  // Internal method to return the previous spoke position (clockwise).
-  // Ensure that spokeNum < NumSpokes.
-  int _Previous(int spokeNum) { return (spokeNum == 0 ? this->NumSpokes - 1 : spokeNum - 1); }
-  // Internal method to return the next spoke position (counterclockwise).
-  // Ensure that spokeNum < NumSpokes.
-  int _Next(int spokeNum) { return (spokeNum == this->NumSpokes - 1 ? 0 : spokeNum + 1); }
-  // Given a spoke number, return the spoke
-  Spoke* GetSpoke(int spokeNum) { return this->Spokes + spokeNum; }
+}; // Wheel
 
-  // Given the connected wheel wInId, return the previous valid edge (wOutId)
-  // in clockwise order to the incoming edge (wInId,this->Id). If no valid edge is
-  // returned, return <0. To be clear, the returned value wOutId implicitly
-  // defines the previous edge (in the clockwise direction)
-  // (this->Id,wOudId).  Also, the method ensures that an edge with VALID
-  // classification is returned.
-  int GetPreviousValidEdge(vtkIdType wInId)
-  {
-    // Search for incoming spoke
-    Spoke* spoke = this->Spokes;
-    int i;
-    for (i = 0; i < this->NumSpokes; ++i, ++spoke)
-    {
-      if (spoke->Id == wInId)
-      {
-        break;
-      }
-    }
-    if (i > this->NumSpokes)
-    {
-      return -1;
-    }
-    int prev = this->_Previous(i);
-    spoke = this->GetSpoke(prev);
-    if (spoke->Classification != Spoke::VALID)
-    {
-      return (-1);
-    }
-    else
-    {
-      return spoke->Id;
-    }
-  }
-  // Return the previous spoke (i.e., in the clockwise direction). Make sure
-  // that at least two spokes are available in the wheel.
-  Spoke* Previous(int spokeNum)
-  {
-    int prev = this->_Previous(spokeNum);
-    return this->Spokes + prev;
-  }
-  // Return the next spoke (i.e., in the counterclockwise direction). Make
-  // sure that at least two spokes are available in the wheel.
-  Spoke* Next(int spokeNum)
-  {
-    int next = this->_Next(spokeNum);
-    return this->Spokes + next;
-  }
-};
-
-// An optional class for producing the Delaunay triangulation. Basically
-// performs initial topological checks and potential corrections, then
-// produces triangles from the Voronoi tessellation using the wheels
-// and spokes edge structure.
-using LoopType = std::vector<vtkIdType>; // list of ids forming triangles
-struct Delaunay
+// Classes for generating the Voronoi and Delaunay output data.
+struct ProduceOutput
 {
-  VoronoiTiles* VTiles;
-  Delaunay(VoronoiTiles* vt)
-    : VTiles(vt)
+  vtkPolyData* Output;
+  VoronoiTiles* VT;
+  vtkIdType* CellScalars;
+  int GenerateCellScalars;
+  vtkIntArray* RegionIds;
+
+  ProduceOutput(VoronoiTiles* vt, vtkPolyData* output)
+    : Output(output)
+    , VT(vt)
+    , CellScalars(nullptr)
+  {
+    vtkIdTypeArray* scalars = vtkIdTypeArray::
+      FastDownCast(this->Output->GetCellData()->GetScalars());
+    if ( scalars )
+    {
+      this->CellScalars = scalars->GetPointer(0);
+    }
+    this->GenerateCellScalars = vt->GenerateCellScalars;
+    this->RegionIds = vt->RegionIds;
+  }
+
+  // Optionally generate random numbers for cell scalars.
+  vtkSMPThreadLocal<RandomColors> LocalGenerator;
+
+  // Produce a cell attribute scalar. Recall that a generating point id
+  // is also a Voronoi tile (cell) id.
+  vtkIdType ProduceCellScalar(vtkIdType ptId, vtkIdType numSpokes,
+    vtkIdType primId, vtkIdType threadId)
+  {
+    vtkIdType s = 0;
+    switch (this->GenerateCellScalars)
+    {
+      case vtkVoronoi2D::POINT_IDS:
+        s = ptId;
+        break;
+      case vtkVoronoi2D::REGION_IDS:
+        s = this->VT->RegionIds->GetValue(ptId);
+        break;
+      case vtkVoronoi2D::NUMBER_SIDES:
+        s = numSpokes;
+        break;
+      case vtkVoronoi2D::PRIM_IDS:
+        s = primId;
+        break;
+      case vtkVoronoi2D::THREAD_IDS:
+        s = threadId;
+        break;
+      case vtkVoronoi2D::RANDOM:
+        auto& localGen = this->LocalGenerator.Local();
+        // Make this repeatable, seed based on prim id
+        localGen.Seed(primId);
+        s = localGen.Next();
+        break;
+    }
+    return s;
+  } // Produce cell scalars
+}; // ProduceOutput
+
+// An optional class for outputting the Voronoi tessellation.
+struct OutputVoronoi : public ProduceOutput
+{
+  double* Points;
+  double Z;
+  vtkIdType* Offsets;
+  vtkIdType* Conn;
+
+  OutputVoronoi(VoronoiTiles* vt, vtkPolyData* output,
+                vtkIdType* offsets, vtkIdType* conn)
+    : ProduceOutput(vt,output)
+    , Offsets(offsets)
+    , Conn(conn)
+  {
+    this->Points = vtkDoubleArray::FastDownCast(vt->NewPoints->GetData())->GetPointer(0);
+    this->Z = vt->Points[2];
+  }
+
+  // Produce Voronoi tiles by compositing local thread data.
+  void operator()(vtkIdType threadId, vtkIdType endThreadId)
+  {
+    const BatchManager& batcher = this->VT->Batcher;
+    const WheelsType& wheels = this->VT->Wheels;
+
+    for (; threadId < endThreadId; ++threadId)
+    {
+      LocalDataType& localData = *(this->VT->ThreadMap[threadId]);
+      vtkIdType ptId, endPtId, ptOffset;
+      double* pts;
+      auto pItr = localData.LocalPoints.begin();
+
+      // Process all point batches in the current thread. Recall that
+      // a batch consists of a set of contiguous point ids. Also recall
+      // that the point id and the tile id are the same (i.e., for every
+      // generating point, a tile is created).
+      for (auto& batchInfo : localData.LocalBatches)
+      {
+        vtkIdType numBatchPts = batcher.GetBatchItemRange(batchInfo.Id, ptId, endPtId);
+        ptOffset = GetWheelOffset(wheels, ptId);
+        vtkIdType totalTilePts = batchInfo.NumPts;
+
+        // First copy all the tile points in this batch
+        pts = this->Points + 3 * ptOffset;
+        for (auto i = 0; i < totalTilePts; ++i, ++pItr)
+        {
+          *pts++ = pItr->X;
+          *pts++ = pItr->Y;
+          *pts++ = this->Z;
+        } // for all points in this batch
+
+        // Generate the cell array using the more efficient
+        // vtkCellArray::SetData() method. Start by generating the
+        // connectivity, writing into the output connectivity array.
+        vtkIdType pId = ptOffset;
+        vtkIdType* connPtr = this->Conn + ptOffset;
+        std::generate(connPtr, connPtr + totalTilePts, [&] { return pId++; });
+
+        // Now generate the cell offsets for this run of contiguous tiles.
+        // Each point in the batch generates a tile.
+        vtkIdType* offsetPtr = this->Offsets + ptId;
+        for (auto i = 0; i < numBatchPts; ++i)
+        {
+          vtkIdType cellId = ptId + i;
+          *offsetPtr++ = GetWheelOffset(wheels, cellId);
+          if (this->CellScalars)
+          {
+            vtkIdType numSpokes = GetNumberOfSpokes(wheels,cellId);
+            this->CellScalars[cellId] =
+              this->ProduceCellScalar(cellId, numSpokes, cellId, threadId);
+          } // if cell scalars
+        }
+      } // for each batch in this thread
+    }   // for all local thread data
+  }     // operator()
+
+  // Factory method to produce the Voronoi tessellation.
+  static void Execute(VoronoiTiles* vt, vtkPolyData* output)
+  {
+    // Copy the data into the global filter output. Points are placed in
+    // the x-y plane. Allocate points.
+    vt->NewPoints->SetNumberOfPoints(vt->NumSpokes);
+
+    // Structures for cell definitions. Directly create the offsets and
+    // connectivity for efficiency.
+    vtkNew<vtkIdTypeArray> offsets;
+    offsets->SetNumberOfTuples(vt->NPts + 1);
+    vtkIdType* offsetsPtr = offsets->GetPointer(0);
+    offsetsPtr[vt->NPts] = vt->NumSpokes;
+
+    vtkNew<vtkIdTypeArray> connectivity;
+    connectivity->SetNumberOfTuples(vt->NumSpokes);
+    vtkIdType* connPtr = connectivity->GetPointer(0);
+
+    vt->Tiles->SetData(offsets, connectivity);
+
+    // If scalars requested, allocate them
+    vtkDataArray* scalars = nullptr;
+    if ( (scalars=output->GetCellData()->GetScalars()) )
+    {
+      scalars->SetNumberOfTuples(vt->NPts);
+    }
+
+    // Parallel copy the Voronoi-related local thread data (points, cells,
+    // scalars) into the filter output.
+    vtkIdType numThreads = vt->NumThreadsUsed;
+    OutputVoronoi genTiles(vt, output, offsetsPtr, connPtr);
+    vtkSMPTools::For(0, numThreads, genTiles);
+  } // Execute()
+}; // OutputVoronoi
+
+// An optional class for outputting the Delaunay triangulation.
+struct OutputDelaunay : public ProduceOutput
+{
+  std::vector<vtkIdType>& TriOffsets;
+  vtkIdType* Conn;
+
+  OutputDelaunay(VoronoiTiles* vt, vtkPolyData* output,
+                 std::vector<vtkIdType>& triOffsets, vtkIdType *conn)
+    : ProduceOutput(vt,output)
+    , TriOffsets(triOffsets)
+    , Conn(conn)
   {
   }
 
-  // Determine whether one or more valid triangles can be formed given a
-  // wheel and two adjacent spokes.  This requires checking classification
-  // and connectivity between wheels. Note, if more than one triangle can
-  // be created, then the loop parameter contains a (convex) loop of points
-  // that require triangulation.
-  static int FormsTriangles(
-    VoronoiTiles* vt, Wheel* inWheel, Spoke* currentSpoke, Spoke* nextSpoke, LoopType& loop)
+  // Produce Delaunay triangles by compositing local thread data.
+  void operator()(vtkIdType threadId, vtkIdType endThreadId)
   {
-    // Cull out invalid loops. A loop is valid, and can be processed, if all
-    // the wheel/point ids are greater than the current wheel id (this
-    // prevents processing the same loop more than once). Also, the initial
-    // loop edges must be valid.
-    if (inWheel->Id > currentSpoke->Id || inWheel->Id > nextSpoke->Id ||
-      currentSpoke->Classification != Spoke::VALID || nextSpoke->Classification != Spoke::VALID)
-    {
-      return 0;
-    }
+    const std::vector<vtkIdType>& triOffsets = this->TriOffsets;
 
-    // Let's see if we have a triangle; if not we have a co-circular Delaunay
-    // degeneracy, so we'll try to build a valid loop.
-    if (vt->IsValidSpoke(currentSpoke->Id, nextSpoke->Id))
+    for (; threadId < endThreadId; ++threadId)
     {
-      return 1; // return a single triangle
-    }
+      LocalDataType& localData = *(this->VT->ThreadMap[threadId]);
+      DelTriType& localTris = localData.LocalTris;
+      vtkIdType triOffset = triOffsets[threadId];
+      vtkIdType *conn = this->Conn + (3 * triOffset);
 
-    // Let's see if a valid loop can be formed. We start with the
-    // two edge segments (currentSpoke->Id,inWheel->Id,nextSpoke->Id) and see
-    // if we can form a valid, counterclockwise loop. This means linking
-    // edges in counterclockwise CCW order.
-    vtkIdType v0 = inWheel->Id, v1 = currentSpoke->Id;
-    vtkIdType nextV, loopEnd = nextSpoke->Id;
-    loop.resize(0);
-    loop.emplace_back(v0);
-    loop.emplace_back(v1);
-    Wheel wheel(vt, v1);
-    while ((nextV = wheel.GetPreviousValidEdge(v0)) >= 0 && nextV > inWheel->Id)
-    {
-      loop.emplace_back(nextV);
-      if (nextV == loopEnd)
+      // Composite the triangles from the thread local data
+      vtkIdType i=0;
+      for ( const auto& tri : localTris )
       {
-        // Successfully traversed a valid loop, return the number
-        // of triangles.
-        return (loop.size() - 2);
-      }
-      else
-      {
-        v0 = v1;
-        v1 = nextV;
-      }
-      // Move to the next wheel
-      wheel.Initialize(vt, nextV);
-    } // while still traversing a valid loop
+        *conn++ = tri.Ids[0];
+        *conn++ = tri.Ids[1];
+        *conn++ = tri.Ids[2];
 
-    return 0; // nothing to see here
+        if (this->CellScalars)
+        {
+          // Note that tri.Ids[0] is the originating Voronoi tile.
+          // triId is the actual Deluanay triangle id.
+          vtkIdType triId = triOffset + i++;
+          this->CellScalars[triId] =
+            this->ProduceCellScalar(tri.Ids[0], 3, triId, threadId);
+        } // if cell scalars
+      }
+    }
   }
 
-  // Edge classification via SMPTools. Each wheel with center wheelId is
-  // processed, spokes/edges (wheelId,ptId) with (wheelId<ptId) are
-  // classified according to simple topological rules. (Ensuring that wheelId
-  // is minimum (whellId<ptId) elimates repeating edge classification
-  // process.) The end result is a edge graph (represented by classified
-  // wheel and spokes edge data structure) which can be triangulated. The
-  // spokes have a classification, typically VALID or BOUNDARY, but in some
-  // cases topological issues may cause spokes to be classified
-  // differently. Note that for maximum performance, spokes are never
-  // deleted, they are just marked/classified - which means when processing
-  // spokes, inspecting the spoke classification may be needed to traverse
-  // the wheel/spoke network properly.
-  struct MarkDegenerate
+  // Generate the Delaunay triangulation. This means compositing
+  // the triangles found previously.
+  static void Execute(VoronoiTiles* vt, vtkPolyData* output)
   {
-    VoronoiTiles* VT;
-    bool AllValid;
-    MarkDegenerate(VoronoiTiles* vt)
-      : VT(vt)
-      , AllValid(false)
+    // Generate triangle offsets and count the number of output triangles.
+    // This requires a compositing / prefix sum operation.
+    ThreadMapType& threadMap = vt->ThreadMap;
+    vtkIdType numTris, totalTris = 0;
+    vtkIdType numThreads = vt->NumThreadsUsed;
+    std::vector<vtkIdType> triOffsets(numThreads+1);
+    for ( auto threadId=0; threadId < numThreads; ++threadId)
     {
+      triOffsets[threadId] = totalTris;
+      numTris = static_cast<vtkIdType>(threadMap[threadId]->LocalTris.size());
+      totalTris += numTris;
     }
-
-    // Keep track whether threads are non-degenerate.
-    vtkSMPThreadLocal<unsigned char> ThreadAllValid;
-
-    // Determine whether a spoke is used by both wheels. Proper edges must
-    // be bidirectional and not extend into the boundary. Singleton edges are
-    // problematic as well (when building loops later).
-    bool IsBiDirectional(vtkIdType wheelId, Wheel& neighborWheel)
-    {
-      Spoke* spoke = neighborWheel.Spokes;
-      for (int i = 0; i < neighborWheel.NumSpokes; ++i, ++spoke)
-      {
-        if (spoke->Id == wheelId)
-        {
-          return true;
-        }
-      }
-      return false;
-    }
-
-    void Initialize() { this->ThreadAllValid.Local() = 1; }
-
-    void operator()(vtkIdType wheelId, vtkIdType endWheelId)
-    {
-      int spokeNum;
-      Wheel wheel, neighborWheel;
-      Spoke* spoke;
-
-      // At this point edges should be classified either VALID or
-      // BOUNDARY. We only need to examine the VALID edges.
-      for (; wheelId < endWheelId; ++wheelId)
-      {
-        wheel.Initialize(this->VT, wheelId);
-        spoke = wheel.Spokes;
-        for (spokeNum = 0; spokeNum < wheel.NumSpokes; ++spokeNum, ++spoke)
-        {
-          // Make sure to visit this spoke only once when (v0<v1).
-          if (wheelId < spoke->Id && spoke->Classification == Spoke::VALID)
-          {
-            neighborWheel.Initialize(this->VT, spoke->Id);
-            // Check for unidirectional degeneracy or singleton edge.
-            if (!this->IsBiDirectional(wheelId, neighborWheel))
-            { // Bidirectional connected if (v0->v1) and (v1->v0)
-              spoke->Classification = Spoke::DEGENERATE;
-              this->ThreadAllValid.Local() = 0;
-            }
-            else if (wheel.NumSpokes == 1 || neighborWheel.NumSpokes == 1)
-            {
-              spoke->Classification = Spoke::SINGLETON;
-              this->ThreadAllValid.Local() = 0;
-            }
-          } // process valid edge only once
-        }   // over all spokes for this wheel
-      }     // for all wheels
-    }
-
-    // Roll up validation
-    void Reduce()
-    {
-      this->AllValid = 1;
-      for (auto& localValid : this->ThreadAllValid)
-      {
-        if (localValid == 0)
-        {
-          this->AllValid = 0;
-        }
-      }
-    }
-  }; // MarkDegenerate
-
-  // This ensure that there are no topological "bubbles" i.e., overlapping
-  // portions of the mesh. Edges that fail the butterfly test are classified
-  // "BUBBLE" because the edge intersects other potentially valid
-  // edges. Note that when this functor executes, everything but VALID edges
-  // are excluded from the test.
-  struct ButterflyTest
-  {
-    VoronoiTiles* VT;
-    ButterflyTest(VoronoiTiles* vt)
-      : VT(vt)
-    {
-    }
-
-    void operator()(vtkIdType wheelId, vtkIdType endWheelId)
-    {
-      int spokeNum, inSpokeNum, outSpokeNum, connectedSpokeNum;
-      Wheel wheel, wNext;
-      Spoke* spoke;
-      vtkIdType w1Id, wNextId;
-      int direction = 0; //-1==CCW,1=CW
-      bool boundaryEdge;
-
-      for (; wheelId < endWheelId; ++wheelId)
-      {
-        wheel.Initialize(this->VT, wheelId);
-        spoke = wheel.Spokes;
-        for (spokeNum = 0; spokeNum < wheel.NumSpokes; ++spokeNum, ++spoke)
-        {
-
-        } // over all spokes
-      }   // over wheels
-    }
-  };
-
-  // (See GenerateTriangles() below.) This method counts the number of output
-  // triangles generated by each wheel, generating an offset array so that
-  // that GenerateTriangles() can later parallel write into the output
-  // vtkCellArray containing the triangles. Note: depending on whether we
-  // have to watch out for non-valid edges, different wheel traversal methods
-  // are used (for performance).
-  struct CountTriangles
-  {
-    VoronoiTiles* VT;
-    vtkIdType* WIdx;
-    vtkIdType NumTriangles;
-    bool AllValid;
-
-    // Used separately be each loop, avoid repeated allocations
-    vtkSMPThreadLocal<LoopType> Loop;
-
-    CountTriangles(VoronoiTiles* vt, vtkIdType* widx, bool allValid)
-      : VT(vt)
-      , WIdx(widx)
-      , NumTriangles(0)
-      , AllValid(allValid)
-    {
-    }
-
-    void Initialize() { this->Loop.Local().reserve(32); }
-
-    void operator()(vtkIdType wheelId, vtkIdType endWheelId)
-    {
-      Wheel wheel;
-      int spokeNum;
-      Spoke *spoke, *spokeNext;
-      int numTris;
-      vtkIdType* widx = this->WIdx;
-      LoopType& loop = this->Loop.Local();
-
-      for (; wheelId < endWheelId; ++wheelId)
-      {
-        numTris = 0;
-        wheel.Initialize(this->VT, wheelId);
-        if (wheel.NumSpokes <= 1)
-        {
-          continue; // no triangles can be created with one or fewer spokes
-        }
-
-        // Run around spokes, counting triangles generated by each wheel
-        spoke = wheel.Spokes;
-        for (spokeNum = 0; spokeNum < wheel.NumSpokes; ++spokeNum, spoke = spokeNext)
-        {
-          spokeNext = wheel.Next(spokeNum);
-          numTris += Delaunay::FormsTriangles(this->VT, &wheel, spoke, spokeNext, loop);
-        } // over all spokes in the current wheel
-        widx[wheelId] = numTris;
-      } // over allwheels
-    }   // operator()
-
-    // Perform prefix sum over number of triangles to determine allocation size,
-    // and positions to place triangles.
-    void Reduce()
-    {
-      vtkIdType numWheels = this->VT->NPts;
-      vtkIdType totalTris = 0;
-      vtkIdType numTris;
-      vtkIdType* widx = this->WIdx;
-
-      for (auto wheelId = 0; wheelId < numWheels; ++wheelId)
-      {
-        numTris = widx[wheelId];
-        widx[wheelId] = totalTris; // three points per triangle
-        totalTris += numTris;
-      }
-      // Record the summation of triangles over all wheels.
-      this->WIdx[numWheels] = totalTris;
-      this->NumTriangles = totalTris;
-    }
-  };
-
-  // Triangle generation via SMPTools. The classified wheel and spokes data
-  // structure (a graph) is triangulated. Typically the graph consists of
-  // mostly 3-edge subloops which are trivially triangulated. Larger loops
-  // (corresponding to co-circular degeneracies in the Delaunay
-  // triangulation) require a bit more work. Note that only loops
-  // (wheelId,ptId0,ptId1,...) are processed when (wheelId<ptId0,
-  // wheelId<ptId1,...). (Ensuring that wheelId is the minimum id in the loop
-  // elimates duplicate work (i.e., avoids processing the same loop multiple times.)
-  // Note: depending on whether we have to watch out for non-valid edges,
-  // different wheel traversal methods are used (for performance).
-  struct GenerateTriangles
-  {
-    VoronoiTiles* VT;
-    vtkIdType* WIdx;
-    vtkIdType* Offsets;
-    vtkIdType* Connectivity;
-    bool AllValid;
-    // Used separately be each loop, avoid repeated allocations
-    vtkSMPThreadLocal<LoopType> Loop;
-
-    GenerateTriangles(
-      VoronoiTiles* vt, vtkIdType* widx, vtkIdType* offsets, vtkIdType* conn, bool allValid)
-      : VT(vt)
-      , WIdx(widx)
-      , Offsets(offsets)
-      , Connectivity(conn)
-      , AllValid(allValid)
-    {
-    }
-
-    void Initialize() { this->Loop.Local().reserve(32); }
-
-    void operator()(vtkIdType wheelId, vtkIdType endWheelId)
-    {
-      Wheel wheel;
-      int spokeNum;
-      Spoke *spoke, *spokeNext;
-      int numTris;
-      vtkIdType* widx = this->WIdx;
-      vtkIdType *offsets = this->Offsets, *o, offset;
-      vtkIdType *conn = this->Connectivity, *c;
-      LoopType& loop = this->Loop.Local();
-
-      for (; wheelId < endWheelId; ++wheelId)
-      {
-        // Check to see if this wheel generates triangles
-        if ((widx[wheelId + 1] - widx[wheelId]) > 0)
-        {
-          wheel.Initialize(this->VT, wheelId);
-          if (wheel.NumSpokes <= 1)
-          {
-            continue; // no triangles can be created with one or fewer spokes
-          }
-
-          // Run around spokes, counting triangles generated by each wheel
-          offset = 3 * widx[wheelId];
-          o = offsets + widx[wheelId];
-          c = conn + offset;
-          spoke = wheel.Spokes;
-          for (spokeNum = 0; spokeNum < wheel.NumSpokes; ++spokeNum, spoke = spokeNext)
-          {
-            spokeNext = wheel.Next(spokeNum);
-            if ((numTris = Delaunay::FormsTriangles(this->VT, &wheel, spoke, spokeNext, loop)) > 0)
-            {
-              if (numTris == 1) // Generate a single triangle quickly
-              {
-                *c++ = wheelId;
-                *c++ = spoke->Id;
-                *c++ = spokeNext->Id;
-                *o++ = offset;
-                offset += 3;
-              }
-              else // multiple triangles formed, need to tessellate convex loop
-              {
-                for (auto tri = 0; tri < numTris; ++tri)
-                {
-                  // Just use a fan triangulation since any triangulation is
-                  // of the same quality (since this is a degenerate Delaunay
-                  // co-circular loop).
-                  *c++ = loop[0];
-                  *c++ = loop[tri + 1];
-                  *c++ = loop[tri + 2];
-                  *o++ = offset;
-                  offset += 3;
-                }
-              }
-            }
-          } // over all spokes in the current wheel
-        }   // if triangles are generated in this wheel
-      }     // over all wheels
-    }       // operator()
-
-    void Reduce() {}
-  }; // GenerateTriangles
-
-  // Generate the Delaunay triangulation from the Voronoi tessellation.
-  static void Execute(VoronoiTiles* vt)
-  {
-    // Classify edges. We process one wheel at a time.
-    vtkIdType numWheels = vt->NPts;
-
-    // At this point in the algorithm, spokes are classified as either VALID
-    // or BOUNDARY. If the user chooses, an additional topologcal analysis
-    // can be invoked to further classify the spokes around each wheel. If no
-    // DEGENERATE or BUBBLE spokes are found, then a faster Delaunay
-    // process is used; otherwise a slower approach is used (i.e., generating
-    // the output Delaunay when all spokes are either VALID or BOUNDARY is
-    // faster than when DEGENERATE or BUBBLE spokes exist.)
-    bool allValid = !vt->Filter->GetValidate();
-    if (!allValid)
-    {
-      Delaunay::MarkDegenerate degenerate(vt);
-      vtkSMPTools::For(0, numWheels, degenerate);
-      allValid = degenerate.AllValid;
-      cout << "All Valid: " << allValid << "\n";
-      //        Delaunay::ButterflyTest butterfly(vt);
-      //        vtkSMPTools::For(0, numWheels, butterfly);
-      //      Delaunay::MakeValid makeValid(vt);
-    }
-
-    // Generate triangles by processing the Voronoi spoke/wheel graph. We
-    // process one wheel at a time. First we need to count the number of
-    // output triangles, and then the triangles are actually generated
-    // (threaded execution). Note that all edges classified VALID and
-    // BOUNDARY are processed, all other classifications are ignored.
-    // The widx (wheel idx) is used as the thread partitioning array,
-    std::vector<vtkIdType> widx(numWheels + 1);
-    Delaunay::CountTriangles count(vt, widx.data(), allValid);
-    vtkSMPTools::For(0, numWheels, count);
-    vtkIdType numTris = count.NumTriangles;
+    triOffsets[numThreads] = totalTris;
 
     // Compute the internal vtkCellArray offset and connectivity arrays.
     vtkNew<vtkIdTypeArray> offsets;
-    offsets->SetNumberOfTuples(numTris + 1);
+    offsets->SetNumberOfTuples(totalTris + 1);
     vtkIdType* offsetsPtr = offsets->GetPointer(0);
-    vtkNew<vtkIdTypeArray> connectivity;
-    connectivity->SetNumberOfTuples(numTris * 3);
-    vtkIdType* connectivityPtr = connectivity->GetPointer(0);
-    Delaunay::GenerateTriangles generate(vt, widx.data(), offsetsPtr, connectivityPtr, allValid);
-    vtkSMPTools::For(0, numWheels, generate);
+    vtkIdType offset=(-3); // lambda increments then returns
+    std::generate(offsetsPtr, offsetsPtr + (totalTris+1),
+                  [&] { return offset+=3; });
 
-    // Now populate the Delaunay triangles array
-    offsetsPtr[numTris] = 3 * numTris;
+    vtkNew<vtkIdTypeArray> connectivity;
+    connectivity->SetNumberOfTuples(totalTris * 3);
+    vtkIdType* connPtr = connectivity->GetPointer(0);
+
     vt->DelTris->SetData(offsets, connectivity);
 
+    // If scalars requested, allocate them
+    vtkDataArray* scalars = nullptr;
+    if ( (scalars=output->GetCellData()->GetScalars()) )
+    {
+      scalars->SetNumberOfTuples(totalTris);
+    }
+
+    // Now populate the Delaunay triangles vtkCellArray.
+    OutputDelaunay genTris(vt, output, triOffsets, connPtr);
+    vtkSMPTools::For(0, numThreads, genTris);
   } // Execute()
 
-}; // Delaunay
+}; // OutputDelaunay
 
 // Implementation of a factory method to conveniently instantiate and execute
-// the Voronoi and Delaunay algorithms.
+// the Voronoi and/or Delaunay algorithms.
 int VoronoiTiles::Execute(vtkStaticPointLocator2D* loc, vtkIdType numPts, double* points,
-  vtkDataArray* regionIds, double padding, vtkPolyData* output, int sMode, vtkPolyData* delOutput,
-  vtkIdType pointOfInterest, vtkIdType maxClips, int& maxSides, vtkVoronoi2D* filter)
+  vtkIntArray* regionIds, double padding, vtkPolyData* output, int sMode, vtkPolyData* delOutput,
+  vtkIdType pointOfInterest, vtkIdType maxClips, int& maxPts, int& maxSides, vtkVoronoi2D* filter)
 {
   // Set up batch processing: either all of the points, or a point of
   // interest.
   BatchManager batcher(numPts, filter->GetBatchSize());
 
-  // Generate the Voronoi tessellation
-  VoronoiTiles vt(
-    batcher, numPts, points, regionIds, loc, padding, output, sMode, delOutput, maxClips, filter);
+  // Generate the Voronoi tessellation and associated information (i.e., adjacency graph)
+  VoronoiTiles vt(batcher, numPts, points, regionIds, loc, padding, output,
+                  sMode, delOutput, maxClips, filter);
   vtkSMPTools::For(0, batcher.GetNumberOfBatches(), vt);
+  maxPts = vt.MaxSides;
   maxSides = vt.MaxSides;
 
-  // If requested, generate the Delaunay triangulation
-  if (delOutput != nullptr && (pointOfInterest < 0 || pointOfInterest > numPts))
+  // If requested, produce the Voronoi output.
+  int outputType = filter->GetOutputType();
+  if (outputType == vtkVoronoi2D::VORONOI ||
+      outputType == vtkVoronoi2D::VORONOI_AND_DELAUNAY)
   {
-    Delaunay::Execute(&vt);
-  }
+    OutputVoronoi::Execute(&vt, output);
+  } // Produce Voronoi output
+
+  // If requested, generate the Delaunay triangulation.
+  if (delOutput != nullptr)
+  {
+    OutputDelaunay::Execute(&vt, delOutput);
+  } // Produce Delaunay output
 
   // Okay get out
   return vt.NumThreadsUsed;
@@ -1788,6 +1688,8 @@ vtkVoronoi2D::vtkVoronoi2D()
   this->PassPointData = true;
   this->GeneratePointScalars = NO_POINT_SCALARS;
   this->GenerateCellScalars = NO_CELL_SCALARS;
+  this->MergePoints = true;
+
   this->Padding = 0.001;
   this->Locator = vtkSmartPointer<vtkStaticPointLocator2D>::New();
   this->Locator->SetNumberOfPointsPerBucket(2);
@@ -1801,6 +1703,8 @@ vtkVoronoi2D::vtkVoronoi2D()
   this->BatchSize = 1000;
   this->PruneSpokes = false;
   this->PruneTolerance = 0.001;
+
+  this->MaximumNumberOfPoints = 0;
   this->MaximumNumberOfSides = 0;
   this->NumberOfThreadsUsed = 0;
 
@@ -1875,16 +1779,6 @@ int vtkVoronoi2D::RequestData(vtkInformation* vtkNotUsed(request),
   vtkNew<vtkPolyData> tInput;
   tInput->SetPoints(tPoints);
 
-  // If auxiliary scalars are to be generated, create the
-  // scalars now. This affects both the Voronoi and Delaunay output.
-  vtkSmartPointer<vtkIdTypeArray> auxCellScalars;
-  if (this->GenerateCellScalars != NO_CELL_SCALARS)
-  {
-    auxCellScalars = vtkSmartPointer<vtkIdTypeArray>::New();
-    auxCellScalars->SetNumberOfComponents(1);
-    auxCellScalars->SetName("VoronoiScalars");
-  }
-
   // Construct the Voronoi output (if requested). This is
   // output #0
   vtkNew<vtkPoints> newPts; // Used by PointIfInterest
@@ -1898,9 +1792,12 @@ int vtkVoronoi2D::RequestData(vtkInformation* vtkNotUsed(request),
     {
       output->GetCellData()->PassData(input->GetPointData());
     }
-    if (auxCellScalars)
+    if (this->GenerateCellScalars != NO_CELL_SCALARS)
     {
-      int idx = output->GetCellData()->AddArray(auxCellScalars);
+      vtkNew<vtkIdTypeArray> vorScalars;
+      vorScalars->SetNumberOfComponents(1);
+      vorScalars->SetName("VoronoiScalars");
+      int idx = output->GetCellData()->AddArray(vorScalars);
       output->GetCellData()->SetActiveAttribute(idx, vtkDataSetAttributes::SCALARS);
     }
   }
@@ -1932,10 +1829,13 @@ int vtkVoronoi2D::RequestData(vtkInformation* vtkNotUsed(request),
     {
       delOutput->GetPointData()->PassData(input->GetPointData());
     }
-    if (auxCellScalars)
+    if (this->GenerateCellScalars != NO_CELL_SCALARS)
     {
-      int idx = delOutput->GetPointData()->AddArray(auxCellScalars);
-      delOutput->GetPointData()->SetActiveAttribute(idx, vtkDataSetAttributes::SCALARS);
+      vtkNew<vtkIdTypeArray> delScalars;
+      delScalars->SetNumberOfComponents(1);
+      delScalars->SetName("DelaunayScalars");
+      int idx = delOutput->GetCellData()->AddArray(delScalars);
+      delOutput->GetCellData()->SetActiveAttribute(idx, vtkDataSetAttributes::SCALARS);
     }
   }
 
@@ -1981,7 +1881,8 @@ int vtkVoronoi2D::RequestData(vtkInformation* vtkNotUsed(request),
     regionIds = vtkIntArray::FastDownCast(rIds);
     if (rIds && !regionIds)
     {
-      vtkErrorMacro("Region Ids array must be of type vtkIntArray");
+      vtkWarningMacro("Region Ids array must be of type vtkIntArray");
+      regionIds = ConvertRegionLabels(rIds);
     }
     if (regionIds)
     {
@@ -1998,7 +1899,7 @@ int vtkVoronoi2D::RequestData(vtkInformation* vtkNotUsed(request),
   double* inPtr = vtkDoubleArray::FastDownCast(tPoints->GetData())->GetPointer(0);
   this->NumberOfThreadsUsed = VoronoiTiles::Execute(this->Locator, numPts, inPtr, regionIds,
     padding, output, this->GenerateCellScalars, delOutput, this->PointOfInterest,
-    this->MaximumNumberOfTileClips, this->MaximumNumberOfSides, this);
+    this->MaximumNumberOfTileClips, this->MaximumNumberOfPoints, this->MaximumNumberOfSides, this);
 
   vtkDebugMacro(<< "Produced " << output->GetNumberOfCells() << " tiles and "
                 << output->GetNumberOfPoints() << " points");
@@ -2125,7 +2026,7 @@ void vtkVoronoi2D::GetTileData(vtkIdType tileId, vtkPolyData* tileData)
   // has executed), and a Voronoi output has been produced.
   if (tileId < 0 || this->Locator == nullptr ||
     (this->OutputType != vtkVoronoi2D::VORONOI &&
-      this->OutputType != vtkVoronoi2D::VORONOI_AND_DELAUNAY))
+     this->OutputType != vtkVoronoi2D::VORONOI_AND_DELAUNAY))
   {
     return;
   }

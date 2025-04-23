@@ -126,6 +126,29 @@
  * hullId.  This means for debugging purposes, picking output primitives with
  * POINT_IDS enabled provides a means to select the original generating hull.
  *
+ * @note
+ * There are several utility classes that can be used with vtkVoronoi3D to
+ * massage data and improve performance.
+ * ```
+ * vtkFillPointCloud can add points to a set of input points P. These points
+ * are labeled "outside" of P, placed in areas where no existing points exist
+ * in P. Adding these outside points can markedly improve performance and
+ * improve the quality of the output mesh.
+ *
+ * vtkLabeledImagePointSampler can be used to transform a segmented image
+ * into a point cloud suitable for processing by vtkVoronoi3D (and related
+ * filters). By using this filter along with image crop filters it is
+ * possible to "snip" out areas of interest, producing a sample of points
+ * and processing them as an input point cloud.
+ *
+ * vtkJitterPoints can be used to improve the performance and quality of
+ * the output mesh. Voronoi and Delaunay methods are known for their
+ * sensitivity to numerical degeneracies (e.g., more than n+1 points
+ * cospherical to a n-dimensional simplex in a n-dimensional Delaunay
+ * trianglulation). The filter randomly perturbs (i.e., jitters) a point
+ * set thereby removing degeneracies.
+ * ```
+ *
  * @warning
  * Coincident input points are discarded. The Voronoi tessellation requires
  * unique input points.
@@ -147,7 +170,7 @@
  * vtkVoronoi2D vtkDelaunay2D vtkDelaunay3D vtkSurfaceNets3D
  * vtkSurfaceNets2D vtkGeneralizedSurfaceNets3D
  * vtkConstrainedSmoothingFilter vtkWindowedSincPolyDataFilter
- * vtkJitterPoints vtkLabeledImagePointSampler
+ * vtkJitterPoints vtkLabeledImagePointSampler vtkFillPointCloud
  */
 
 #ifndef vtkVoronoi3D_h
@@ -286,7 +309,7 @@ public:
     NUMBER_FACES = 3,    // The number of faces in the Voronoi hull
     PRIM_IDS = 4,        // The ids of face primitives
     THREAD_IDS = 5,      // Scalars are the thread id used to produce output. This may change between runs.
-    RANDOM = 6 // Scalars are pseudo random numbers between [0,64).
+    RANDOM = 6           // Scalars are pseudo random numbers between [0,64).
   };
 
   ///@{

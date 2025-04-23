@@ -11,8 +11,8 @@
  * type is the same as the input.
  *
  * This utility class may be used to randomize probes and data. It is very
- * useful for improving the behavior of Voronoi and Delaunay tessellations
- * as it removes degeneracies.
+ * useful for improving the behavior and performance of Voronoi and Delaunay
+ * tessellations as it removes degeneracies.
  *
  * @warning
  * Large amount of jitter may turn topology inside out, and/or cause
@@ -24,7 +24,8 @@
  * VTK_SMP_IMPLEMENTATION_TYPE) may improve performance significantly.
  *
  * @sa
- * vtkVoronoi2D vtkVoronoi3D vtkDelunay2D vtkDelaunay3D
+ * vtkVoronoi2D vtkVoronoi3D vtkGeneralizedSurfaceNets3D vtkDelunay2D
+ * vtkDelaunay3D vtkLabeledImagePointSampler vtkFillPointCloud
  */
 
 #ifndef vtkJitterPoints_h
@@ -112,7 +113,7 @@ public:
   // xOut (xIn and xOut may be computed in-place). The radius is the allowable
   // range of jitter in the sphere. A sequence is provided, assumed properly
   // initialized, to produce random (0,1) values. Note that if this method is
-  // invoked in a thread, separate sequence instanitations (one per thread)
+  // invoked in a thread, separate sequence instantiations (one per thread)
   // should be provided.
   static void JitterXYZ(
     double inX[3], double outX[3], double radius, vtkRandom01Range& sequence);
@@ -122,7 +123,7 @@ public:
   // allowable range of jitter in the circle in the x-y plane. A sequence is
   // provided, assumed properly initialized, to produce random (0,1) values.
   // Note that if this method is invoked in a thread, separate sequence
-  // instanitations (one per thread) should be provided.
+  // instantiations (one per thread) should be provided.
   static void JitterXY(
     double inX[3], double outX[3], double radius, vtkRandom01Range& sequence);
 
@@ -131,7 +132,7 @@ public:
   // allowable range of jitter in the circle in the x-z plane. A sequence is
   // provided, assumed properly initialized, to produce random (0,1) values.
   // Note that if this method is invoked in a thread, separate sequence
-  // instanitations (one per thread) should be provided.
+  // instantiations (one per thread) should be provided.
   static void JitterXZ(
     double inX[3], double outX[3], double radius, vtkRandom01Range& sequence);
 
@@ -140,7 +141,7 @@ public:
   // allowable range of jitter in the circle in the y-z plane. A sequence is
   // provided, assumed properly initialized, to produce random (0,1) values.
   // Note that if this method is invoked in a thread, separate sequence
-  // instanitations (one per thread) should be provided.
+  // instantiations (one per thread) should be provided.
   static void JitterYZ(
     double inX[3], double outX[3], double radius, vtkRandom01Range& sequence);
 

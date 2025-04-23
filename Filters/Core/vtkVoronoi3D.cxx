@@ -43,6 +43,18 @@ vtkStandardNewMacro(vtkVoronoi3D);
 
 namespace // anonymous
 {
+//======= Some generic helper functions
+
+// If necessary, convert input labels/region ids/scalars to signed int.
+vtkSmartPointer<vtkIntArray> ConvertRegionLabels(vtkDataArray* inScalars)
+{
+  vtkNew<vtkIntArray> rIds;
+  rIds->SetNumberOfTuples(inScalars->GetNumberOfTuples());
+  rIds->DeepCopy(inScalars);
+
+  return rIds;
+}
+
 //======= These structs and methods are for topologically merging points.
 
 // The struct TopoCoord is the coordinate of a Voronoi hull vertex/point
@@ -286,7 +298,7 @@ using DataInformationType = std::vector<DataInformation>;
 //
 struct Spoke
 {
-  vtkIdType NeiId;              // Id of the wheel that the spoke is connected to (wheelId,Id)
+  vtkIdType NeiId; // Id of the wheel that the spoke is connected to (wheelId,NeiId)
   unsigned char Classification; // Indicate the classification of this spoke
   enum SpokeClass
   {
@@ -1669,6 +1681,7 @@ struct LocalDataType
     this->LocalBatches.reserve(2048);
     this->LocalSpokes.reserve(2048);
     this->LocalPoints.reserve(2048);
+    this->LocalTuples.reserve(2048);
     this->LocalCellConn.reserve(2048);
   }
 };
@@ -1837,6 +1850,7 @@ struct VCore
     double pruneTol = filter->GetPruneTolerance();
     this->PruneTol2 = pruneTol * pruneTol;
 
+    // Control merging coincident points
     this->MergePoints = this->Filter->GetMergePoints();
     this->NumMergedPts = 0;
   }
@@ -2057,7 +2071,7 @@ struct VCore
         VCore::ProduceMergingInfo pmi(this);
         vtkSMPTools::For(0, this->NumThreadsUsed, pmi);
       }
-    } // Speed test
+    } // not a speed test
   }   // Reduce
 
   // If smoothing or merging, build the data structures to support this.
@@ -3300,7 +3314,8 @@ int vtkVoronoi3D::RequestData(vtkInformation* vtkNotUsed(request),
     regionIds = vtkIntArray::FastDownCast(rIds);
     if (rIds && !regionIds)
     {
-      vtkErrorMacro("Region Ids array must be of type vtkIntArray");
+      vtkWarningMacro("Region Ids array must be of type vtkIntArray");
+      regionIds = ConvertRegionLabels(rIds);
     }
     if (regionIds)
     {

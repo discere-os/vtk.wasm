@@ -78,16 +78,18 @@ ptActor.GetProperty().SetPointSize(3)
 #
 voronoi = vtkVoronoi2D()
 voronoi.SetInputData(profile)
-voronoi.SetGenerateCellScalarsToNone()
-voronoi.SetGenerateCellScalarsToThreadIds()
+#voronoi.SetGenerateCellScalarsToThreadIds()
 voronoi.SetGenerateCellScalarsToPointIds()
-voronoi.SetGenerateCellScalarsToRandom()
+#voronoi.SetGenerateCellScalarsToPrimIds()
+#voronoi.SetGenerateCellScalarsToRandom()
+#voronoi.SetGenerateCellScalarsToNone()
 voronoi.SetPointOfInterest(PointOfInterest)
 voronoi.SetGenerateVoronoiFlower(GenerateFlower)
 voronoi.GetLocator().SetNumberOfPointsPerBucket(PointsPerBucket)
 voronoi.SetPadding(0.001)
 voronoi.SetOutputTypeToVoronoi()
-voronoi.SetOutputTypeToDelaunay()
+voronoi.MergePointsOff()
+#voronoi.SetOutputTypeToDelaunay()
 
 # Time execution
 timer = vtkTimerLog()
@@ -102,12 +104,14 @@ print("   Number of threads used: {0}".format(voronoi.GetNumberOfThreadsUsed()))
 
 mapper = vtkPolyDataMapper()
 mapper.SetInputConnection(voronoi.GetOutputPort())
-mapper.SetInputConnection(voronoi.GetOutputPort(1))
+#mapper.SetInputConnection(voronoi.GetOutputPort(1))
 if voronoi.GetGenerateCellScalars() == 1:
     mapper.SetScalarRange(0,NPts)
 elif voronoi.GetGenerateCellScalars() == 2:
     mapper.SetScalarRange(0,voronoi.GetNumberOfThreadsUsed())
-elif voronoi.GetGenerateCellScalars() == 5:
+elif voronoi.GetGenerateCellScalars() == 4:
+    mapper.SetScalarRange(0,voronoi.GetOutput().GetNumberOfCells())
+elif voronoi.GetGenerateCellScalars() == 6:
     mapper.SetScalarRange(0,64)
 print("Scalar Range: {}".format(mapper.GetScalarRange()))
 

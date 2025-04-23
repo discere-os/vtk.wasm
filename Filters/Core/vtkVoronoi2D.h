@@ -41,7 +41,7 @@
  * with an initial Voronoi tile, which is simply the bounding box of the
  * point set. A spatial locator is then used to identify nearby points: each
  * neighbor in turn generates a clipping line positioned halfway between the
- * generating point and the neighboring point, and orthogonal to the line
+ * generating point and neighboring points, and orthogonal to the line
  * connecting them. Clips are readily performed by evaluating the vertices of
  * the convex Voronoi tile as being on either side (inside,outside) of the
  * clip line. If two intersections of the Voronoi tile are found, the portion
@@ -70,12 +70,12 @@
  *
  * This filter can be used to tessellate different regions using convex
  * polygons (i.e., Voronoi tiles), or create holes in Voronoi tessellations,
- * using a supplemental input single-component, scalar data array (the region
- * ids array). The size of the region ids array must match the number of
- * input points. In this array, a region id value <0 means the tile
- * associated with its associated point is considered "outside" and so is not
- * produced on output. Otherwise, any non-negative region is indicates which
- * region a particular tile belongs to.
+ * using a supplemental input single-component, signed integer, scalar data
+ * array (i.e., the region ids array). The size of the region ids array must
+ * match the number of input points. In this array, a region id value <0 means
+ * the tile associated with its associated point is considered "outside" and so
+ * is not produced on output. Otherwise, any non-negative region is indicates
+ * which region a particular tile belongs to.
  *
  * Note that an important concept of this algorithm is a graphical
  * representation referred to as the adjacency graph, represented by the
@@ -87,6 +87,27 @@
  * of the wheel and spokes (or adjacency) graph is used to extract triangles
  * from the graph.
  *
+ * There are two common use cases when using this filter. The first case
+ * simply produces output for the purposes of visualization. In this case the
+ * resulting output meshes are not watertight and cannot be smoothed
+ * (a so-called meshless complex of polygons).  The second use case produces
+ * connected, watertight surface meshes which can be processed via downstream
+ * filters. Note that this second case requires a fair amount of work to
+ * merge nearly coincident points to produce the watertight surfaces. (Note:
+ * a built-in topologically-based point merging process is used. Users can
+ * disable the built in point merging process, and use subsequent filters
+ * like vtkStaticCleanPolyData to merge coincident points, remove degenerate
+ * face primitives, etc, and otherwise process the surfaces with smoothing
+ * etc. vtkStaticCleanPolyData uses a proximal geometric point merging
+ * process requiring a tolerance, this can cause problems in some cases.)
+ *
+ * An implementation note: this filter is implemented using a parallel
+ * algorithm, but produces invariant output in terms of the construction of
+ * the geometric primitives (Voronoi cells, adjacency graphs, etc.) Each
+ * input generating point of ptId, produces tiles of tileId, where ptId ==
+ * tileId.  This means for debugging purposes, picking output primitives with
+ * POINT_IDS enabled provides a means to select the original generating tile.
+ *
  * @warning
  * Delaunay degenerate cases (when more than three points are co-circular)
  * are of theoretical and practical interest in the implementation of
@@ -94,11 +115,34 @@
  * challenges into algorithms, and extremely important work such as
  * Shewchuk's geometric predicates (https://www.cs.cmu.edu/~quake/robust.html).
  * In this algorithm, degeneracies are treated in two ways. First, Voronoi
- * spokes, which correspond to very short "edges" on a Voronoi tile can be
- * geometrically pruned (i.e., the edge deleted, thereby eliminating a
- * spoke). Alternatively, the adjacency graph can be processed, using topological
- * reasoning, to identify and repair inconsistencies in the resulting mesh,
- * ensuring that a valid result is produced.
+ * spokes, which correspond to dual, very short "edges" on a Voronoi tile
+ * can be geometrically pruned (i.e., the edge deleted, thereby eliminating a
+ * spoke). Alternatively, the adjacency graph can be processed, using
+ * topological reasoning, to identify and repair inconsistencies in the
+ * resulting mesh, ensuring that a valid result is produced.
+ *
+ * @note
+ * There are several utility classes that can be used with vtkVoronoi2D (and
+ * related classes) to massage data and improve performance.
+ * ```
+ * vtkFillPointCloud can add points to a set of input points P. These points
+ * are labeled "outside" of P, placed in areas where no existing points exist
+ * in P. Adding these outside points can markedly improve performance and
+ * improve the quality of the output mesh.
+ *
+ * vtkLabeledImagePointSampler can be used to transform a segmented image
+ * into a point cloud suitable for processing by vtkVoronoi3D (and related
+ * filters). By using this filter along with image crop filters it is
+ * possible to "snip" out areas of interest, producing a sample of points
+ * and processing them as an input point cloud.
+ *
+ * vtkJitterPoints can be used to improve the performance and quality of
+ * the output mesh. Voronoi and Delaunay methods are known for their
+ * sensitivity to numerical degeneracies (e.g., more than n+1 points
+ * cospherical to a n-dimensional simplex in a n-dimensional Delaunay
+ * trianglulation). The filter randomly perturbs (i.e., jitters) a point
+ * set thereby removing degeneracies.
+ * ```
  *
  * @warning
  * Coincident input points will likely produce an invalid tessellation. This
@@ -125,7 +169,8 @@
  *
  * @sa
  * vtkDelaunay2D vtkTransformFilter vtkStaticPointLocator2D
- * vtkDelaunay3D vtkVoonoi3D vtkJitterPoints
+ * vtkVoronoi3D vtkDelaunay3D vtkJitterPoints vtkFillPointCloud
+ * vtkLabeledImagePointSampler
  */
 
 #ifndef vtkVoronoi2D_h
@@ -244,42 +289,36 @@ public:
   ///@}
 
   /**
-   * The following enums are used to control the production of auxiliary
-   * scalar data associated with each Voronoi tile and/or Delaunay
-   * point. These auxiliary scalars can be used to produce additional
-   * information useful for debugging or display. This auxiliary scalar data
-   * is passed through as both cell data (to the Voronoi output #0) and point
-   * data (to the Delaunay output #1). (Recall for each input point, a Voronoi
-   * tile is generated, which is also a Delaunay vertex; hence the number of
-   * output tiles equals the number of output Delaunay vertices [assuming that
-   * RegionIds are not used for culling]).  By default (NO_CELL_SCALARS) no
-   * auxiliary scalar data is produced.  Otherwise scalars corresponding to
-   * generating point ids (POINT_IDS), region ids (REGION_IDS), the number of sides for
-   * each Voronoi tile (NUMBER_SIDES), or the thread id producing the tile
-   * (THREAD_IDS) is also possible. Note that REGION_IDS are only possible
-   * when a single-component, point data array is provided on input. Also
-   * note that the THREAD_IDS scalars will likey vary between threaded
-   * executions. Finally, RANDOM assigns one of 64 scalar values [0,64) to
-   * the output tiles.
+   * Specify how to generate cell scalars for the outputs. Note that some
+   * output styles (e.g., BOUNDARY) may produce multiple output primitives
+   * for each Voronoi tile processed, each of these primitives will take on
+   * the same cell scalar value as the generating tile (unless RANDOM is
+   * specified). So what's effectively happening here is that a scalar value
+   * is assigned to each generating Voronoi tile, and any derived primitives
+   * (such as Delaunay triangles) generated by the tile assume that scalar
+   * value. Finally, random produces up to 64 random integer values for each
+   * output primitive.
    */
   enum GenerateCellScalarsStrategy
   {
-    NO_CELL_SCALARS = 0,
-    POINT_IDS = 1,
-    REGION_IDS = 2,
-    NUMBER_SIDES = 3,
-    THREAD_IDS = 4,
-    RANDOM = 5
+    NO_CELL_SCALARS = 0, // Don't produce any cell scalars
+    POINT_IDS = 1,       // Output cell scalars are the generating point id / tile id (default)
+    REGION_IDS = 2,      // The region the cell primitives originated from (if region ids available)
+    NUMBER_SIDES = 3,    // The number of edges in the Voronoi tile
+    PRIM_IDS = 4,        // The ids of derivative primitives (e.g., Delaunay triangles)
+    THREAD_IDS = 5,      // Scalars are the thread id used to produce output. This may change between runs.
+    RANDOM = 6           // Scalars are pseudo random numbers between [0,64).
   };
 
   ///@{
   /**
-   * Indicate whether to create an auxiliary scalar array as part of the
-   * Voronoi and/or Delaunay output (if Voronoi output is requested). Point
-   * ids, region ids, the number of sides of each Voronoi polygon, or
-   * execution thread ids may be output. By default no auxiliary scalars are
-   * generated. Note that different algorithm executions likely generate
-   * different thread ids as execution order is unpredictable.
+   * Indicate whether to create a cell scalar array as part of the
+   * output. Options include generating no scalars; using input point ids
+   * (and hence output tiles); using input region ids; using the number of
+   * sides produced by each Voronoi tile; defining scalars by execution thread
+   * ids; using primitive (i.e., output Delaunay triangle id); or generating
+   * a random scalar value [0<=s<64] for each output primitive. By default
+   * point ids cell scalars are generated.
    */
   vtkSetClampMacro(GenerateCellScalars, int, NO_CELL_SCALARS, RANDOM);
   vtkGetMacro(GenerateCellScalars, int);
@@ -287,8 +326,22 @@ public:
   void SetGenerateCellScalarsToPointIds() { this->SetGenerateCellScalars(POINT_IDS); }
   void SetGenerateCellScalarsToRegionIds() { this->SetGenerateCellScalars(REGION_IDS); }
   void SetGenerateCellScalarsToNumberOfSides() { this->SetGenerateCellScalars(NUMBER_SIDES); }
+  void SetGenerateCellScalarsToPrimIds() { this->SetGenerateCellScalars(PRIM_IDS); }
   void SetGenerateCellScalarsToThreadIds() { this->SetGenerateCellScalars(THREAD_IDS); }
   void SetGenerateCellScalarsToRandom() { this->SetGenerateCellScalars(RANDOM); }
+  ///@}
+
+  ///@{
+  /**
+   * Specify whether to merge (nearly) concident points in order to produce
+   * compatible output meshes. Visualization of the output is possible
+   * without point merging; however subsequent operations that require
+   * compatible meshes will not work. Note that point merging does require
+   * significant time to compute. By default this is on.
+   */
+  vtkGetMacro(MergePoints, vtkTypeBool);
+  vtkSetMacro(MergePoints, vtkTypeBool);
+  vtkBooleanMacro(MergePoints, vtkTypeBool);
   ///@}
 
   ///@{
@@ -404,7 +457,7 @@ public:
    * the algorithm will process this single point (whose id is the
    * PointOfInterest). When PointsOfInterest is specified thorugh a supplied
    * vtkIdTypeArray (this is in addition to the PointOfInterest), then only
-   * those hulls in the PointOfInterst + PointsOfInterestArray will be
+   * those tiles in the PointOfInterst + PointsOfInterestArray will be
    * produced. The maximum number of clips (the MaximumNumberOfTileClips) can
    * be specified. If MaximumNumberOfTileClips=0, then the initial tile
    * (single point within the bounding box) is produced; if =1 then the split
@@ -496,6 +549,7 @@ protected:
   vtkTypeBool PassPointData;
   int GeneratePointScalars;
   int GenerateCellScalars;
+  vtkTypeBool MergePoints; // merge near coincident points or not
   int ProjectionPlaneMode; // selects the plane in 3D where the tessellation will be computed
   vtkSmartPointer<vtkStaticPointLocator2D> Locator;
   vtkSmartPointer<vtkAbstractTransform> Transform;
@@ -508,6 +562,7 @@ protected:
   vtkTypeBool PruneSpokes;
   double PruneTolerance;
   unsigned int BatchSize;
+  int MaximumNumberOfPoints;
   int MaximumNumberOfSides;
   int NumberOfThreadsUsed;
 

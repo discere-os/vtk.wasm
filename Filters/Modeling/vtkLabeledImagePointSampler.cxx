@@ -76,6 +76,16 @@ unsigned int IsMultiple(unsigned int x, unsigned y)
   }
 }
 
+// If necessary, convert input labels/region ids/scalars to signed int.
+vtkSmartPointer<vtkIntArray> ConvertRegionLabels(vtkDataArray* inScalars)
+{
+  vtkNew<vtkIntArray> rIds;
+  rIds->SetNumberOfTuples(inScalars->GetNumberOfTuples());
+  rIds->DeepCopy(inScalars);
+
+  return rIds;
+}
+
 // A volume index used to iterate across edges in the x-y-z directions.
 // It's used in ProcessEdge as a general purpose edge iterator for edges in
 // the x, y, and z directions.
@@ -868,7 +878,8 @@ int vtkLabeledImagePointSampler::RequestData(
   rIds = vtkIntArray::FastDownCast(inScalars);
   if (inScalars && !rIds)
   {
-    vtkErrorMacro("Region labels must be of type vtkIntArray");
+    vtkWarningMacro("Region labels must be of type vtkIntArray, converting to int");
+    rIds = ConvertRegionLabels(inScalars);
   }
   if (rIds)
   {

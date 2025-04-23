@@ -1095,10 +1095,10 @@ struct AnnulusIterator
   int Divs[2];   // Locator divisions
   double R;      // Bin circumradius
   int Level;     // The level of iterator expansion, level==0 is center
-  double X[3];   // The center of the iterator in physical space
-  int Center[3]; // The center of the iterator in index space
-  vtkIdType NumSpheres; // The number of inclusive circles
-  double *Spheres; // The spheres, 3 tuples with (x,y,r2)
+  double X[2];   // The center of the iterator in physical space
+  int Center[2]; // The center of the iterator in index space
+  vtkIdType NumCircles; // The number of inclusive circles
+  double *Circles; // The circles, 3 tuples with (x,y,r2)
 
   // Keep track of iteration
   int I, J;
@@ -1108,22 +1108,22 @@ struct AnnulusIterator
   int LEVEL_QUERY_THRESHOLD = 4;
 
   AnnulusIterator(vtkDataSet* ds, BucketList2D<TIds>* bins, int divs[2],
-                  double binCircumRadius, vtkDoubleArray* spheres,
+                  double binCircumRadius, vtkDoubleArray* circles,
                   const double x[2], int center[2])
     : DataSet(ds)
     , FastPoints(bins->FastPoints)
     , Bins(bins)
     , Divs{ divs[0], divs[1] }
     , R(binCircumRadius)
-    , X{ x[0], x[1], 0 }
-    , Center{ center[0], center[1], 0 }
-    , NumSpheres(0)
-    , Spheres(nullptr)
+    , X{ x[0], x[1] }
+    , Center{ center[0], center[1] }
+    , NumCircles(0)
+    , Circles(nullptr)
   {
-    if ( spheres )
+    if ( circles )
     {
-      this->NumSpheres = spheres->GetNumberOfTuples();
-      this->Spheres = spheres->GetPointer(0);
+      this->NumCircles = circles->GetNumberOfTuples();
+      this->Circles = circles->GetPointer(0);
     }
   }
 
@@ -1220,8 +1220,8 @@ struct AnnulusIterator
   }
 
   // Return true if the bin can be culled: if the bin specified by
-  // (i,j,k) is completely outside of the shell request; and completely
-  // outside any of the optional sphere petals, then the bin can be
+  // (i,j) is completely outside of the annulus request; and completely
+  // outside any of the optional circle petals, then the bin can be
   // eliminated from further processing. Otherwise, false is returned.
   bool CanCullBin(bool gathering, double minR2, double maxR2,
                   int i, int j, int level)
@@ -1235,35 +1235,35 @@ struct AnnulusIterator
     // Cull the bin if fully outside the (minR2,maxR] footprint.
     double binCenter[3];
     this->Bins->GetBucketCenter(i, j, binCenter);
-    double binDist = sqrt(vtkMath::Distance2BetweenPoints(this->X, binCenter));
+    double binDist = sqrt(Distance2BetweenPoints2D(this->X, binCenter));
 
-    // Greater than the shell request outer radius, and maxR2 determined.
+    // Greater than the annulus request outer radius, and maxR2 determined.
     if ( ! gathering &&
          ((binDist - this->R) * (binDist - this->R)) > maxR2 )
     {
       return true;
     }
 
-    // Less than the shell request inner radius, minR2 is always known.
+    // Less than the annulus request inner radius, minR2 is always known.
     if ( ((binDist + this->R) * (binDist + this->R)) < minR2 )
     {
       return true;
     }
 
-    // At this point, the bin overlaps the shell request. Cull the bin if not
-    // in any of the provided spheres (petals).
-    if ( this->NumSpheres > 0 )
+    // At this point, the bin overlaps the annulus request. Cull the bin if not
+    // in any of the provided circles (petals).
+    if ( this->NumCircles > 0 )
     {
-      for ( int sNum=0; sNum < this->NumSpheres; ++sNum )
+      for ( int sNum=0; sNum < this->NumCircles; ++sNum )
       {
-        double* sphere = this->Spheres + 3*sNum;
-        double sphDist = sqrt(vtkMath::Distance2BetweenPoints(binCenter, sphere));
-        if ( ((sphDist - this->R) * (sphDist - this->R)) < sphere[3] )
+        double* circle = this->Circles + 3*sNum;
+        double circDist = sqrt(Distance2BetweenPoints2D(binCenter, circle));
+        if ( ((circDist - this->R) * (circDist - this->R)) < circle[2] )
         {
           return false;
         }
       }
-      return true; //not in any sphere
+      return true; //not in any circle
     }
 
     // The bin cannot be culled.
@@ -1271,7 +1271,7 @@ struct AnnulusIterator
   }
 
   // Gather nearby points in the bin binIdx. Initially, we gather N points
-  // in order to define the sphere S with center x and radius**2 maxR2.
+  // in order to define the circle S with center x and radius**2 maxR2.
   // Then, after N points are defined, switch the gathering mode to all points
   // in S (inclusive).  Points are placed into the res results vector, maxR2
   // is updated and returned.
@@ -1301,7 +1301,7 @@ struct AnnulusIterator
           res.emplace_back(vtkDist2Tuple(ptId, d2));
           maxR2 = (d2 > maxR2 ? d2 : maxR2);
         }
-        // maxR2 is determined, so gather points in sphere S
+        // maxR2 is determined, so gather points in circle S
         else if (d2 <= maxR2)
         {
           res.emplace_back(vtkDist2Tuple(ptId, d2));
@@ -1335,11 +1335,11 @@ struct AnnulusIterator
       vtkIdType ptId = ids[i].PtId;
       pt = this->GetPoint(ptId, ptTmp);
       //      this->DataSet->GetPoint(ptId, pt);
-      double d2 = vtkMath::Distance2BetweenPoints(this->X, pt);
+      double d2 = Distance2BetweenPoints2D(this->X, pt);
       if (d2 > minR2 && d2 <= maxR2)
       {
         res.emplace_back(ptId, d2);
-      } // if within shell footprint
+      } // if within annulus footprint
     }   // for all points in this bin
   }
 }; // AnnulusIterator
@@ -1358,7 +1358,7 @@ struct AnnulusIterator
 template <typename TIds>
 double BucketList2D<TIds>::FindNPointsInAnnulus(
   int N, const double x[3], vtkDist2TupleArray& results,
-  double minR2, bool sort, vtkDoubleArray* spheres)
+  double minR2, bool sort, vtkDoubleArray* circles)
 {
   // Clear out any previous results
   results.clear();
@@ -1384,7 +1384,7 @@ double BucketList2D<TIds>::FindNPointsInAnnulus(
   vtkIdType binIdx;
   int currentLevel = (minR <= 0 ? 0 : static_cast<int>(std::floor(minR / (2.0 * this->BinRadius))));
   AnnulusIterator<TIds> aiter(this->DataSet, this, this->Divisions, this->BinRadius,
-                              spheres, x, center);
+                              circles, x, center);
 
   // Loop across levels, accruing points as we go. This will determine the maxR2. It also
   // carves out some inner levels (based on current level) that do not have to be revisited.
@@ -1425,7 +1425,7 @@ double BucketList2D<TIds>::FindNPointsInAnnulus(
   this->GetBucketIndices(xMax, ijMax);
 
   // Add points within the footprint (defined by (center,level) and the
-  // spherical annulus (minDist2,maxDist2].  Points within the (center+level)
+  // annulus (minDist2,maxDist2].  Points within the (center+level)
   // footprint have already been processed, so don't add them again.
   vtkIdType jOffset;
   vtkIdType icmLevel = (center[0] - level), icpLevel = (center[0] + level);
@@ -1602,12 +1602,12 @@ int BucketList2D<TIds>::IntersectWithLine(double a0[3], double a1[3], double tol
     tDelta[0] = (rayDir[0] != 0.0) ? (h[0] / rayDir[0]) * step[0] : VTK_FLOAT_MAX;
     tDelta[1] = (rayDir[1] != 0.0) ? (h[1] / rayDir[1]) * step[1] : VTK_FLOAT_MAX;
 
-    // Process current position including the bins in the sphere
+    // Process current position including the bins in the circle
     // footprint. Note there is a rare pathological case where the footprint
     // on voxel exit must also be considered.
     for (bestPtId = (-1), enterExitCount = 0; bestPtId < 0 || enterExitCount < 2;)
     {
-      // Get the "footprint" of bins containing the sphere defined by the
+      // Get the "footprint" of bins containing the circle defined by the
       // current position and a radius of tol.
       xmin[0] = curPos[0] - tol;
       xmin[1] = curPos[1] - tol;

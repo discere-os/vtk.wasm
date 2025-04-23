@@ -8,6 +8,7 @@
 
 #include "vtkActor.h"
 #include "vtkCellData.h"
+#include "vtkCellPicker.h"
 #include "vtkFeatureEdges.h"
 #include "vtkIdTypeArray.h"
 #include "vtkImageData.h"
@@ -78,14 +79,34 @@ namespace
     }     // Label pixels
   };      // Circle
 
+  // This does the actual work: updates the vtkPline implicit function.
+  // This in turn causes the pipeline to update and clip the object.
+  // Callback for the interaction
+  class vtkPickFollowerCallback : public vtkCommand
+  {
+  public:
+    static vtkPickFollowerCallback* New() { return new vtkPickFollowerCallback; }
+    void Execute(vtkObject* caller, unsigned long, void*) override
+    {
+      //      vtkPropPicker *picker = reinterpret_cast<vtkPropPicker*>(caller);
+      vtkCellPicker* picker = reinterpret_cast<vtkCellPicker*>(caller);
+      if (picker->GetViewProp() != nullptr)
+      {
+        cout << "Picked: " << picker->GetCellId() << "\n";
+      }
+    }
+    vtkPickFollowerCallback() = default;
+  };
+
+
 } // anonymous
 
 int TestLabeledImagePointSampler3(int argc, char* argv[])
 {
   // Create an xy image
   bool debug = false;
-  int numCircles = 30;
-  const int DIM = 401;
+  int numCircles = 50;
+  const int DIM = 1001;
   int dims[3] = { 2*DIM+1, DIM, 1};
 
   double xRange[2] = { -4, 4 };
@@ -148,7 +169,7 @@ int TestLabeledImagePointSampler3(int argc, char* argv[])
   sampler->UnlabeledPointMappingOn();
   sampler->SetUnlabeledPointLabel(-100);
   sampler->GenerateVertsOn();
-  sampler->RandomizeOff();
+  sampler->RandomizeOn();
   sampler->JitterOn();
   sampler->JitterRadiusIsAbsoluteOn();
   sampler->SetJitterRadius(0.001);
@@ -164,8 +185,6 @@ int TestLabeledImagePointSampler3(int argc, char* argv[])
   vor->SetInputConnection(sampler->GetOutputPort());
   vor->SetGenerateCellScalarsToRandom();
   vor->SetGenerateCellScalarsToRegionIds();
-  vor->PruneSpokesOn();
-  vor->SetPruneTolerance(0.000001);
   vor->SetOutputTypeToVoronoi();
 
   timer->StartTimer();
@@ -190,11 +209,23 @@ int TestLabeledImagePointSampler3(int argc, char* argv[])
   featsActor->SetMapper(featsMapper);
   featsActor->GetProperty()->SetColor(0, 1, 0);
 
+  // View the resulting point sampling
+  vtkNew<vtkPolyDataMapper> pointsMapper;
+  pointsMapper->SetInputConnection(sampler->GetOutputPort());
+  pointsMapper->SetScalarRange(-100, numCircles + 1);
+  pointsMapper->SetScalarRange(-100, 1);
+  //  pointsMapper->SetScalarModeToUseCellData();
+  pointsMapper->ScalarVisibilityOn();
+
+  vtkNew<vtkActor> pointsActor;
+  pointsActor->SetMapper(pointsMapper);
+  pointsActor->GetProperty()->SetColor(1, 1, 1);
+  pointsActor->GetProperty()->SetPointSize(2);
+
+  // View the resulting Voronoi tessellation
   vtkNew<vtkPolyDataMapper> mapper;
-  mapper->SetInputConnection(sampler->GetOutputPort());
   mapper->SetInputConnection(vor->GetOutputPort());
   mapper->SetScalarRange(0, numCircles + 1);
-  //  mapper->SetScalarRange(0,64);
   mapper->SetScalarModeToUseCellData();
   mapper->ScalarVisibilityOn();
 
@@ -221,6 +252,7 @@ int TestLabeledImagePointSampler3(int argc, char* argv[])
 
   vtkNew<vtkRenderer> ren;
   ren->AddActor(actor);
+  //ren->AddActor(pointsActor);
   //  ren->AddActor(featsActor);
   ren->AddActor(outlineActor);
 
@@ -228,8 +260,16 @@ int TestLabeledImagePointSampler3(int argc, char* argv[])
   renWin->SetSize(400, 400);
   renWin->AddRenderer(ren);
 
+  // Picking callback
+  vtkNew<vtkPickFollowerCallback> myCallback;
+
+  //  VTK_CREATE(vtkPropPicker,picker);
+  vtkNew<vtkCellPicker> picker;
+  picker->AddObserver(vtkCommand::EndPickEvent, myCallback);
+
   vtkNew<vtkRenderWindowInteractor> iren;
   iren->SetRenderWindow(renWin);
+  iren->SetPicker(picker);
 
   ren->ResetCamera();
   renWin->Render();

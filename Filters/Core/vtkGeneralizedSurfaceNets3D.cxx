@@ -41,6 +41,18 @@ vtkStandardNewMacro(vtkGeneralizedSurfaceNets3D);
 namespace // anonymous
 {
 
+//======= Some generic helper functions
+
+// If necessary, convert input labels/region ids/scalars to signed int.
+vtkSmartPointer<vtkIntArray> ConvertRegionLabels(vtkDataArray* inScalars)
+{
+  vtkNew<vtkIntArray> rIds;
+  rIds->SetNumberOfTuples(inScalars->GetNumberOfTuples());
+  rIds->DeepCopy(inScalars);
+
+  return rIds;
+}
+
 //======= These structs and methods are for topologically merging points.
 
 // The struct TopoCoord is the coordinate of a Voronoi hull vertex/point
@@ -2441,7 +2453,8 @@ int vtkGeneralizedSurfaceNets3D::RequestData(vtkInformation* vtkNotUsed(request)
     regionIds = vtkIntArray::FastDownCast(rIds);
     if (rIds && !regionIds)
     {
-      vtkErrorMacro("Region Ids array must be of type vtkIntArray");
+      vtkWarningMacro("Region Ids array must be of type vtkIntArray");
+      regionIds = ConvertRegionLabels(rIds);
     }
     if (regionIds)
     {
@@ -2454,6 +2467,7 @@ int vtkGeneralizedSurfaceNets3D::RequestData(vtkInformation* vtkNotUsed(request)
     // Surface nets requires region ids
     if ( !regionIds )
     {
+      vtkErrorMacro("Region Ids array must be defined");
       return 1;
     }
   }

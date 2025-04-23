@@ -11,8 +11,8 @@
  * The output of the filter is a dataset of type vtkPolyData.
  *
  * This utility class may be used improve the performance of Voronoi and
- * Delaunay algorithms, and removing undesirable regions of
- * the tessellation (carve out unimportant space).
+ * Delaunay algorithms, by removing undesirable regions of the tessellation
+ * (carve out unimportant space).
  *
  * The MaximumNumberOfPoints data member is used to control the density of
  * the fill operation. Basically, this resolution-related data memeber
@@ -43,8 +43,9 @@
  * VTK_SMP_IMPLEMENTATION_TYPE) may improve performance significantly.
  *
  * @sa
- * vtkVoronoi2D vtkVoronoi3D vtkDelunay2D vtkDelaunay3D
- * vtkStaticPointLocator vtkLabeledImagePointSampler
+ * vtkVoronoi2D vtkVoronoi3D vtkGeneralizedSurfaceNets3D vtkDelunay2D
+ * vtkDelaunay3D vtkStaticPointLocator vtkLabeledImagePointSampler
+ * vtkJitterPoints
  */
 
 #ifndef vtkFillPointCloud_h

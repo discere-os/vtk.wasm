@@ -39,6 +39,15 @@
  * stability of certain filters like Voronoi and Delaunay.
  *
  * @warning
+ * If the input labels (region ids) are not of type int, they will be
+ * converted to type int. This is because several important filters (e.g.,
+ * vtkVoronoi2D, vtkVoronoi3D, vtkGeneralizedSurfaceNets2D) currently require
+ * int region labels as input. This could be extended using templates at the
+ * cost of significant bloat, as long as the representational types support
+ * both negative and positive values (e.g., unsigned will not work
+ * correctly).
+ *
+ * @warning
  * This filter can produce large numbers of points. It is recommended that
  * the filter parameter N and density distribution function is chosen
  * carefully to manage the size of the output.

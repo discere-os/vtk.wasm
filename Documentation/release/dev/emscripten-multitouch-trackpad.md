@@ -19,11 +19,11 @@ Please find more information on multitouch trackpad gesture support in web appli
 
 Here is a summary of the code changes:
 
-- [Rendering/UI/vtkWebAssemblyRenderWindowInteractor.h](Rendering/UI/vtkWebAssemblyRenderWindowInteractor.h)
+- [Rendering/UI/vtkWebAssemblyRenderWindowInteractor.h](../../../Rendering/UI/vtkWebAssemblyRenderWindowInteractor.h)
   - Added methods to activate multitouch trackpad support.
   - Added method to set and get mouse wheel deltaY step.
   - Added methods to get mouse wheel deltaX and deltaY.
-- [Rendering/UI/vtkWebAssemblyRenderWindowInteractor.cxx](Rendering/UI/vtkWebAssemblyRenderWindowInteractor.cxx)
+- [Rendering/UI/vtkWebAssemblyRenderWindowInteractor.cxx](../../../Rendering/UI/vtkWebAssemblyRenderWindowInteractor.cxx)
   - Updated `ProcessEvent` `EMSCRIPTEN_EVENT_WHEEL` to:
     - Parse `ctrlKey` and `deltaX` and `deltaY` from Emscripten events
     - Compare `deltaY` vs (default/custom) mouse wheel `deltaY` step
@@ -31,6 +31,6 @@ Here is a summary of the code changes:
       1. Pinch gestures with multitouch trackpads (with `ctrlKey` `true` as wheel event parameter) to `vtkCommand::PinchEvent`.
       2. Pan gestures with multitouch trackpads to `vtkCommand::PanEvent`.
       3. Actual mouse wheel event to initial `vtkCommand::MouseWheelForwardEvent` and `vtkCommand::MouseWheelBackwardEvent`.
-- [Examples/Emscripten/Cxx/MultiTouchTrackpad](Examples/Emscripten/Cxx/MultiTouchTrackpad/README.md)
-  - Forked from [Examples/Emscripten/Cxx/Cone](Examples/Emscripten/Cxx/Cone/README.md).
+- [Examples/Emscripten/Cxx/MultiTouchTrackpad](../../../Examples/Emscripten/Cxx/MultiTouchTrackpad/README.md)
+  - Forked from [Examples/Emscripten/Cxx/Cone](../../../Examples/Emscripten/Cxx/Cone/README.md).
   - Added call to `SetMultitouchTrackpadSupport` from `vtkWebAssemblyRenderWindowInteractor`.

@@ -1,12 +1,30 @@
 # A Tour of VTK Pointer Classes
 
 One way in which VTK’s API differs from that of other libraries is
-that all vtkObjectBase-derived classes must be allocated from the
+that all `vtkObjectBase`-derived classes must be allocated from the
 heap. This means that we tend to deal with raw pointers a lot more
 often than those developing code using other libraries and frameworks,
 such as the standard template library, Boost and Qt. This has led to
 the addition of several templated classes to make pointer management,
 along with allocation and deallocation, easier.
+
+The idea behind the use of smart pointers is reference counting and
+more automated memory managment. If the object goes out of scope, and
+it is not being used anywhere else, it will be deleted
+automatically. This is an important part of writing exception-safe
+code. With the proper use of smart pointers, you should never see an
+explicit `Delete` invocation in your code. The smart pointer classes,
+and which one is most appropriate, is summarized below.
+
+Note: `vtkSmartPointer` in combination with the internal reference
+counting of `vtkObject` reproduces much of the functionality of the
+`std::shared_ptr` template class introduced in the C++ Standard.  If
+you're familiar with `shared_ptr`, then you already know most of how to
+use `vtkSmartPointer`. The principle difference is that, in VTK, the
+reference count is stored in the object, not the smart pointer. A
+`vtkObject` "owns itself", and the special `vtkSmartPointer<>::New()`
+method creates an object and smart pointer in one step, with the
+pointer holding the initial ownership of the object.
 
 ## vtkNew
 
@@ -430,7 +448,6 @@ There is no need to explicitly Delete the object in your class destructor. By us
 
 Here is an example of equivalent operations with and without smart pointers:
 
-===SmartPointers.cpp===
 ```cpp
 #include <vtkFloatArray.h>
 #include <vtkSmartPointer.h>

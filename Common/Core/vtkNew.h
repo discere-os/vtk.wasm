@@ -27,6 +27,7 @@
  *
  * @sa
  * vtkSmartPointer vtkWeakPointer
+ * [A Tour of VTK Pointer Classes](../../Documentation/Doxygen/pointer-classes.md)
  */
 
 #ifndef vtkNew_h

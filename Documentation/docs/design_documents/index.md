@@ -7,6 +7,7 @@ VTKFileFormats
 smptools
 array_dispatch
 data_assembly
+pointer_classes
 
 IOLegacyInformationFormat
 IOXMLInformationFormat

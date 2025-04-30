@@ -68,8 +68,7 @@ automatic casting for objects held by its superclass. To allocate a
 new VTK object and store it in a `vtkSmartPointer` use
 
 ```cpp
-vtkSmartPointer<vtkPoints> points =
-vtkSmartPointer<vtkPoints>::New();
+vtkSmartPointer<vtkPoints> points = vtkSmartPointer<vtkPoints>::New();
 ```
 
 Using the contained object works in much the same way as using `vtkNew`.
@@ -230,11 +229,10 @@ works as expected when used with the other two pointer classes.
 
 ```cpp
 vtkNew<vtkTable> nTable;    // Reference count of 1
-vtkSmartPointer<vtkTable> spTable =
-  nTable.GetPointer();      //  Reference count of 2
-
-vtkWeakPointer<vtkTable> wpTable =
-  nTable.GetPointer();      // Reference count of 2
+vtkSmartPointer<vtkTable> spTable = nTable.GetPointer();
+                            //  Reference count of 2
+vtkWeakPointer<vtkTable> wpTable = nTable.GetPointer();
+                            // Reference count of 2
 ```
 
 Once the `nTable` and `spTable` objects go out of scope, the reference

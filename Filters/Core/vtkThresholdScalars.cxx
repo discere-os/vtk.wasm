@@ -90,6 +90,7 @@ public:
   void RemoveAllIntervals()
   {
     this->Intervals.clear();
+    this->IntervalId = 0;
   }
   void Update()
   {
@@ -178,7 +179,11 @@ vtkThresholdScalars::vtkThresholdScalars()
 {
   this->BackgroundLabel = (-100);
   this->Intervals = new vtkIntervalSet();
+  this->SetInputArrayToProcess(
+    0, 0, 0, vtkDataObject::FIELD_ASSOCIATION_POINTS, vtkDataSetAttributes::SCALARS);
 }
+
+//------------------------------------------------------------------------------
 // Destroy the allocated interval set
 vtkThresholdScalars::~vtkThresholdScalars()
 {
@@ -200,7 +205,7 @@ int vtkThresholdScalars::RequestData(vtkInformation* vtkNotUsed(request),
   vtkDataSet* output = vtkDataSet::SafeDownCast(outInfo->Get(vtkDataObject::DATA_OBJECT()));
 
   vtkPointData *pd = input->GetPointData(), *outPD = output->GetPointData();
-  vtkDataArray* inScalars;
+  vtkDataArray* inScalars = this->GetInputArrayToProcess(0, inputVector);
 
   // Initialize
   vtkDebugMacro(<< "Thresholding scalars");

@@ -48,10 +48,12 @@ public:
 
   ///@{
   /**
-   * Methods to create threshold intervals. Intervals [s0,s1,labelId) should be
-   * disjoint; an input scalar s is in an interval when s0<=s<s1. If s is not
-   * in any interval, then it is assigned the background label. Intervals do not
-   * have to be defined in any particular order.
+   * Methods to create and manage threshold intervals. Intervals [s0,s1,labelId)
+   * should be disjoint; an input scalar s is in an interval when s0<=s<s1. If s
+   * is not in any interval, then it is assigned the background label. Intervals
+   * do not have to be defined in any particular order. The AddInterval() method
+   * returns an id that can be used to subsequently delete the interval using
+   * RemoveInterval().
    */
   vtkIdType AddInterval(double s0, double s1, int labelId);
   void RemoveInterval(vtkIdType intervalId);

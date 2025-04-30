@@ -43,11 +43,11 @@ This class effectively maintains ownership of the object, provides a
 very compact way of allocating VTK objects, and assures that they will
 be deleted when the pointer goes out of scope in much the same way as
 stack allocated objects. The class is new in VTK 5.8.0. To pass the
-raw pointer to other classes it is necessary to use the `GetPointer()`
-method,
+raw pointer to other classes simply pass the `vtkNew` object as there
+is implicit casting to the pointer type of the class.
 
 ```cpp
-myObject->SetPoints(points.GetPointer());
+myObject->SetPoints(points);
 ```
 
 This class can also be used as a member variable in classes where the
@@ -195,7 +195,7 @@ void vtkExample::SetInputTable(vtkTable *table)
 }
 vtkTable * vtkExample::GetInputTable()
 {
-  return this->InputTable.GetPointer();
+  return this->InputTable;
 }
 void vtkExample::SetColorTable(vtkTable *table)
 {
@@ -203,11 +203,11 @@ void vtkExample::SetColorTable(vtkTable *table)
 }
 vtkTable * vtkExample::GetColorTable()
 {
-  return this->ColorTable.GetPointer();
+  return this->ColorTable;
 }
 vtkTable * vtkExample::GetTableCache()
 {
-  return this->TableCache.GetPointer();
+  return this->TableCache;
 }
 ```
 
@@ -229,9 +229,9 @@ works as expected when used with the other two pointer classes.
 
 ```cpp
 vtkNew<vtkTable> nTable;    // Reference count of 1
-vtkSmartPointer<vtkTable> spTable = nTable.GetPointer();
+vtkSmartPointer<vtkTable> spTable = nTable;
                             //  Reference count of 2
-vtkWeakPointer<vtkTable> wpTable = nTable.GetPointer();
+vtkWeakPointer<vtkTable> wpTable = nTable;
                             // Reference count of 2
 ```
 
@@ -240,7 +240,7 @@ count would drop to zero, and the wpTable would be set to null. There
 is no assignment of objects to `vtkNew`, and so other pointers cannot be
 assigned to it. Both `vtkSmartPointer` and `vtkWeakPointer` have implicit
 casting to the pointer type of the class and define the equality
-operator between them, and so the `GetPointer()` call is not strictly
+operator between them, and so an `GetPointer()` call is not strictly
 necessary when converting between these two pointer types and raw
 pointers.
 
@@ -348,7 +348,7 @@ void MyFunction(vtkPolyData* polydata)
 ...
 
 vtkSmartPointer<vtkPolyData> polydata = vtkSmartPointer<vtkPolyData>::New();
-MyFunction(polydata.GetPointer());
+MyFunction(polydata);
 ```
 
 The reverse is also true. If you have a normal pointer, you can pass it to a function that accepts either a smart pointer or a normal pointer.

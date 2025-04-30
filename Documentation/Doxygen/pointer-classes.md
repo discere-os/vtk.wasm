@@ -125,8 +125,8 @@ the following code `weakTable` will never evaluate to true.
 table->Delete();
 if (weakTable)
 {
-// We’ll never get here, as table was deleted.
-vtkIdType num = weakTable->GetNumberOfColumns();
+  // We’ll never get here, as table was deleted.
+  vtkIdType num = weakTable->GetNumberOfColumns();
 }
 ```
 
@@ -164,18 +164,18 @@ A simplified class definition might look like,
 class vtkTable;
 class vtkExample
 {
-static vtkExample * New();
-void SetInputTable(vtkTable *table);
-vtkTable * GetInputTable();
-void SetColorTable(vtkTable *table);
-vtkTable * GetColorTable();
-vtkTable * GetTableCache();
-protected:
-vtkExample();
-~vtkExample();
-vtkNew<vtkTable> TableCache;
-vtkSmartPointer<vtkTable> InputTable;
-vtkWeakPointer<vtkTable> ColorTable;
+  static vtkExample * New();
+  void SetInputTable(vtkTable *table);
+  vtkTable * GetInputTable();
+  void SetColorTable(vtkTable *table);
+  vtkTable * GetColorTable();
+  vtkTable * GetTableCache();
+  protected:
+  vtkExample();
+  ~vtkExample();
+  vtkNew<vtkTable> TableCache;
+  vtkSmartPointer<vtkTable> InputTable;
+  vtkWeakPointer<vtkTable> ColorTable;
 };
 ```
 The corresponding implementation file would contain,
@@ -187,29 +187,28 @@ The corresponding implementation file would contain,
 vtkStandardNewMacro(vtkExample)
 vtkExample::vtkExample()
 {
-this->InputTable =
-vtkSmartPointer<vtkTable>::New();
+  this->InputTable = vtkSmartPointer<vtkTable>::New();
 }
 vtkExample::~vtkExample() { }
 void vtkExample::SetInputTable(vtkTable *table)
 {
-this->InputTable = table;
+  this->InputTable = table;
 }
 vtkTable * vtkExample::GetInputTable()
 {
-return this->InputTable.GetPointer();
+  return this->InputTable.GetPointer();
 }
 void vtkExample::SetColorTable(vtkTable *table)
 {
-this->ColorTable = table;
+  this->ColorTable = table;
 }
 vtkTable * vtkExample::GetColorTable()
 {
-return this->ColorTable.GetPointer();
+  return this->ColorTable.GetPointer();
 }
 vtkTable * vtkExample::GetTableCache()
 {
-return this->TableCache.GetPointer();
+  return this->TableCache.GetPointer();
 }
 ```
 
@@ -230,12 +229,12 @@ just decrements the reference count when it goes out of scope, it
 works as expected when used with the other two pointer classes.
 
 ```cpp
-vtkNew<vtkTable> nTable; // Reference count of 1
+vtkNew<vtkTable> nTable;    // Reference count of 1
 vtkSmartPointer<vtkTable> spTable =
-nTable.GetPointer();      //  Reference count of 2
+  nTable.GetPointer();      //  Reference count of 2
 
 vtkWeakPointer<vtkTable> wpTable =
-nTable.GetPointer();    // Reference count of 2
+  nTable.GetPointer();      // Reference count of 2
 ```
 
 Once the `nTable` and `spTable` objects go out of scope, the reference
@@ -263,7 +262,7 @@ MyObject->Delete();
 or you will have a memory leak. VTK's solution to this ever-annoying problem is the smart pointer. To use it, you must
 
 ```cpp
-#</nowiki>include <vtkSmartPointer.h>
+#include <vtkSmartPointer.h>
 ```
 
 Then you can create an object as follows:

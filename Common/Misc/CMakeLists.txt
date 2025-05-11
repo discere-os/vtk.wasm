@@ -32,3 +32,8 @@ if (CMAKE_SYSTEM_NAME STREQUAL "Emscripten")
       "-fexceptions")
 endif ()
 vtk_add_test_mangling(VTK::CommonMisc)
+
+# FIXME: vtkFunctionParser.cxx:873:12: error: reference to 'vtkParserVectorErrorResult' is ambiguous
+set_property(SOURCE vtkFunctionParser.cxx
+  PROPERTY
+    SKIP_UNITY_BUILD_INCLUSION ON)

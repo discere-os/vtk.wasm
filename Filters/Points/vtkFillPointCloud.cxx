@@ -326,6 +326,16 @@ vtkFillPointCloud::vtkFillPointCloud()
 //------------------------------------------------------------------------------
 vtkFillPointCloud::~vtkFillPointCloud() = default;
 
+//------------------------------------------------------------------------------
+// Needed to synchronize jitter data members
+void vtkFillPointCloud::UpdateJitterInfo()
+{
+  this->Jitter = this->PointSampler->GetJitter();
+  this->JitterRadius = this->PointSampler->GetJitterRadius();
+  this->JitterRadiusIsAbsolute = this->PointSampler->GetJitterRadiusIsAbsolute();
+}
+
+//------------------------------------------------------------------------------
 // Create the output points and output region ids. This is filled in
 // as much as possible, leaving the newly created fill points to be
 // copied on to the end of the output points.
@@ -398,6 +408,10 @@ int vtkFillPointCloud::RequestData(vtkInformation* vtkNotUsed(request),
   // get the input and output
   vtkPointSet* input = vtkPointSet::SafeDownCast(inInfo->Get(vtkDataObject::DATA_OBJECT()));
   vtkPolyData* output = vtkPolyData::SafeDownCast(outInfo->Get(vtkDataObject::DATA_OBJECT()));
+
+  // Synchronize the jitter-related data members with the internal instance of
+  // vtkLabeledImagePointSampler.
+  this->UpdateJitterInfo();
 
   // A locator is used to locate closest points. Here we are using it as an occupancy
   // measure: locating bins not containing any points.

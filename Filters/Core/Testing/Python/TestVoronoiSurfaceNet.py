@@ -4,8 +4,7 @@ from vtk.util.misc import vtkGetDataRoot
 VTK_DATA_ROOT = vtkGetDataRoot()
 
 # Control problem size and set debugging parameters
-NPts = 25
-#NPts = 10000000
+NPts = 50
 PointsPerBucket = 2
 
 # Create the RenderWindow, Renderer and both Actors
@@ -31,32 +30,42 @@ numPts = outPts.GetNumberOfPoints()
 regionIds = vtk.vtkIntArray()
 regionIds.SetName("RegionIds")
 regionIds.SetNumberOfTuples(numPts)
+# for i in range(0, numPts):
+#     if i % 2 != 0:
+#         regionIds.SetComponent(i,0, i+1)
+#     else:
+#         regionIds.SetComponent(i,0, -100)
 for i in range(0, numPts):
-    regionIds.SetComponent(i,0, i)
+    regionIds.SetComponent(i,0, i+1)
 output.GetPointData().SetScalars(regionIds)
 
-# Tessellate them
+# Extract the surface net regions
 #
-voronoi = vtk.vtkVoronoi3D()
-voronoi.SetInputData(output)
-voronoi.SetPadding(0.01)
-voronoi.SetGenerateCellScalarsToPointIds()
-voronoi.SetSurfaceOutputTypeToSurfaceNet()
+vsn = vtk.vtkGeneralizedSurfaceNets3D()
+vsn.SetInputData(output)
+vsn.SetBackgroundLabel(-100)
+num = 0
+for region in range(0, numPts):
+    if region % 2 != 0:
+        vsn.SetLabel(num,region+1)
+        num += 1
 
 # Time execution
 timer = vtk.vtkTimerLog()
 timer.StartTimer()
-voronoi.Update()
+vsn.Update()
 timer.StopTimer()
 time = timer.GetElapsedTime()
 print("Number of points processed: {0}".format(NPts))
-print("   Time to generate Voronoi tessellation: {0}".format(time))
-print("   Number of threads used: {0}".format(voronoi.GetNumberOfThreadsUsed()))
-print("   Max number of points in any hull: {0}".format(voronoi.GetMaximumNumberOfPoints()))
-print("   Max number of faces in any hull: {0}".format(voronoi.GetMaximumNumberOfFaces()))
+print("   Time to generate Voronoi Surface Net tessellation: {0}".format(time))
+print("   Number of threads used: {0}".format(vsn.GetNumberOfThreadsUsed()))
+
+numCells = vsn.GetOutput().GetNumberOfCells()
+for cid in range(0, numCells):
+    print(vsn.GetOutput().GetCellData().GetScalars().GetTuple(cid))
 
 surfMapper = vtk.vtkPolyDataMapper()
-surfMapper.SetInputConnection(voronoi.GetOutputPort(1))
+surfMapper.SetInputConnection(vsn.GetOutputPort())
 surfMapper.SetScalarRange(0,NPts)
 print("Scalar Range: {}".format(surfMapper.GetScalarRange()))
 print("   Number of primitives produced: {}".format(surfMapper.GetInput().GetPolys().GetNumberOfCells()))

@@ -103,10 +103,10 @@ public:
 
   ///@{
   /**
-   * Specify the fill label (i.e., the segmented region label for newly added
-   * points outside of the existing point cloud). By default, it is set to a
-   * negative integral number that typically denotes the point is outside of
-   * the input point cloud.
+   * Specify the fill (or background) label (i.e., the segmented region label
+   * for newly added points outside of the existing point cloud). By default,
+   * it is set to a negative integral number that typically denotes the point
+   * is outside of the input point cloud.
    */
   vtkSetMacro(FillLabel, int);
   vtkGetMacro(FillLabel, int);
@@ -127,9 +127,9 @@ public:
   ///@{
   /**
    * Indicate whether manual control of the underlying locator is desired.
-   * Enabling this data member means that the MaximumNumberOfPoints has
-   * no effect and the user directly controls the underlying locator. By
-   * default, maual control is disabled.
+   * Enabling this data member means that the MaximumNumberOfPoints()
+   * method  has no effect and the user directly controls the underlying
+   * locator. By default, maual control is disabled.
    */
   vtkSetMacro(ManualLocatorControl, vtkTypeBool);
   vtkGetMacro(ManualLocatorControl, vtkTypeBool);
@@ -138,28 +138,47 @@ public:
 
   ///@{
   /**
-   * Enable/disable point jittering. By default, the jitter radius is a
-   * fraction of the shortest x-y-z edge length of vtkStaticPointLocator
-   * bins; alternatively an absolute radius can be specified. By default,
-   * jittering is enabled with a relative jitter radius.
+   * Retrieve the internal locator to manually configure it, for example
+   * specifying the number of points per bucket, or specifying the bin
+   * resolution.
    */
-  vtkSetMacro(Jitter, vtkTypeBool);
-  vtkGetMacro(Jitter, vtkTypeBool);
-  vtkBooleanMacro(Jitter, vtkTypeBool);
-  vtkSetClampMacro(JitterRadius, double, 0, 0.5);
-  vtkGetMacro(JitterRadius, double);
-  vtkSetMacro(JitterRadiusIsAbsolute, vtkTypeBool);
-  vtkBooleanMacro(JitterRadiusIsAbsolute, vtkTypeBool);
-  vtkGetMacro(JitterRadiusIsAbsolute, vtkTypeBool);
+  vtkStaticPointLocator* GetLocator() { return this->Locator; }
   ///@}
 
   ///@{
   /**
-   * Retrieve the internal locator to manually configure it, for example
-   * specifying the number of points per bucket. This method is generally
-   * used for debugging or testing purposes.
+   * Enable/disable point jittering. By default, the jitter radius is a
+   * fraction of the shortest x-y-z edge length of vtkStaticPointLocator
+   * bins; alternatively an absolute radius can be specified. By default,
+   * jittering is enabled with a relative jitter radius. (Note that these
+   * are convenience methods that forward to the internal instance of
+   * vtkLabeledImagePointSampler.)
    */
-  vtkStaticPointLocator* GetLocator() { return this->Locator; }
+  void SetJitter(vtkTypeBool onoff)
+  { this->PointSampler->SetJitter(onoff); this->UpdateJitterInfo(); }
+  vtkTypeBool GetJitter() const
+  { return this->PointSampler->GetJitter(); }
+  void JitterOn()
+  { this->PointSampler->JitterOn(); this->UpdateJitterInfo(); }
+  void JitterOff()
+  { this->PointSampler->JitterOff(); this->UpdateJitterInfo(); }
+
+  void SetJitterRadiusIsAbsolute(vtkTypeBool onoff)
+  { this->PointSampler->SetJitterRadiusIsAbsolute(onoff);
+    this->UpdateJitterInfo(); }
+  vtkTypeBool GetJitterRadiusIsAbsolute() const
+  { return this->PointSampler->GetJitterRadiusIsAbsolute(); }
+  void JitterRadiusIsAbsoluteOn()
+  { this->PointSampler->JitterRadiusIsAbsoluteOn();
+    this->UpdateJitterInfo(); }
+  void JitterRadiusIsAbsoluteOff()
+  { this->PointSampler->JitterRadiusIsAbsoluteOff();
+    this->UpdateJitterInfo(); }
+
+  void SetJitterRadius(double r)
+  { this->PointSampler->SetJitterRadius(r); this->UpdateJitterInfo(); }
+  double GetJitterRadius() const
+  { return this->PointSampler->GetJitterRadius(); }
   ///@}
 
   ///@{
@@ -190,6 +209,8 @@ protected:
   int InLabel;
   int FillLabel;
   int MaximumNumberOfPoints;
+
+  // These data members are maintained by the internal point sampler.
   vtkTypeBool Jitter;
   double JitterRadius;
   vtkTypeBool JitterRadiusIsAbsolute;
@@ -201,7 +222,9 @@ protected:
 
   vtkIdType NumberOfAddedPoints;
 
-  // Internal helper method
+  // Internal helper methods
+  void UpdateJitterInfo();
+
   vtkPoints* CreatePointsAndRegions(vtkPointSet* input, vtkInformationVector** inputVector,
     vtkIdType numNewPts, vtkPolyData* output);
 

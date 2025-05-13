@@ -1179,7 +1179,8 @@ struct FlowerMetric
   }
 
   // Return the Voronoi flower represented by an array of spheres.
-  vtkDoubleArray* GetPetals() { return this->Petals; }
+  vtkDoubleArray* GetPetals()
+  { return (this->Petals->GetNumberOfTuples() > 0 ? this->Petals : nullptr); }
 
   // Update the bounding Voronoi circumflower.
   double UpdateCircumFlower(VPolyhedron* polyH)
@@ -1218,6 +1219,7 @@ struct FlowerMetric
       return; //it's not worth using the petals
     }
 
+    // Empirically determined
     constexpr double LargeSphereRatio = 0.4;
     int maxLargeSpheres = LargeSphereRatio * polyH->Points.size();
 
@@ -1465,6 +1467,9 @@ struct VHull
       /*sort=*/true, /*petals=*/nullptr);
     vtkIdType numPtIds;
     bool initQuery = true;
+    // if ( results.size() > 100 )
+    //   cout << "Size,Id is: ("
+    //        << results.size() << "," << this->PointId << ")\n";
 
     // Now add additional points until they are outside of the Voronoi
     // flower. For speed, we use the bounding Voronoi circumcircle to
@@ -1521,8 +1526,8 @@ struct VHull
       }
 
       // Grab the next ring / shell of points
+      this->Metric.UpdatePetals(this->VP0,shellMax2);
       shellMin2 = shellMax2;
-      this->Metric.UpdatePetals(this->VP0,shellMin2);
       shellMax2 = this->Locator->FindNPointsInShell(
         QUERY_SIZE, this->TileX, results, shellMin2,
         /*sort=*/false, this->Metric.GetPetals());
@@ -3267,6 +3272,7 @@ int vtkVoronoi3D::RequestData(vtkInformation* vtkNotUsed(request),
   }
   this->Locator->SetDataSet(tInput);
   this->Locator->BuildLocator();
+  this->Locator->StaticOn();
 
   // Computational bounds and the padded bounding box
   double length = input->GetLength();
@@ -3285,6 +3291,7 @@ int vtkVoronoi3D::RequestData(vtkInformation* vtkNotUsed(request),
   vtkSmartPointer<vtkIntArray> regionIds;
 
   // Limit processing to points of interested if so specified.
+  this->GeneratePointScalars = NO_POINT_SCALARS;
   if ((this->PointOfInterest >= 0 && this->PointOfInterest < numPts) || this->PointsOfInterest)
   {
     regionIds = vtkSmartPointer<vtkIntArray>::New();
@@ -3307,6 +3314,8 @@ int vtkVoronoi3D::RequestData(vtkInformation* vtkNotUsed(request),
         }
       }
     }
+    // Can be useful information when generating a point of interest
+    this->GeneratePointScalars = FLOWER_RADII;
   }
   else
   {
@@ -3360,6 +3369,9 @@ int vtkVoronoi3D::RequestData(vtkInformation* vtkNotUsed(request),
   {
     SurfaceOutput::Execute(vc.get(), input, surfOutput, this);
   }
+
+  // Make sure locator returns to a normal processing mode.
+  this->Locator->StaticOff();
 
   return 1;
 }
@@ -3428,7 +3440,6 @@ void vtkVoronoi3D::PrintSelf(ostream& os, vtkIndent indent)
   os << indent << "Validate: " << (this->Validate ? "On\n" : "Off\n");
   os << indent << "Locator: " << this->Locator << "\n";
   os << indent << "Pass Point Data: " << (this->PassPointData ? "On\n" : "Off\n");
-  os << indent << "Generate Point Scalars: " << this->GeneratePointScalars << "\n";
   os << indent << "Generate Cell Scalars: " << this->GenerateCellScalars << "\n";
   os << indent << "Merge Points: " << (this->MergePoints ? "On\n" : "Off\n");
 

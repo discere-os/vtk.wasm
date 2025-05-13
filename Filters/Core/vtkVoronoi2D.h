@@ -265,27 +265,19 @@ public:
   vtkBooleanMacro(PassPointData, vtkTypeBool);
   ///@}
 
+  ///@{
   /**
-   * Specify how to generate point scalars for the outputs. Note: generating
-   * point scalars can have a performance impact, typically used for debugging
-   * (e.g., when used along with specification of a point od interest).
+   * Used internally to generate point scalars for the output. When a
+   * point of interest is defined, then additional point scalars which
+   * are the radii of the Voronoi flower are produced, which is useful
+   * for debugging or instructional purposes.
    */
   enum GeneratePointScalarsStrategy
   {
     NO_POINT_SCALARS = 0, // Don't produce any point scalars (default)
     FLOWER_RADII = 1      // Output cell scalars are the generating point id
   };
-
-  ///@{
-  /**
-   * Indicate whether to create a point scalar array as part of the surface
-   * output. Options include generating no scalars; or generating the radii
-   * associated with Voronoi flowers.
-   */
-  vtkSetMacro(GeneratePointScalars, int);
   vtkGetMacro(GeneratePointScalars, int);
-  void SetGeneratePointScalarsToNone() { this->SetGeneratePointScalars(NO_POINT_SCALARS); }
-  void SetGeneratePointScalarsToFlowerRadii() { this->SetGeneratePointScalars(FLOWER_RADII); }
   ///@}
 
   /**

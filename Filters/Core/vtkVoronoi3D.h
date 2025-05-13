@@ -262,32 +262,6 @@ public:
   ///@}
 
   /**
-   * Specify how to generate point scalars for the outputs. Note: generating
-   * point scalars can have a performance impact, typically used for debugging
-   * (e.g., when used along with specification of a point of interest).
-   */
-  enum GeneratePointScalarsStrategy
-  {
-    NO_POINT_SCALARS = 0, // Don't produce any point scalars (default)
-    FLOWER_RADII = 1      // Output point scalars are the Voronoi flower radii
-  };
-
-  ///@{
-  /**
-   * Indicate whether to create a point scalar array as part of the
-   * output. Some options are only available depending on the output type.
-   * When the output type is neither DELAUNAY nor ADJACENCY_GRAPH, then the
-   * radii associated with the Voronoi flowers is output. (Note: when point
-   * merging is on, then the flower radii associated with only one of the
-   * four Voronoi hull points-which are merged-is output.)
-   */
-  vtkSetMacro(GeneratePointScalars, int);
-  vtkGetMacro(GeneratePointScalars, int);
-  void SetGeneratePointScalarsToNone() { this->SetGeneratePointScalars(NO_POINT_SCALARS); }
-  void SetGeneratePointScalarsToFlowerRadii() { this->SetGeneratePointScalars(FLOWER_RADII); }
-  ///@}
-
-  /**
    * Specify how to generate cell scalars for the outputs. Note that some
    * output styles (e.g., BOUNDARY) may produce multiple output primitives
    * for each Voronoi hull processed, each of these primitives will take on
@@ -449,6 +423,21 @@ public:
   vtkGetObjectMacro(PointsOfInterest, vtkIdTypeArray);
   vtkSetClampMacro(MaximumNumberOfHullClips, vtkIdType, 1, VTK_ID_MAX);
   vtkGetMacro(MaximumNumberOfHullClips, vtkIdType);
+  ///@}
+
+  ///@{
+  /**
+   * Used internally to generate point scalars for the output. When a
+   * point of interest is defined, then additional point scalars which
+   * are the radii of the Voronoi flower are produced, which is useful
+   * for debugging or instructional purposes.
+   */
+  enum GeneratePointScalarsStrategy
+  {
+    NO_POINT_SCALARS = 0, // Don't produce any point scalars (default)
+    FLOWER_RADII = 1      // Output point scalars are the Voronoi flower radii
+  };
+  vtkGetMacro(GeneratePointScalars, int);
   ///@}
 
   /**

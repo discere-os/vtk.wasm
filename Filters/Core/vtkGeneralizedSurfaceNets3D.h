@@ -237,10 +237,10 @@ public:
    * This value specifies the label value to use when indicating that a region
    * is outside. That is, the output 2-tuple cell data array indicates which
    * segmented region is on either side of it. To indicate that one side is
-   * on the boundary, the BackgroundLabel value is used. The BackgroundLabel
-   * must be <0. By default the background label is -100.
+   * on the boundary, the BackgroundLabel value is used. By default the
+   * background label is (-100).
    */
-  vtkSetClampMacro(BackgroundLabel, int, VTK_INT_MIN, -1);
+  vtkSetMacro(BackgroundLabel, int);
   vtkGetMacro(BackgroundLabel, int);
   ///@}
 

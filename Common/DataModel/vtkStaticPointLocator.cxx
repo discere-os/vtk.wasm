@@ -155,6 +155,33 @@ struct vtkBucketList
     center[1] = this->bY + this->hY2 + j * this->hY;
     center[2] = this->bZ + this->hZ2 + k * this->hZ;
   }
+
+  //-----------------------------------------------------------------------------
+  // Return the bounding box (min,max) of a specified bucket (i,j,k).
+  void GetBucketBounds(int i, int j, int k, double min[3], double max[3])
+  {
+    min[0] = this->bX + i * this->hX;
+    min[1] = this->bY + j * this->hY;
+    min[2] = this->bZ + k * this->hZ;
+    max[0] += this->hX;
+    max[1] += this->hY;
+    max[2] += this->hZ;
+  }
+
+  //-----------------------------------------------------------------------------
+  // Determine whether a bin/bucket specified by i,j,k is completely contained
+  // inside the sphere (center,r2). Return true if contained; false otherwise.
+  bool BucketInsideSphere(int i, int j, int k, double center[3], double r2)
+  {
+    double min[3], max[3];
+    min[0] = this->bX + i * this->hX;
+    min[1] = this->bY + j * this->hY;
+    min[2] = this->bZ + k * this->hZ;
+    max[0] += this->hX;
+    max[1] += this->hY;
+    max[2] += this->hZ;
+    return vtkBoundingBox::InsideSphere(min,max,center,r2);
+  }
 }; // vtkBucketList
 
 //------------------------------------------------------------------------------
@@ -1435,7 +1462,7 @@ struct ShellIterator
   int Min[3], Max[3];
 
   // Use to enable / disable bin culling
-  int LEVEL_QUERY_THRESHOLD = 4;
+  int LEVEL_QUERY_THRESHOLD = 3;
 
   ShellIterator(vtkDataSet* ds, BucketList<TIds>* bins, int divs[3],
                 double binCircumRadius, vtkDoubleArray* spheres,
@@ -1552,8 +1579,7 @@ struct ShellIterator
       // Check if on shell boundary
       if (this->K <= this->Max[2] &&
           (this->I == (this->Center[0] + this->Level) || this->I == (this->Center[0] - this->Level) ||
-           this->J == (this->Center[1] + this->Level) ||
-           this->J == (this->Center[1] - this->Level) ||
+           this->J == (this->Center[1] + this->Level) || this->J == (this->Center[1] - this->Level) ||
            this->K == (this->Center[2] + this->Level) || this->K == (this->Center[2] - this->Level)))
       {
         i = this->I;
@@ -1581,38 +1607,36 @@ struct ShellIterator
       return false;
     }
 
-    // Cull the bin if fully outside the (minR2,maxR] footprint.
-    double binCenter[3];
-    this->Bins->GetBucketCenter(i, j, k, binCenter);
-    double binDist = sqrt(vtkMath::Distance2BetweenPoints(this->X, binCenter));
+    // Obtain the bucket bounding box
+    double min[3], max[3];
+    this->Bins->GetBucketBounds(i,j,k, min,max);
 
+    // Cull the bin if fully outside the (minR2,maxR] footprint.
     // Greater than the shell request outer radius, and maxR2 determined.
-    if ( ! gathering &&
-         ((binDist - this->R) * (binDist - this->R)) > maxR2 )
+    if ( ! gathering && !vtkBoundingBox::IntersectsSphere(min,max, this->X,maxR2) )
     {
       return true;
     }
 
-    // Less than the shell request inner radius, minR2 is always known.
-    if ( ((binDist + this->R) * (binDist + this->R)) < minR2 )
+    // Strictly less than the shell request inner radius, minR2 is always known.
+    if ( vtkBoundingBox::InsideSphere(min,max, this->X,minR2) )
     {
       return true;
     }
 
     // At this point, the bin overlaps the shell request. Cull the bin if not
-    // in any of the provided spheres (petals).
+    // in any of the provided Voronoi spheres (petals).
     if ( this->NumSpheres > 0 )
     {
-      for ( int sNum=0; sNum < this->NumSpheres; ++sNum )
+      const double* sphere = this->Spheres;
+      for ( int sNum=0; sNum < this->NumSpheres; ++sNum, sphere+=4 )
       {
-        double* sphere = this->Spheres + 4*sNum;
-        double sphDist = sqrt(vtkMath::Distance2BetweenPoints(binCenter, sphere));
-        if ( ((sphDist - this->R) * (sphDist - this->R)) < sphere[3] )
+        if ( vtkBoundingBox::IntersectsSphere(min,max, sphere, sphere[3]) )
         {
           return false;
         }
       }
-      return true; //not in any sphere
+      return true; //not in any Voronoi flower petal
     }
 
     // The bin cannot be culled.
@@ -2338,6 +2362,8 @@ vtkStaticPointLocator::vtkStaticPointLocator()
   this->MaxNumberOfBuckets = VTK_INT_MAX;
   this->LargeIds = false;
   this->TraversalOrder = BIN_ORDER;
+  this->Padding = 0.0;
+  this->Static = false;
 }
 
 //------------------------------------------------------------------------------
@@ -2365,6 +2391,11 @@ void vtkStaticPointLocator::FreeSearchStructure()
 //------------------------------------------------------------------------------
 void vtkStaticPointLocator::BuildLocator()
 {
+  // Short circuit mtime query process in tight loops
+  if ( this->Static )
+  {
+    return;
+  }
   // don't rebuild if build time is newer than modified and dataset modified time
   if (this->Buckets && this->BuildTime > this->MTime && this->BuildTime > this->DataSet->GetMTime())
   {
@@ -2419,6 +2450,12 @@ void vtkStaticPointLocator::BuildLocatorInternal()
   numBuckets = (numBuckets > this->MaxNumberOfBuckets ? this->MaxNumberOfBuckets : numBuckets);
 
   vtkBoundingBox bbox(bounds);
+  // If bounds padding is specified, inflate it
+  if ( this->Padding > 0. )
+  {
+    bbox.Inflate(this->Padding);
+  }
+
   if (this->Automatic)
   {
     bbox.ComputeDivisions(numBuckets, this->Bounds, ndivs);
@@ -2511,6 +2548,12 @@ void vtkStaticPointLocator::BuildLocator(const double* inBounds)
   numBuckets = (numBuckets > this->MaxNumberOfBuckets ? this->MaxNumberOfBuckets : numBuckets);
 
   vtkBoundingBox bbox(bounds);
+  // If bounds padding is specified, inflate it
+  if ( this->Padding > 0. )
+  {
+    bbox.Inflate(this->Padding);
+  }
+
   if (this->Automatic)
   {
     bbox.ComputeDivisions(numBuckets, this->Bounds, ndivs);
@@ -2837,5 +2880,7 @@ void vtkStaticPointLocator::PrintSelf(ostream& os, vtkIndent indent)
   os << indent << "Large IDs: " << this->LargeIds << "\n";
 
   os << indent << "Traversal Order: " << (this->TraversalOrder ? "On\n" : "Off\n");
+
+  os << indent << "Padding: " << this->Padding << "\n";
 }
 VTK_ABI_NAMESPACE_END

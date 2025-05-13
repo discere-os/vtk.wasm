@@ -313,6 +313,27 @@ public:
   void SetTraversalOrderToBinOrder() { this->SetTraversalOrder(vtkStaticPointLocator::BIN_ORDER); }
   ///@}
 
+  ///@{
+  /**
+   * The bounding box / size of the locator can be increased by specifying padding. If >0, then
+   * the locator bounds extent will be increased by +/- padding in the z-y-z directions.
+   */
+  vtkSetMacro(Padding, double);
+  vtkGetMacro(Padding, double);
+  ///@}
+
+  ///@{
+  /**
+   * Turn on/off flag to control whether the locator checks modified time after it
+   * is built. These methods are generally used to accelerate the use of methods
+   * in tight loops and avoid MTime checks. Typically, StaticOn() is invoked after
+   * BuildLocator(), and then StaticOff() is invoked after the end of processing.
+   */
+  void StaticOn() {this->Static = true;}
+  void StaticOff() {this->Static = false;}
+  vtkGetMacro(Static, vtkTypeBool);
+  ///@}
+
 protected:
   vtkStaticPointLocator();
   ~vtkStaticPointLocator() override;
@@ -326,6 +347,8 @@ protected:
   vtkIdType MaxNumberOfBuckets; // Maximum number of buckets in locator
   bool LargeIds;                // indicate whether integer ids are small or large
   int TraversalOrder;           // Control traversal order when threading
+  double Padding;               // Pad out the bounding box of the locator
+  vtkTypeBool Static;           // Control whether to repeatedly check modified time
 
 private:
   vtkStaticPointLocator(const vtkStaticPointLocator&) = delete;

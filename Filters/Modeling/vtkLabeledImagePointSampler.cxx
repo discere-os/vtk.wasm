@@ -995,13 +995,13 @@ void vtkLabeledImagePointSampler::PrintSelf(ostream& os, vtkIndent indent)
   os << indent << "Unlabeled Point Label: " << this->UnlabeledPointLabel << endl;
   os << indent << "Density Distribution: " << this->DensityDistribution << endl;
   os << indent << "N: " << this->N << endl;
-  os << indent << "Output Type: " << this->OutputType << "n";
+  os << indent << "Output Type: " << this->OutputType << endl;
 
   os << indent << "Randomize: " << (this->Randomize ? "On\n" : "Off\n");
   os << indent << "Random Probability Range: " << (this->RandomProbabilityRange ? "On\n" : "Off\n");
 
   os << indent << "Jitter: " << (this->Jitter ? "On\n" : "Off\n");
-  os << indent << "Jitter Radius: " << this->JitterRadius << "\n";
+  os << indent << "Jitter Radius: " << this->JitterRadius << endl;
   os << indent
      << "Jitter Radius Is Absolute: " << (this->JitterRadiusIsAbsolute ? "On\n" : "Off\n");
 

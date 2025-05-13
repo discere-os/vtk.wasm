@@ -4,9 +4,9 @@ from vtk.util.misc import vtkGetDataRoot
 VTK_DATA_ROOT = vtkGetDataRoot()
 
 # Control problem size and set debugging parameters
-NPts = 100000
+NPts = 1000000
 #NPts = 10000000
-PointsPerBucket = 4
+PointsPerBucket = 3
 
 # Create the RenderWindow, Renderer and both Actors
 #
@@ -70,6 +70,7 @@ voronoi.SetGenerateCellScalarsToRandom()
 #voronoi.SetOutputTypeToSurfaceNet()
 voronoi.SetOutputTypeToBoundary()
 voronoi.ValidateOff()
+
 
 #voronoi = vtk.vtkGeneralizedSurfaceNets3D()
 #voronoi.SetInputConnection(filler.GetOutputPort())

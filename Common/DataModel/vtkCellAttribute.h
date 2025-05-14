@@ -116,6 +116,8 @@ public:
    * + "ℝ¹+" – single (scalar) values over the non-negative real numbers.
    * + "ℝ²" – 2-d vector values over the real numbers.
    * + "ℝ³" – 3-d vector values over the real numbers.
+   * + "ℝℙ²" – real projective planar space.
+   * + "ℝℙ³" – real projective space of dimension 3.
    * + "𝕊³" – points inside a unit 3-dimensional ball.
    * + "S²" – points on the surface of a unit 3-dimensional sphere.
    * + "SO(3)" – rotation matrices.
@@ -128,6 +130,17 @@ public:
    *
    * If you wish to encode/decode the exponents for a space like ℝ³,
    * see vtkCellAttribute::EncodeExponent/DecodeExponent().
+   *
+   * The space you choose for an attribute may have an effect on
+   * algorithms that process data. As an example, consider when
+   * ℝℙ² and ℝℙ³ are used to indicate homogenous coordinates of
+   * a shape attribute. A tuple in ℝℙ² has 3 components: (x, y, w)
+   * and a tuple in ℝℙ³ has 4 components: (x, y, z, w).
+   * The w-coordinate of the 3- or 4-vector is treated as the
+   * denominator of a rational tuple of size 2 or 3, respectively.
+   * This yields (x/w, y/w) or (x/w, y/w, z/w) when projecting to
+   * ℝ² or ℝ³ for rendering, but then the spatial gradient must
+   * use the chain rule.
    */
   virtual vtkStringToken GetSpace() const { return this->Space; }
 

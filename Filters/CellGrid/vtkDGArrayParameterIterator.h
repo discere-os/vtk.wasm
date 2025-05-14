@@ -64,6 +64,7 @@ public:
 
   /// Return a pointer to the parameter vector at the current index.
   double* GetParameter();
+  std::vector<double>& GetParameterVector();
 
   vtkDGFixedParameters* GetFixedParameters();
 
@@ -179,6 +180,19 @@ double* vtkDGArrayParameterIterator<CellIdType, ParameterType>::GetParameter()
   }
   this->Parameters->GetTuple(this->Index, this->ParameterTuple.data());
   return this->ParameterTuple.data();
+}
+
+template<typename CellIdType, typename ParameterType>
+std::vector<double>& vtkDGArrayParameterIterator<CellIdType, ParameterType>::GetParameterVector()
+{
+  if (this->IsDone())
+  {
+    static std::vector<double> dummy;
+    vtkErrorWithObjectMacro(this->CellIds, "Cannot fetch parameters past iteration range.");
+    return dummy;
+  }
+  this->Parameters->GetTuple(this->Index, this->ParameterTuple.data());
+  return this->ParameterTuple;
 }
 
 template<typename CellIdType, typename ParameterType>

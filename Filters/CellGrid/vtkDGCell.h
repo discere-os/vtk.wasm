@@ -7,10 +7,25 @@
  * This class exists to offer each shape's parameterization via a uniform API.
  *
  * All DG cells have shapes that can be described by corner points in
- * a reference (parametric) coordinate system. Sides (boundaries) of
- * the element of any dimension can be fetched as offsets into the list
- * of corners. You can also obtain a list of the coordinates in parametric
+ * a reference (parametric) coordinate system.
+ * You can also obtain a list of the coordinates in parametric
  * space of all the corner points.
+ *
+ * A CellSpec
+ *
+ * DG cells whose reference element lives inside a d-dimensional space (for d>0)
+ * have boundaries of lower dimensions called sides.
+ * These sides always exist implicitly as sides (boundaries) of
+ * the element of any dimension can be fetched as subsets of the list
+ * of corners along with a shape.
+ * Sides may also explicitly be represented as cells in their own right.
+ * In this case, the originating cell (the "primary") of the side must
+ * be present in the vtkDGCell and the "side" cell is represented by
+ * the "primary" ID (the tuple ID in the primary's Connectivity array)
+ * plus an integer sideId between 0 and the number of sides of the primary
+ * across all dimensions (e.g., a hexahedron sideId will always be in [0,26[
+ * since hexahedra have 6 faces + 12 edges + 8 vertices = 26 sides).
+ * A sideId of -1 is a shorthand for the entire primaryId.
  */
 
 #ifndef vtkDGCell_h
@@ -126,6 +141,12 @@ public:
     /// and the number of components matches the number of corners for each cell.
     /// If the array is side connectivity, then each tuple consists of a
     /// cell ID for component 0 and a side ID for component 1.
+    ///
+    /// If a cell subclass allows a shape attribute with no DOF sharing
+    /// (i.e., discontinuous cell shapes), then the \a Connectivity ivar
+    /// must reference an array with the same number of tuples as there
+    /// are cells. An example of this use case is point clouds (vtkDGVert)
+    /// which do not need explicit connectivity.
     vtkDataArray* Connectivity{ nullptr };
 
     /// An array holding per-point "ghost" information (or null).
@@ -163,7 +184,7 @@ public:
   /// Provide access to the connectivity array used to define cells of this type.
   Source& GetCellSpec() { return this->CellSpec; }
 
-  /// Provide access to the (cellId,sideId)-arrays used to define side-cells of this type.
+  /// Provide access to the (primaryId,sideId)-arrays used to define side-cells of this type.
   std::vector<Source>& GetSideSpecs() { return this->SideSpecs; }
 
   /// Provide access to cell specifications in a uniform way (for both cells and sides).
@@ -172,6 +193,35 @@ public:
 
   /// Python-accessible method to identify number of cell sources.
   std::size_t GetNumberOfCellSources() const { return this->SideSpecs.size(); }
+
+  /// Fetch the cell source corresponding to a particular cell ID (not a primary or side ID).
+  ///
+  /// If no such cell exists, this will return a null pointer.
+  ///
+  /// Before calling this method, you must ensure that the source map has been built.
+  const Source* GetCellSourceForCellId(vtkTypeUInt64 cellId) const;
+
+  /// Cause a rebuild of the source map (from cell ID to cell source).
+  void RebuildSourceMap();
+
+  /// Clear the source map (without rebuilding it).
+  ///
+  /// This effectively marks it dirty so that functions may quickly test
+  /// whether it needs to be rebuilt or not (presumably after further changes).
+  bool ClearSourceMap();
+
+  /// Build the source map if needed (and skip if not).
+  ///
+  /// This function assumes that if the source map is non-empty, it does not
+  /// need to be rebuilt.
+  /// It returns true if a rebuild was performed.
+  bool UpdateSourceMap();
+
+  /// Return ranges of cell IDs that exist and correspond to a single Source instance.
+  ///
+  /// The resulting ranges will never overlap even if the underlying Source instances
+  /// have some overlap; the Source instance with the lower starting Offset will win.
+  std::vector<std::pair<vtkTypeUInt64, vtkTypeUInt64>> GetCellIds(bool includeBlanked) const;
 
   /// Python-accessible methods to fetch cell source information.
   ///
@@ -184,8 +234,12 @@ public:
   int GetCellSourceSideType(int sideType = -1) const;
   int GetCellSourceSelectionType(int sideType = -1) const;
 
+  /// Return the role (used as a key in vtkCellAttribute::CellTypeInfo::ArraysByRole)
+  /// for the \a sideType-th source of sides.
+  vtkStringToken GetSideSpecArrayRole(int sideType = 0) const;
+
   /// Return the number of cells (and sides) of this type present in this cell grid.
-  vtkIdType GetNumberOfCells() override;
+  vtkIdType GetNumberOfCells() const override;
 
   ///@{
   /// Copy cell-specific data from \a other into ourselves.
@@ -425,9 +479,15 @@ protected:
   /// The connectivity array specifying cells.
   /// There may be only one \a Source for all the cells of one type in a vtkCellGrid.
   Source CellSpec;
+
   /// The connectivity array(s) specifying sides.
   /// There may be zero or more \a Source instances for sides in a vtkCellGrid.
   std::vector<Source> SideSpecs;
+
+  /// A map from the final cellId of a vtkDGCell::Source to the Source.
+  ///
+  /// \sa UpdateSourceMap, ClearSourceMap, RebuildSourceMap, GetCellSourceForCellId
+  std::map<vtkTypeUInt64, vtkDGCell::Source*> SourceMap;
 
 private:
   vtkDGCell(const vtkDGCell&) = delete;

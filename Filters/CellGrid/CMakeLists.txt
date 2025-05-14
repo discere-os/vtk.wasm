@@ -70,6 +70,7 @@ set(classes
   vtkDGOperation
   vtkDGArraysInputAccessor
   vtkDGArrayOutputAccessor
+  vtkDGOperatorScratch
   vtkUnstructuredGridFieldAnnotations
 )
 

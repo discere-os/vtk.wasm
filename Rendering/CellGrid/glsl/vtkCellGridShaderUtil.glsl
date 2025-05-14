@@ -17,6 +17,21 @@ void shapeGradientAt(in vec3 param, in float coord[{ShapeCoeffPerCell}], out vec
   }}
 }}
 
+void shapeGradient2At(in vec2 param, in float coord[{ShapeCoeffPerCell}], out vec3 dxdr, out vec3 dxds)
+{{
+  dxdr = vec3(0.);
+  dxds = vec3(0.);
+  float basisGradient[2 * {ShapeCellBasisSize}];
+  shapeBasisGradientAt(param, basisGradient);
+  for (int ii = 0; ii < {ShapeNumBasisFun}; ++ii)
+  {{
+    int start = ii * {ShapeMultiplicity};
+    vec3 point = vec2(coord[start], coord[start + 1], coord[start + 2]);
+    dxdr += point * basisGradient[ii * {ShapeMultiplicity} + 0];
+    dxds += point * basisGradient[ii * {ShapeMultiplicity} + 1];
+  }}
+}}
+
 void colorEvaluateAt(
   in vec3 rr,
   in float shapeData[{ShapeCoeffPerCell}],

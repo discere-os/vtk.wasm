@@ -32,8 +32,8 @@ VTK_ABI_NAMESPACE_BEGIN
  * This filter was designed specifically to convert from HGRAD (Lagrange)
  * basis functions to Bernstein-Bezier basis functions of the same polynomial
  * order – specifically so that downstream processing, such as isocontour
- * computation, can use the variation diminishing property of the Bernstein
- * basis to simplify their work.
+ * computation, can use the convex hull and (for curves) variation diminishing
+ * properties of the Bernstein basis to simplify their work.
  */
 class VTKFILTERSCELLGRID_EXPORT vtkCellGridChangeBasis : public vtkCellGridAlgorithm
 {

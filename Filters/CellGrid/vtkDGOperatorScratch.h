@@ -1,8 +1,12 @@
 #ifndef vtkDGOperatorScratch_h
 #define vtkDGOperatorScratch_h
 
+#include "vtkFiltersCellGridModule.h" // For export macro.
 #include "vtkType.h" // For vtkTypeUInt64.
+#include "vtkIndent.h" // For PrintSelf.
 
+#include <array> // For API.
+#include <iostream> // For API.
 #include <vector> // For ivars.
 
 VTK_ABI_NAMESPACE_BEGIN
@@ -24,31 +28,11 @@ VTK_ABI_NAMESPACE_BEGIN
 /// space that must be transformed by the shape cell-attribute into world coordinates.
 /// Some function spaces may provide operators that return integrals of attributes
 /// without using quadrature.
-class vtkDGOperatorScratch
+class VTKFILTERSCELLGRID_EXPORT vtkDGOperatorScratch
 {
 public:
-  template<typename ValueType>
-  std::ostream& Dump(std::ostream& os, const std::vector<ValueType>& values) const
-  {
-    if (values.empty())
-    {
-      os << " (empty)";
-    }
-    for (const auto& value : values)
-    {
-      os << " " << value;
-    }
-    return os;
-  }
-
-  void PrintSelf(std::ostream& os, const vtkIndent& indent)
-  {
-    os << indent << "CurrentCellId: " << this->CurrentCellId << "\n";
-    os << indent << "PrimaryId: " << this->PrimaryId << "\n";
-    os << indent << "SideConnectivity:"; this->Dump(os, this->SideConnectivity); os << "\n";
-    os << indent << "PrimaryConnectivity:"; this->Dump(os, this->PrimaryConnectivity); os << "\n";
-    os << indent << "Coefficients:"; this->Dump(os, this->Coefficients); os << "\n";
-  }
+  /// Print the scratch space data to \a os.
+  void PrintSelf(std::ostream& os, const vtkIndent& indent);
 
   /// The ID of the cell whose data has been assembled into \a Coefficients.
   vtkTypeUInt64 CurrentCellId{ ~0ULL };
@@ -70,8 +54,22 @@ public:
   /// Otherwise, only \a Coefficients is populated.
   std::vector<vtkTypeUInt64> PrimaryConnectivity;
 
+  /// The shape of the Coefficients matrix.
+  ///
+  /// This is populated by vtkDGAssembleCellData's constructor.
+  std::array<int, 2> CoeffSize;
+
   /// The assembled coefficient values for a single cell ID.
   std::vector<double> Coefficients;
+
+  /// The operator function-value vector.
+  ///
+  /// This is storage used to hold a matrix (or tensor) of
+  /// functions evaluated at parameters specified by an input iterator.
+  /// Result is then multiplied with this->Coefficients to obtain
+  /// either the final value (into the output iterator) or an
+  /// intermediate then normalized by the shape Jacobian.
+  std::vector<double> OperatorValues;
 };
 
 VTK_ABI_NAMESPACE_END

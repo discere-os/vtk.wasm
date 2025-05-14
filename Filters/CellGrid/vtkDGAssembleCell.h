@@ -2,7 +2,6 @@
 #define vtkDGAssembleCellData_h
 
 #include "vtkDGOperatorScratch.h" // For ivar.
-#include "vtkDGArrayParameterIterator.h" // For ivar.
 #include "vtkStringToken.h"
 
 /**\brief Base class for assembling cell data into scratch space
@@ -156,40 +155,34 @@ enum AssemblyMethod
   * \a primaryId, but may share DOF (or not share DOF) independently of the attribute
   * being interpolated.
   */
-template<
-  AssemblyMethod AttributeAssembly,
-  typename ParameterIterator = vtkDGArrayParameterIterator<>>
+template<AssemblyMethod AttributeAssembly>
 class vtkDGAssembleCellData;
-#if 0
-: public vtkDGAssembleCellDataBase
-{
-public:
-  vtkDGAssembleCellData(ParameterIterator& parameterIterator, vtkDGOperatorScratch* scratch)
-    : vtkDGAssembleCellDataBase(scratch)
-  {
-  }
-};
-#endif
 
-// Partial specialization of vtkDGAssembleCellData to cells with shared coefficients.
-template<typename ParameterIterator>
-class vtkDGAssembleCellData<UnsharedDOF, ParameterIterator> : public vtkDGAssembleCellDataBase
+// Specialization of vtkDGAssembleCellData to cells with shared coefficients.
+template<>
+class vtkDGAssembleCellData<UnsharedDOF> : public vtkDGAssembleCellDataBase
 {
 public:
   vtkDGAssembleCellData(
     vtkDGCell* cellType, vtkCellAttribute* cellAttribute,
-    ParameterIterator& parameterIterator, vtkDGOperatorScratch* scratch)
+    vtkDGOperatorScratch* scratch)
     : vtkDGAssembleCellDataBase(cellType, cellAttribute, scratch)
-    , InputIterator(parameterIterator)
   {
+    using namespace vtk::literals;
+    auto cellTypeInfo = this->Attribute->GetCellTypeInfo(this->CellType->GetClassName());
+    auto* valuesArray = cellTypeInfo.GetArrayForRoleAs<vtkDataArray>("values"_token);
+    if (valuesArray && this->Scratch->CoeffSize[1])
+    {
+      this->Scratch->CoeffSize[0] = valuesArray->GetNumberOfComponents() / this->Scratch->CoeffSize[1];
+      this->Scratch->Coefficients.resize(this->Scratch->CoeffSize[0] * this->Scratch->CoeffSize[1]);
+    }
   }
 
   /// Using the input parameter iterator's current state, fetch values
   /// into the scratch Coefficients vector.
-  void AssembleCoefficients()
+  void AssembleCoefficients(vtkTypeUInt64 cellId)
   {
     using namespace vtk::literals;
-    vtkTypeUInt64 cellId = this->InputIterator.GetCellId();
     if (this->Scratch->CurrentCellId == cellId)
     {
       // No work to do.
@@ -236,33 +229,39 @@ public:
       this->Scratch->PrimaryId = cellId;
     }
     // At this point, tupleId is the offset into an array of primary cells.
-    this->Scratch->Coefficients.resize(valuesArray->GetNumberOfComponents());
+    // this->Scratch->Coefficients.resize(valuesArray->GetNumberOfComponents());
+    this->Scratch->Coefficients.resize(this->Scratch->CoeffSize[0] * this->Scratch->CoeffSize[1]);
     valuesArray->GetTuple(tupleId, this->Scratch->Coefficients.data());
   }
-
-protected:
-  ParameterIterator& InputIterator;
 };
 
-// Partial specialization of vtkDGAssembleCellData to cells with shared coefficients.
-template<typename ParameterIterator>
-class vtkDGAssembleCellData<SharedDOF, ParameterIterator> : public vtkDGAssembleCellDataBase
+// Specialization of vtkDGAssembleCellData to cells with shared coefficients.
+template<>
+class vtkDGAssembleCellData<SharedDOF> : public vtkDGAssembleCellDataBase
 {
 public:
   vtkDGAssembleCellData(
     vtkDGCell* cellType, vtkCellAttribute* cellAttribute,
-    ParameterIterator& parameterIterator, vtkDGOperatorScratch* scratch)
+    vtkDGOperatorScratch* scratch)
     : vtkDGAssembleCellDataBase(cellType, cellAttribute, scratch)
-    , InputIterator(parameterIterator)
   {
+    using namespace vtk::literals;
+    auto cellTypeInfo = this->Attribute->GetCellTypeInfo(this->CellType->GetClassName());
+    auto* valuesArray = cellTypeInfo.GetArrayForRoleAs<vtkDataArray>("values"_token);
+    auto* connectivity = cellTypeInfo.GetArrayForRoleAs<vtkDataArray>("connectivity"_token);
+    if (valuesArray && connectivity)
+    {
+      this->Scratch->CoeffSize[0] = valuesArray->GetNumberOfComponents();
+      this->Scratch->CoeffSize[1] = connectivity->GetNumberOfComponents();
+      this->Scratch->Coefficients.resize(this->Scratch->CoeffSize[0] * this->Scratch->CoeffSize[1]);
+    }
   }
 
   /// Using the input parameter iterator's current state, fetch values
   /// into the scratch Coefficients vector.
-  void AssembleCoefficients()
+  void AssembleCoefficients(vtkTypeUInt64 cellId)
   {
     using namespace vtk::literals;
-    vtkTypeUInt64 cellId = this->InputIterator.GetCellId();
     if (this->Scratch->CurrentCellId == cellId)
     {
       // No work to do.
@@ -324,8 +323,9 @@ public:
       std::uint64_t offset = 0;
       // The primary connectivity size dictates the coefficient matrix size
       // (because there is a single coefficient tuple per connectivity entry).
-      this->Scratch->Coefficients.resize(valuesArray->GetNumberOfComponents() *
-        this->Scratch->PrimaryConnectivity.size());
+      this->Scratch->Coefficients.resize(this->Scratch->CoeffSize[0] * this->Scratch->CoeffSize[1]);
+      // this->Scratch->Coefficients.resize(valuesArray->GetNumberOfComponents() *
+      //   this->Scratch->PrimaryConnectivity.size());
       for (const auto& conn : this->Scratch->PrimaryConnectivity)
       {
         valuesArray->GetTuple(conn, this->Scratch->Coefficients.data() + offset);
@@ -342,30 +342,32 @@ public:
       //     of the scratch Coefficient matrix.
     }
   }
-
-protected:
-  ParameterIterator& InputIterator;
 };
 
-// Partial specialization of vtkDGAssembleCellData to side-fields.
-template<typename ParameterIterator>
-class vtkDGAssembleCellData<Side, ParameterIterator> : public vtkDGAssembleCellDataBase
+// Specialization of vtkDGAssembleCellData to side-fields.
+template<>
+class vtkDGAssembleCellData<Side> : public vtkDGAssembleCellDataBase
 {
 public:
   vtkDGAssembleCellData(
-    vtkDGCell* cellType, vtkCellAttribute* cellAttribute,
-    ParameterIterator& parameterIterator, vtkDGOperatorScratch* scratch)
+    vtkDGCell* cellType, vtkCellAttribute* cellAttribute, vtkDGOperatorScratch* scratch)
     : vtkDGAssembleCellDataBase(cellType, cellAttribute, scratch)
-    , InputIterator(parameterIterator)
   {
+    using namespace vtk::literals;
+    auto cellTypeInfo = this->Attribute->GetCellTypeInfo(this->CellType->GetClassName());
+    auto* valuesArray = cellTypeInfo.GetArrayForRoleAs<vtkDataArray>(this->CellType->GetSideSpecArrayRole(0));
+    if (valuesArray)
+    {
+      this->Scratch->CoeffSize[0] = valuesArray->GetNumberOfComponents();
+      this->Scratch->CoeffSize[1] = 1;
+    }
   }
 
   /// Using the input parameter iterator's current state, fetch values
   /// into the scratch Coefficients vector.
-  void AssembleCoefficients()
+  void AssembleCoefficients(vtkTypeUInt64 cellId)
   {
     using namespace vtk::literals;
-    vtkTypeUInt64 cellId = this->InputIterator.GetCellId();
     if (this->Scratch->CurrentCellId == cellId)
     {
       // No work to do.
@@ -388,7 +390,8 @@ public:
       return;
     }
 
-    this->Scratch->Coefficients.resize(valuesArray->GetNumberOfComponents());
+    // this->Scratch->Coefficients.resize(valuesArray->GetNumberOfComponents());
+    this->Scratch->Coefficients.resize(this->Scratch->CoeffSize[0] * this->Scratch->CoeffSize[1]);
     this->Scratch->CurrentCellId = cellId;
     // Handle values for primary cells.
     if (cellSource->SideType < 0)
@@ -422,12 +425,13 @@ public:
       }
       return;
     }
+    else
+    {
+      // TODO:
+    }
     auto tupleId = cellId - cellSource->Offset;
     valuesArray->GetTuple(tupleId, this->Scratch->Coefficients.data());
   }
-
-protected:
-  ParameterIterator& InputIterator;
 };
 
 #endif // vtkDGAssembleCellData_h

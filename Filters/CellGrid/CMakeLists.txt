@@ -17,6 +17,8 @@ set(classes
   vtkCellGridElevationQuery
 
   # Responders
+  vtkCWBoundsResponder
+  vtkCWRangeResponder
   vtkDGBoundsResponder
   vtkDGCellCenterResponder
   vtkDGCellSourceResponder
@@ -49,6 +51,8 @@ set(classes
   vtkDGVert
   vtkDGWdg
   vtkDeRhamCell
+
+  vtkCWCell
 
   # Numerics and low-level classes
   vtkDGConstantOperators

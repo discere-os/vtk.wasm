@@ -2,6 +2,9 @@
 // SPDX-License-Identifier: BSD-3-Clause
 #include "vtkFiltersCellGrid.h"
 
+#include "vtkCWCell.h"
+#include "vtkCWBoundsResponder.h"
+#include "vtkCWRangeResponder.h"
 #include "vtkCellGridBoundsQuery.h"
 #include "vtkCellGridCellCenters.h"
 #include "vtkCellGridCellSource.h"
@@ -79,6 +82,7 @@ bool vtkFiltersCellGrid::RegisterCellsAndResponders()
 {
   using vtkCellGridTranscribeQuery = vtkUnstructuredGridToCellGrid::TranscribeQuery;
 
+  vtkCellMetadata::RegisterType<vtkCWCell>();
   vtkCellMetadata::RegisterType<vtkDGEdge>();
   vtkCellMetadata::RegisterType<vtkDGHex>();
   vtkCellMetadata::RegisterType<vtkDGPyr>();
@@ -124,6 +128,8 @@ bool vtkFiltersCellGrid::RegisterCellsAndResponders()
     vtk::basis::hdiv::RegisterOperators();
 
     // Query responders
+    vtkNew<vtkCWBoundsResponder> cwBds;
+    vtkNew<vtkCWRangeResponder> cwRng;
     vtkNew<vtkDGBoundsResponder> dgBds;
     vtkNew<vtkDGElevationResponder> dgElv;
     vtkNew<vtkDGCellCenterResponder> dgCtr;
@@ -142,6 +148,9 @@ bool vtkFiltersCellGrid::RegisterCellsAndResponders()
     vtkNew<vtkDGAttributeInformation> dgAttInfo;
 
     auto* responders = vtkCellMetadata::GetResponders();
+
+    responders->RegisterQueryResponder<vtkCWCell, vtkCellGridBoundsQuery>(cwBds.GetPointer());
+    responders->RegisterQueryResponder<vtkCWCell, vtkCellGridRangeQuery>(cwRng.GetPointer());
 
     responders->RegisterQueryResponder<vtkDGCell, vtkCellGridBoundsQuery>(dgBds.GetPointer());
     responders->RegisterQueryResponder<vtkDGCell, vtkCellGridCopyQuery>(dgCpy.GetPointer());

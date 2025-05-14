@@ -281,6 +281,18 @@ public:
   vtkIdType GetBucketIndex(const double* x) const;
   ///@}
 
+  ///@{
+  /**
+   * Turn on/off flag to control whether the locator checks modified time after it
+   * is built. These methods are generally used to accelerate the use of methods
+   * in tight loops and avoid MTime checks. Typically, StaticOn() is invoked after
+   * BuildLocator(), and then StaticOff() is invoked after the end of processing.
+   */
+  void StaticOn() {this->Static = true;}
+  void StaticOff() {this->Static = false;}
+  vtkGetMacro(Static, vtkTypeBool);
+  ///@}
+
   /**
    * Populate a polydata with the faces of the bins that potentially contain cells.
    * Note that the level parameter has no effect on this method as there is no
@@ -300,6 +312,7 @@ protected:
   vtkBucketList2D* Buckets;     // Lists of point ids in each bucket
   vtkIdType MaxNumberOfBuckets; // Maximum number of buckets in locator
   bool LargeIds;                // indicate whether integer ids are small or large
+  vtkTypeBool Static;           // Control whether to repeatedly check modified time
 
 private:
   vtkStaticPointLocator2D(const vtkStaticPointLocator2D&) = delete;

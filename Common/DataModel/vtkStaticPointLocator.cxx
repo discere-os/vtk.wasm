@@ -163,9 +163,9 @@ struct vtkBucketList
     min[0] = this->bX + i * this->hX;
     min[1] = this->bY + j * this->hY;
     min[2] = this->bZ + k * this->hZ;
-    max[0] += this->hX;
-    max[1] += this->hY;
-    max[2] += this->hZ;
+    max[0] = min[0] + this->hX;
+    max[1] = min[1] + this->hY;
+    max[2] = min[2] + this->hZ;
   }
 
   //-----------------------------------------------------------------------------
@@ -1602,7 +1602,7 @@ struct ShellIterator
                   int i, int j, int k, int level)
   {
     // Bin culling is generally not worth it for smaller levels.
-    if (level < this->LEVEL_QUERY_THRESHOLD)
+    if (level < this->LEVEL_QUERY_THRESHOLD || gathering)
     {
       return false;
     }
@@ -1611,9 +1611,9 @@ struct ShellIterator
     double min[3], max[3];
     this->Bins->GetBucketBounds(i,j,k, min,max);
 
-    // Cull the bin if fully outside the (minR2,maxR] footprint.
+    // Cull the bin if fully outside the (minR2,maxR2] footprint.
     // Greater than the shell request outer radius, and maxR2 determined.
-    if ( ! gathering && !vtkBoundingBox::IntersectsSphere(min,max, this->X,maxR2) )
+    if ( ! vtkBoundingBox::IntersectsSphere(min,max, this->X,maxR2) )
     {
       return true;
     }
@@ -1625,7 +1625,7 @@ struct ShellIterator
     }
 
     // At this point, the bin overlaps the shell request. Cull the bin if not
-    // in any of the provided Voronoi spheres (petals).
+    // in any of the provided Voronoi hull spheres (petals).
     if ( this->NumSpheres > 0 )
     {
       const double* sphere = this->Spheres;
@@ -1651,9 +1651,11 @@ struct ShellIterator
   double GatherPoints(int i, int j, int k, vtkIdType binIdx, int level, int N,
                       double minR2, double maxR2, vtkDist2TupleArray& res)
   {
+    bool gathering = true;
+
     vtkIdType numIds = this->Bins->GetNumberOfIds(binIdx);
     if (numIds <= 0 ||
-        this->CanCullBin(/*gathering=*/true, minR2, maxR2, i,j,k, level))
+        this->CanCullBin(gathering, minR2, maxR2, i,j,k, level))
     {
       return maxR2;
     }
@@ -1668,15 +1670,16 @@ struct ShellIterator
       double d2 = vtkMath::Distance2BetweenPoints(this->X, pt);
       if (d2 > minR2) // not culled by minimum shell radius
       {
-        // In gathering mode, maxR2 increasing
+        // If not yet gathered N points, maxR2 may still be increasing
         if (res.size() < N)
         {
           res.emplace_back(ptId, d2);
           maxR2 = (d2 > maxR2 ? d2 : maxR2);
         }
-        // maxR2 is determined, so gather points in sphere S
+        // maxR2 is determined, so gather points in sphere
         else if (d2 <= maxR2)
         {
+          gathering = false;
           res.emplace_back(ptId, d2);
         }
       } // if potential candidate
@@ -1691,11 +1694,13 @@ struct ShellIterator
   void AddPoints(int i, int j, int k, vtkIdType binIdx, int level,
                  double minR2, double maxR2, vtkDist2TupleArray& res)
   {
+    bool gathering = false;
+
     // If there is nothing in the bin, or the bin is outside of the search space,
     // skip processing the bin.
     vtkIdType numIds = this->Bins->GetNumberOfIds(binIdx);
     if (numIds <= 0 ||
-        this->CanCullBin(/*gathering=*/false, minR2, maxR2, i,j,k, level))
+        this->CanCullBin(gathering, minR2, maxR2, i,j,k, level))
     {
       return;
     }
@@ -1778,10 +1783,10 @@ double BucketList<TIds>::FindNPointsInShell(
   }
   int level = currentLevel - 1; // reset to the last level processed
 
-  // We have determined maxR2 and ~N points in the request shell
-  // (minDist2 < p_d2 <= maxDist2). Now gather any other remaining points
-  // within the request. It's typical that the number of points returned is
-  // >N.
+  // We have determined maxR2 and ~N points in the request annulus
+  // (minR2 < p_d2 <= maxR2). Now gather any other remaining points
+  // within the request. It's typical that the number of points
+  // returned is >N.
   maxR = sqrt(maxR2);
 
   // Determine the range of indices in each direction based on radius maxR.
@@ -1801,7 +1806,7 @@ double BucketList<TIds>::FindNPointsInShell(
   this->GetBucketIndices(xMax, ijkMax);
 
   // Add points within the footprint (defined by (center,level) and the
-  // spherical shell request (minDist2,maxDist2] possibly cropped by the
+  // spherical shell request (minR2,maxR2] possibly cropped by the
   // Voronoi flower petals.  Points within the (center+level)
   // footprint have already been processed, so don't add them again.
   vtkIdType jOffset, kOffset;
@@ -2882,5 +2887,7 @@ void vtkStaticPointLocator::PrintSelf(ostream& os, vtkIndent indent)
   os << indent << "Traversal Order: " << (this->TraversalOrder ? "On\n" : "Off\n");
 
   os << indent << "Padding: " << this->Padding << "\n";
+
+  os << indent  << "Static: " << (this->Static ? "On\n" : "Off\n");
 }
 VTK_ABI_NAMESPACE_END

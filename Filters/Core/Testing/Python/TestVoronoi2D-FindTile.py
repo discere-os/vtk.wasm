@@ -55,7 +55,7 @@ ptActor.GetProperty().SetPointSize(3)
 #
 voronoi = vtkVoronoi2D()
 voronoi.SetInputData(profile)
-voronoi.SetGenerateScalarsToPointIds()
+voronoi.SetGenerateCellScalarsToPointIds()
 voronoi.GetLocator().SetNumberOfPointsPerBucket(PointsPerBucket)
 voronoi.SetOutputTypeToVoronoi()
 

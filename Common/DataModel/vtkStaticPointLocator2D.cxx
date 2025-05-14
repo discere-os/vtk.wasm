@@ -30,6 +30,47 @@ constexpr size_t VTK_INITIAL_BUCKET_SIZE = 10000;
 #define Distance2BetweenPoints2D(p1, p2)                                                           \
   ((p1[0] - p2[0]) * (p1[0] - p2[0]) + (p1[1] - p2[1]) * (p1[1] - p2[1]))
 
+namespace { //anonymous
+  /**
+   * Performant method to intersect box with a circle. The box is defined
+   * by (min,max) corners; the circle by (center,radius**2). Inspired by
+   * Graphics Gems 1.
+   */
+  static bool IntersectsCircle(const double min[2], const double max[2],
+                               const double center[2], double r2)
+  {
+    double d2 = (center[0] < min[0] ? (center[0]-min[0])*(center[0]-min[0]) :
+                 (center[0] > max[0] ? (center[0]-max[0])*(center[0]-max[0]) : 0.0));
+    d2 += (center[1] < min[1] ? (center[1]-min[1])*(center[1]-min[1]) :
+                 (center[1] > max[1] ? (center[1]-max[1])*(center[1]-max[1]) : 0.0));
+
+    return (d2 <= r2);
+  }
+
+  /**
+   * Performant method to determine if box if fully inside a circle. The
+   * box is defined by (min,max) corners; the circle by (center,radius**2).
+   * Inspired by Graphics Gems 1.
+   */
+  static bool InsideCircle(const double min[2], const double max[2],
+                           const double center[2], double r2)
+  {
+    double dmin=0.0, dmax=0.0;
+    for ( int i=0; i<2; ++i)
+    {
+      double a = (center[i]-min[i]) * (center[i]-min[i]);
+      double b = (center[i]-max[i]) * (center[i]-max[i]);
+      dmax += std::max(a,b);
+      if ( min[i] <= center[i] && center[i] <= max[i] )
+      {
+        dmin += std::min(a,b);
+      }
+    }
+    return (!(dmin <= r2 && r2 <= dmax));
+  }
+
+} //anonymous
+
 //------------------------------------------------------------------------------
 // The following code supports threaded point locator construction. The locator
 // is assumed to be constructed once (i.e., it does not allow incremental point
@@ -148,6 +189,18 @@ struct vtkBucketList2D
     center[0] = this->bX + this->hX2 + i * this->hX;
     center[1] = this->bY + this->hY2 + j * this->hY;
     center[2] = 0.0;
+  }
+
+  //-----------------------------------------------------------------------------
+  // Return the bounding box (min,max) of a specified bucket (i,j,k).
+  void GetBucketBounds(int i, int j, double min[3], double max[3])
+  {
+    min[0] = this->bX + i * this->hX;
+    min[1] = this->bY + j * this->hY;
+    min[2] = 0.0;
+    max[0] = min[0] + this->hX;
+    max[1] = min[1] + this->hY;
+    max[2] = 0.0;
   }
 };
 
@@ -1227,43 +1280,43 @@ struct AnnulusIterator
                   int i, int j, int level)
   {
     // Bin culling is generally not worth it for smaller levels.
-    if (level < this->LEVEL_QUERY_THRESHOLD)
+    // If seeking the maxR2, need to examine all of the bins.
+    if (level < this->LEVEL_QUERY_THRESHOLD || gathering)
     {
       return false;
     }
 
-    // Cull the bin if fully outside the (minR2,maxR] footprint.
-    double binCenter[3];
-    this->Bins->GetBucketCenter(i, j, binCenter);
-    double binDist = sqrt(Distance2BetweenPoints2D(this->X, binCenter));
+    // Obtain the bucket bounding box
+    double min[3], max[3];
+    this->Bins->GetBucketBounds(i,j, min,max);
 
+    // Cull the bin if fully outside the (minR2,maxR2] footprint.
     // Greater than the annulus request outer radius, and maxR2 determined.
-    if ( ! gathering &&
-         ((binDist - this->R) * (binDist - this->R)) > maxR2 )
+    if ( ! IntersectsCircle(min,max, this->X,maxR2) )
     {
       return true;
     }
 
-    // Less than the annulus request inner radius, minR2 is always known.
-    if ( ((binDist + this->R) * (binDist + this->R)) < minR2 )
+    // If strictly less than the annulus request inner radius,
+    // minR2 is always known.
+    if ( InsideCircle(min,max, this->X,minR2) )
     {
       return true;
     }
 
-    // At this point, the bin overlaps the annulus request. Cull the bin if not
-    // in any of the provided circles (petals).
+    // At this point, the bin overlaps the shell request. Cull the bin if not
+    // in any of the provided Voronoi tile circles (petals).
     if ( this->NumCircles > 0 )
     {
-      for ( int sNum=0; sNum < this->NumCircles; ++sNum )
+      const double* circle = this->Circles;
+      for ( int cNum=0; cNum < this->NumCircles; ++cNum, circle+=3 )
       {
-        double* circle = this->Circles + 3*sNum;
-        double circDist = sqrt(Distance2BetweenPoints2D(binCenter, circle));
-        if ( ((circDist - this->R) * (circDist - this->R)) < circle[2] )
+        if ( IntersectsCircle(min,max, circle, circle[2]) )
         {
           return false;
         }
       }
-      return true; //not in any circle
+      return true; //not in any Voronoi flower petal
     }
 
     // The bin cannot be culled.
@@ -1273,14 +1326,16 @@ struct AnnulusIterator
   // Gather nearby points in the bin binIdx. Initially, we gather N points
   // in order to define the circle S with center x and radius**2 maxR2.
   // Then, after N points are defined, switch the gathering mode to all points
-  // in S (inclusive).  Points are placed into the res results vector, maxR2
-  // is updated and returned.
+  // in the circle (inclusive). Points are placed into the results vector,
+  // maxR2 is updated and returned.
   double GatherPoints(int i, int j, vtkIdType binIdx, int level, int N,
                       double minR2, double maxR2, vtkDist2TupleArray& res)
   {
+    bool gathering = true;
+
     vtkIdType numIds = this->Bins->GetNumberOfIds(binIdx);
     if (numIds <= 0 ||
-        this->CanCullBin(/*gathering=*/true, minR2, maxR2, i,j, level))
+        this->CanCullBin(gathering, minR2, maxR2, i,j, level))
     {
       return maxR2;
     }
@@ -1295,15 +1350,16 @@ struct AnnulusIterator
       double d2 = Distance2BetweenPoints2D(this->X, pt);
       if (d2 > minR2) // not culled by minimum annulus radius
       {
-        // In gathering mode, maxR2 increasing
+        // If not yet found N points, maxR2 may still be increasing
         if (res.size() < N)
         {
           res.emplace_back(vtkDist2Tuple(ptId, d2));
           maxR2 = (d2 > maxR2 ? d2 : maxR2);
         }
-        // maxR2 is determined, so gather points in circle S
+        // maxR2 is determined, so gather points in circle
         else if (d2 <= maxR2)
         {
+          gathering = false;
           res.emplace_back(vtkDist2Tuple(ptId, d2));
         }
       } // if potential candidate
@@ -1318,11 +1374,13 @@ struct AnnulusIterator
   void AddPoints(int i, int j, vtkIdType binIdx, int level,
     double minR2, double maxR2, vtkDist2TupleArray& res)
   {
-    // If there is nothing in the bin, or the bin is outside of the search space,
-    // skip processing the bin.
+    bool gathering = false;
+
+    // If there is nothing in the bin, or the bin is outside of the
+    // search annulus, skip processing the bin.
     vtkIdType numIds = this->Bins->GetNumberOfIds(binIdx);
     if (numIds <= 0 ||
-        this->CanCullBin(/*gathering=*/false, minR2, maxR2, i,j, level))
+        this->CanCullBin(gathering, minR2, maxR2, i,j, level))
     {
       return;
     }
@@ -1351,10 +1409,11 @@ struct AnnulusIterator
 // expanding wave across nearby bins so this initial set of points is
 // reasonably close to the query point). This operation also determines a
 // maximum maxR2 defining the radius of the initial nearby set around the query
-// point. Then, resuming the traversal after grabbing this initial initial
-// set / N points, all remaining points whose dist2 <= maxR2 are added to
-// the results list.  Finally, a single sort operation is performed if
-// requested.
+// point. Then, resuming the traversal after grabbing this initial set of >=N
+// points, all remaining points whose dist2 <= maxR2 are added to the results
+// list.  Finally, if requested a radial sort operation is performed if
+// requested. The optional circles parameter can be used to cull bins outside
+// of the circles.
 template <typename TIds>
 double BucketList2D<TIds>::FindNPointsInAnnulus(
   int N, const double x[3], vtkDist2TupleArray& results,
@@ -1369,7 +1428,7 @@ double BucketList2D<TIds>::FindNPointsInAnnulus(
   this->GetBucketIndices(x, center);
 
   // Traverse and gather points in the bucket/bins contained in the annulus
-  // request. We hold the information in the res results vector.
+  // request. We hold the information in the results vector.
   double minR = sqrt(minR2);
   double maxR = 0, maxR2 = 0;
 
@@ -1377,16 +1436,17 @@ double BucketList2D<TIds>::FindNPointsInAnnulus(
   vtkIdType numPts = this->DataSet->GetNumberOfPoints();
   N = (numPts < N ? numPts : N);
 
-  // Gather N points if possible and determine maxR2. Make sure all points within maxR2
-  // have been found. We use a annulus iterator to grow a "rectangular" annulus from the center bin.
-  // Skip over bins inside the inner radius minR2. The bin index is updated during iteration,
-  // a binIdx<0 is returned when the iteration is exhausted.
+  // Gather N points if possible and determine maxR2. Make sure all points
+  // within maxR2 have been found. We use a annulus iterator to grow a
+  // "rectangular" annulus from the center bin. Skip over bins inside the
+  // inner radius minR2. The bin index is updated during iteration,  binIdx<0
+  // is returned when the iteration is exhausted.
   vtkIdType binIdx;
   int currentLevel = (minR <= 0 ? 0 : static_cast<int>(std::floor(minR / (2.0 * this->BinRadius))));
   AnnulusIterator<TIds> aiter(this->DataSet, this, this->Divisions, this->BinRadius,
                               circles, x, center);
 
-  // Loop across levels, accruing points as we go. This will determine the maxR2. It also
+  // Loop across levels, gathering points as we go. This will determine the maxR2. It also
   // carves out some inner levels (based on current level) that do not have to be revisited.
   while (results.size() < N && currentLevel < this->MaxLevel)
   {
@@ -1402,12 +1462,13 @@ double BucketList2D<TIds>::FindNPointsInAnnulus(
     }
     ++currentLevel;
   }
-  int level = currentLevel - 1; // reset to the last successfully processed
+  // Reset the level to the last successfully processed
+  int level = currentLevel - 1;
 
   // We have determined maxR2 and ~N points in the request annulus
-  // (minDist2 < p_d2 <= maxDist2). Now gather any other remaining points
-  // within the request. It's typical that the number of points returned is
-  // >N.
+  // (minR2 < p_d2 <= maxR2). Now gather any other remaining points
+  // within the request. It's typical that the number of points
+  // returned is >N.
   maxR = sqrt(maxR2);
 
   // Determine the range of indices in each direction based on radius maxR.
@@ -1425,7 +1486,7 @@ double BucketList2D<TIds>::FindNPointsInAnnulus(
   this->GetBucketIndices(xMax, ijMax);
 
   // Add points within the footprint (defined by (center,level) and the
-  // annulus (minDist2,maxDist2].  Points within the (center+level)
+  // annulus (minR2,maxR2].  Points within the (center+level)
   // footprint have already been processed, so don't add them again.
   vtkIdType jOffset;
   vtkIdType icmLevel = (center[0] - level), icpLevel = (center[0] + level);
@@ -2079,6 +2140,7 @@ vtkStaticPointLocator2D::vtkStaticPointLocator2D()
   this->Buckets = nullptr;
   this->MaxNumberOfBuckets = VTK_INT_MAX;
   this->LargeIds = false;
+  this->Static = false;
 }
 
 //------------------------------------------------------------------------------
@@ -2106,6 +2168,11 @@ void vtkStaticPointLocator2D::FreeSearchStructure()
 //------------------------------------------------------------------------------
 void vtkStaticPointLocator2D::BuildLocator()
 {
+  // Short circuit mtime query process in tight loops
+  if ( this->Static )
+  {
+    return;
+  }
   // don't rebuild if build time is newer than modified and dataset modified time
   if (this->Buckets && this->BuildTime > this->MTime && this->BuildTime > this->DataSet->GetMTime())
   {
@@ -2471,5 +2538,7 @@ void vtkStaticPointLocator2D::PrintSelf(ostream& os, vtkIndent indent)
   os << indent << "Max Number Of Buckets: " << this->MaxNumberOfBuckets << "\n";
 
   os << indent << "Large IDs: " << this->LargeIds << "\n";
+
+  os << indent  << "Static: " << (this->Static ? "On\n" : "Off\n");
 }
 VTK_ABI_NAMESPACE_END

@@ -4,7 +4,7 @@ from vtk.util.misc import vtkGetDataRoot
 VTK_DATA_ROOT = vtkGetDataRoot()
 
 # Control problem size and set debugging parameters
-NPts = 1000000
+NPts = 100000
 PointsPerBucket = 2
 
 # Create the RenderWindow, Renderer and Actors

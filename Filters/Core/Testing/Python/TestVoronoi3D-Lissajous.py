@@ -4,7 +4,7 @@ from vtk.util.misc import vtkGetDataRoot
 VTK_DATA_ROOT = vtkGetDataRoot()
 
 # Control problem size and set debugging parameters
-NPts = 1000000
+NPts = 100000
 #NPts = 10000000
 PointsPerBucket = 4
 
@@ -21,7 +21,6 @@ iren.SetRenderWindow(renWin)
 #
 lissa = vtk.vtkLissajousPointCloud()
 lissa.SetNumberOfPoints(NPts)
-#lissa.SetAmplitude(1,2,4)
 lissa.DeterministicNoiseOn()
 lissa.Update()
 
@@ -40,8 +39,6 @@ voronoi.SetInputConnection(lissa.GetOutputPort())
 voronoi.SetPadding(0.001)
 voronoi.GetLocator().SetNumberOfPointsPerBucket(PointsPerBucket)
 voronoi.SetGenerateCellScalarsToRandom()
-#voronoi.SetGenerateCellScalarsToPrimIds()
-#voronoi.SetGenerateCellScalarsToPointIds()
 voronoi.SetOutputTypeToBoundary()
 voronoi.PruneSpokesOff()
 voronoi.SetPruneTolerance(0.000001)

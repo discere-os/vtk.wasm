@@ -38,12 +38,11 @@ ptActor.SetMapper(ptMapper)
 ptActor.GetProperty().SetColor(0,0,0)
 ptActor.GetProperty().SetPointSize(2)
 
-# Tessellate them
+# Tessellate them. Here we are only viewing one hull (the point of interest).
 #
 voronoi = vtk.vtkVoronoi3D()
 voronoi.SetInputData(profile)
 voronoi.SetPadding(0.005)
-voronoi.SetGeneratePointScalarsToFlowerRadii()
 voronoi.SetGenerateCellScalarsToPrimIds()
 voronoi.GetLocator().SetNumberOfPointsPerBucket(PointsPerBucket)
 voronoi.SetOutputTypeToBoundary()

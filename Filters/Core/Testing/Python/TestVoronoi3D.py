@@ -4,7 +4,7 @@ from vtk.util.misc import vtkGetDataRoot
 VTK_DATA_ROOT = vtkGetDataRoot()
 
 # Control problem size and set debugging parameters
-NPts = 1000000
+NPts = 100000
 #NPts = 10000000
 PointsPerBucket = 2
 
@@ -65,8 +65,6 @@ print("   Time to generate Voronoi tessellation: {0}".format(time))
 print("   Number of threads used: {0}".format(voronoi.GetNumberOfThreadsUsed()))
 print("   Max number of points in any hull: {0}".format(voronoi.GetMaximumNumberOfPoints()))
 print("   Max number of faces in any hull: {0}".format(voronoi.GetMaximumNumberOfFaces()))
-
-print(voronoi.GetOutput())
 
 surfMapper = vtk.vtkPolyDataMapper()
 surfMapper.SetInputConnection(voronoi.GetOutputPort())

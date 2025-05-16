@@ -39,10 +39,19 @@ if (TARGET VTK::mpi)
     TestDIYGenerateCuts.cxx
     )
 
+  # This test can hang dependening on the number of processes used
+  # OK NUMPROCS: 4, 8, 16, ...
+  # HANG NUMPROCS: 5, 6, 7, 9, ...
+  set (vtkFiltersParallelDIY2CxxTests-MPI_NUMPROCS 5)
+  vtk_add_test_mpi(vtkFiltersParallelDIY2CxxTests-MPI experimental_tests
+    TestRedistributeAndAggregate.cxx
+  )
+
   set(all_tests
     ${tests}
     ${no_data_tests_4_procs}
     ${no_data_tests_5_procs}
+    ${experimental_tests}
     )
 
   vtk_test_cxx_executable(vtkFiltersParallelDIY2CxxTests-MPI all_tests)

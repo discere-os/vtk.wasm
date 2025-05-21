@@ -2365,8 +2365,11 @@ struct ValidateAdjacencyGraph
     ValidateAdjacencyGraph validate(vc);
     vtkSMPTools::For(0, vc->NPts, validate);
     cout << "All Valid: " << (validate.AllValid ? "True\n" : "False\n");
-    cout << "Not Bidirectional: " << validate.NumNonBidirectional << "\n";
-    cout << "Num Prunes: " << vc->NumPrunes << "\n";
+    if ( !validate.AllValid )
+    {
+      cout << "Not Bidirectional: " << validate.NumNonBidirectional << "\n";
+      cout << "Num Prunes: " << vc->NumPrunes << "\n";
+    }
   }
 
 }; // ValidateAdjacencyGraph
@@ -3384,7 +3387,7 @@ int vtkVoronoi3D::RequestData(vtkInformation* vtkNotUsed(request),
   this->Locator->StaticOff();
 
   return 1;
-}
+} // RequestData
 
 //------------------------------------------------------------------------------
 vtkIdType vtkVoronoi3D::FindHull(double x[3])

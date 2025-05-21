@@ -359,6 +359,19 @@ public:
 
   ///@{
   /**
+   * Enable the validation of the Voronoi tesselation (which also affects the
+   * Delaunay triangulation if requested). Enabling validation increases
+   * computation time. By default, validation is off. Validation is a
+   * necessary condition that must be satisfied to produce a valid output
+   * tessellation.
+   */
+  vtkSetMacro(Validate, vtkTypeBool);
+  vtkGetMacro(Validate, vtkTypeBool);
+  vtkBooleanMacro(Validate, vtkTypeBool);
+  ///@}
+
+  ///@{
+  /**
    * These methods are for debugging or instructional purposes. When the
    * point of interest is specified (i.e., set to a non-negative number) then
    * the algorithm will process this single point (whose id is the
@@ -428,6 +441,7 @@ protected:
 
   // Related to internal Voronoi methods
   double Padding;                                   // amount to pad out input points bounding box
+  vtkTypeBool Validate;                             // Choose to validate and repair output
   vtkIdType PointOfInterest;                        // specify a single input point to process
   vtkSmartPointer<vtkIdTypeArray> PointsOfInterest; // list of points of interest
   vtkIdType MaximumNumberOfHullClips;               // limit the number of hull clips

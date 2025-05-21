@@ -1917,6 +1917,160 @@ struct VCore
   }
 }; // VCore
 
+// Gather spokes into a wheel. Define some basic operators.  Note that every
+// wheel is associated with an input (tile generating) point. So access to
+// the wheel and its associated spokes is via point id.
+struct Wheel
+{
+  vtkIdType Id;  // The associated point/tile id: so wheelId == pointId
+  int NumSpokes; // The number of emanating spokes
+  Spoke* Spokes; // A pointer to an ordered array of spokes connected to this wheel
+
+  // Default instantiation.
+  Wheel()
+    : Id(0)
+    , NumSpokes(0)
+    , Spokes(nullptr)
+  {
+  }
+  // Instantiate a wheel given a point id.
+  Wheel(VCore* vc, vtkIdType id)
+    : Id(id)
+  {
+    this->NumSpokes = GetNumberOfSpokes(vc->Wheels, id);
+    this->Spokes = &vc->Spokes[vc->Wheels[id]];
+  }
+  // Setup the wheel for queries: an efficient form that does not require
+  // wheel instantiation.
+  void Initialize(VCore* vc, vtkIdType id)
+  {
+    this->Id = id;
+    this->NumSpokes = GetNumberOfSpokes(vc->Wheels, id);
+    this->Spokes = &vc->Spokes[vc->Wheels[id]];
+  }
+}; // Wheel
+
+// Functor to check necessary conditions for valid adjacency graph.
+struct ValidateAdjacencyGraph
+{
+  VCore* VC;
+  vtkIdType NumNonBidirectional;
+  vtkIdType NumSingletons;
+  bool AllValid;
+  ValidateAdjacencyGraph(VCore* vc)
+    : VC(vc)
+    , AllValid(false)
+  {
+  }
+
+  // Keep track whether threads are non-degenerate.
+  vtkSMPThreadLocal<vtkIdType> NonBidirectional;
+  vtkSMPThreadLocal<vtkIdType> Singletons;
+  vtkSMPThreadLocal<unsigned char> ThreadAllValid;
+  vtkSMPThreadLocal<vtkLabelMapLookup<int>*> LMap;
+
+  // Determine whether a spoke is used by both wheels. Proper edges must
+  // be bidirectional and not extend into the boundary. Singleton edges are
+  // problematic as well (when building loops later).
+  bool IsBiDirectional(vtkIdType wheelId, Wheel& neighborWheel)
+  {
+    Spoke* spoke = neighborWheel.Spokes;
+    for (int i = 0; i < neighborWheel.NumSpokes; ++i, ++spoke)
+    {
+      if (spoke->NeiId == wheelId)
+      {
+        return true;
+      }
+    }
+    return false;
+  }
+
+  void Initialize()
+  {
+    this->NonBidirectional.Local() = 0;
+    this->Singletons.Local() = 0;
+    this->ThreadAllValid.Local() = 1;
+    this->LMap.Local() = vtkLabelMapLookup<int>::
+      CreateLabelLookup(this->VC->LabelValues, this->VC->NumLabels);
+  }
+
+  void operator()(vtkIdType wheelId, vtkIdType endWheelId)
+  {
+    int spokeNum;
+    Wheel wheel, neighborWheel;
+    Spoke* spoke;
+    vtkIntArray *regionIds = this->VC->RegionIds;
+    vtkLabelMapLookup<int>* lMap = this->LMap.Local();
+
+    for (; wheelId < endWheelId; ++wheelId)
+    {
+      wheel.Initialize(this->VC, wheelId);
+      spoke = wheel.Spokes;
+      for (spokeNum = 0; spokeNum < wheel.NumSpokes; ++spokeNum, ++spoke)
+      {
+        // Make sure to visit this spoke only once when (v0<v1). Also take
+        // into account region ids: those marked background are not
+        // evaluated since they do produce a hull (and hence spokes).
+        if (wheelId < spoke->NeiId && lMap->IsLabelValue(spoke->NeiId))
+        {
+          neighborWheel.Initialize(this->VC, spoke->NeiId);
+          // Check for unidirectional degeneracy or singleton edge.
+          if (!this->IsBiDirectional(wheelId, neighborWheel))
+          { // Bidirectional connected if (v0->v1) and (v1->v0)
+            this->NonBidirectional.Local()++;
+            this->ThreadAllValid.Local() = 0;
+          }
+          else if (wheel.NumSpokes == 1 || neighborWheel.NumSpokes == 1)
+          {
+            this->Singletons.Local()++;
+            this->ThreadAllValid.Local() = 0;
+          }
+        } // process valid edge only once
+      }   // over all spokes for this wheel
+    }     // for all wheels
+  }
+
+  // Roll up validation
+  void Reduce()
+  {
+    this->AllValid = 1;
+    for (auto& localValid : this->ThreadAllValid)
+    {
+      if (localValid == 0)
+      {
+        this->AllValid = 0;
+        break;
+      }
+    }
+
+    this->NumNonBidirectional = 0;
+    for (auto& localNonBi : this->NonBidirectional)
+    {
+      this->NumNonBidirectional += localNonBi;
+    }
+
+    this->NumSingletons = 0;
+    for (auto& localSingletons : this->Singletons)
+    {
+      this->NumSingletons += localSingletons;
+    }
+
+    delete this->LMap.Local();
+  }
+
+  static void Execute(VCore* vc)
+  {
+    ValidateAdjacencyGraph validate(vc);
+    vtkSMPTools::For(0, vc->NPts, validate);
+    cout << "All Valid: " << (validate.AllValid ? "True\n" : "False\n");
+    if ( !validate.AllValid )
+    {
+      cout << "Not Bidirectional: " << validate.NumNonBidirectional << "\n";
+    }
+  }
+
+}; // ValidateAdjacencyGraph
+
 // Superclass for classes that produce VTK output. Note that the output
 // classes must be consistent with the information gathered previously or
 // memory issues will result.
@@ -2324,6 +2478,7 @@ vtkGeneralizedSurfaceNets3D::vtkGeneralizedSurfaceNets3D()
   this->OutputMeshType = MESH_TYPE_DEFAULT;
 
   this->Padding = 0.001;
+  this->Validate = false;
   this->Locator = vtkSmartPointer<vtkStaticPointLocator>::New();
   this->Locator->SetNumberOfPointsPerBucket(2);
   this->PointOfInterest = (-1);
@@ -2462,6 +2617,12 @@ int vtkGeneralizedSurfaceNets3D::RequestData(vtkInformation* vtkNotUsed(request)
   std::unique_ptr<VCore> vc = VCore::Execute(this->Locator, tPoints, regionIds, padding,
     this->MaximumNumberOfHullClips, this->NumberOfThreadsUsed, this);
 
+  // Optionally validate the adjacency graph (wheels/spokes)
+  if (this->Validate)
+  {
+    ValidateAdjacencyGraph::Execute(vc.get());
+  }
+
   // With the information gathered, now build the surface net. This produces output
   // convex polyhedra.
   SurfaceOutput::Execute(vc.get(), output);
@@ -2487,7 +2648,7 @@ int vtkGeneralizedSurfaceNets3D::RequestData(vtkInformation* vtkNotUsed(request)
   this->Locator->StaticOff();
 
   return 1;
-}
+} // RequestData
 
 //------------------------------------------------------------------------------
 int vtkGeneralizedSurfaceNets3D::FillInputPortInformation(int, vtkInformation* info)
@@ -2530,6 +2691,7 @@ void vtkGeneralizedSurfaceNets3D::PrintSelf(ostream& os, vtkIndent indent)
   os << indent << "Output Mesh Type: " << this->OutputMeshType << endl;
 
   os << indent << "Padding: " << this->Padding << "\n";
+  os << indent << "Validate: " << (this->Validate ? "On\n" : "Off\n");
   os << indent << "Locator: " << this->Locator << "\n";
   os << indent << "Point Of Interest: " << this->PointOfInterest << "\n";
   os << indent << "Points Of Interest: " << this->PointsOfInterest << "\n";

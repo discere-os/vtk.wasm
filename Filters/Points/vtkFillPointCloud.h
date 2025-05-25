@@ -7,8 +7,8 @@
  * vtkFillPointCloud adds points to an existing point cloud (i.e., instance
  * of vtkPointSet), placing points in regions where no input points
  * exist. The fill operation preserves the input points (and any region
- * labels if available), and adds new points with a specified region label.
- * The output of the filter is a dataset of type vtkPolyData.
+ * labels if available), and adds new points with a specified background
+ * label.  The output of the filter is a dataset of type vtkPolyData.
  *
  * This utility class may be used improve the performance of Voronoi and
  * Delaunay algorithms, by removing undesirable regions of the tessellation
@@ -29,13 +29,13 @@
  * bin, with an optional random jitter. In an adaptive approach, the locator
  * is converted to a 3D image with voxel values indicating bin occupancy or
  * not. Then, an instance of vtkLabeledImagePointSampler is used to produce
- * the new / fill points. (Direct access to the internal instance of
+ * the new / background points. (Direct access to the internal instance of
  * vtkLabeledImagePointSampler is provided in case greater control is
  * desired.)
  *
  * All newly added points are assigned an integral region label id (the
- * FillLabel). Input points, if they are not labeled with input region ids,
- * are assigned an InLabel. Typically FillLabel <0, and InLabel==0.
+ * BackgroundLabel). Input points, if they are not labeled with input region ids,
+ * are assigned an InLabel. Typically BackgroundLabel <0, and InLabel==0.
  *
  * @warning
  * This class has been threaded with vtkSMPTools. Using TBB or other
@@ -108,8 +108,8 @@ public:
    * it is set to a negative integral number that typically denotes the point
    * is outside of the input point cloud.
    */
-  vtkSetMacro(FillLabel, int);
-  vtkGetMacro(FillLabel, int);
+  vtkSetMacro(BackgroundLabel, int);
+  vtkGetMacro(BackgroundLabel, int);
   ///@}
 
   ///@{
@@ -207,7 +207,7 @@ protected:
 
   int FillStrategy;
   int InLabel;
-  int FillLabel;
+  int BackgroundLabel;
   int MaximumNumberOfPoints;
 
   // These data members are maintained by the internal point sampler.

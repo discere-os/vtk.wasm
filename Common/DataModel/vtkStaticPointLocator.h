@@ -334,6 +334,30 @@ public:
   vtkGetMacro(Static, vtkTypeBool);
   ///@}
 
+  /**
+   * Methods to iterate over points contained in sphere of bins. Iterates until all
+   * points are visited, or more commonly, when the minimum distance2 (MinD2) is
+   * greater than some threshold. Note that the iteration process guarantees that
+   * distance of points (in results) to initialization position x[3]  are >= than
+   * MinD2.
+   */
+  VTK_WRAPEXCLUDE struct vtkSphericalBinIterator
+  {
+    vtkSphericalBinIterator() {}
+    virtual bool Begin(vtkIdType pid, double x[3], vtkDist2TupleArray& results) = 0;
+    virtual bool Next(double rad2, vtkDoubleArray* spheres, vtkDist2TupleArray& results) = 0;
+    virtual vtkIdType GetBucketId() = 0;
+    virtual void GetBucket(int IJK[3]) = 0;
+    double GetMinD2() {return this->MinD2;}
+    double MinD2;
+  };
+  VTK_WRAPEXCLUDE vtkStaticPointLocator::vtkSphericalBinIterator* NewSphericalBinIterator();
+
+  /**
+   * This method is useful for accessing the raw binned data. Call this after BuildLocator().
+   */
+  vtkBucketList* GetBuckets() {return this->Buckets;}
+
 protected:
   vtkStaticPointLocator();
   ~vtkStaticPointLocator() override;

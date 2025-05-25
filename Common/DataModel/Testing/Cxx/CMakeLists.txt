@@ -14,6 +14,7 @@ vtk_add_test_cxx(vtkCommonDataModelCxxTests tests
   TestBezier.cxx
   TestAngularPeriodicDataArray.cxx
   TestArrayListTemplate.cxx
+  TestBlockIterator.cxx
   TestCellInflation.cxx
   TestColor.cxx
   TestCoordinateFrame.cxx

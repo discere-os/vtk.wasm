@@ -16,6 +16,7 @@
 
 #include "vtkCellArray.h"
 #include "vtkCellData.h"
+#include "vtkCellArrayIterator.h"
 #include "vtkDoubleArray.h"
 #include "vtkIdTypeArray.h"
 #include "vtkInformation.h"
@@ -31,6 +32,7 @@
 #include "vtkSMPThreadLocalObject.h"
 #include "vtkSMPTools.h"
 #include "vtkStaticPointLocator.h"
+#include "vtkTimerLog.h"
 #include "vtkUnstructuredGrid.h"
 
 #include <vector>
@@ -331,7 +333,9 @@ using HullVertexType = std::vector<HullVertex>;
 using TopoCoordType = std::vector<TopoCoord>;
 using CellConnType = std::vector<vtkIdType>;
 using MergeTupleType = std::vector<MergeTuple>;     // support point merging/smoothing
+using MergeTupleOffsets = std::vector<vtkIdType>;   // offsets into merged tuples
 using MergeMapType = std::vector<vtkIdType>;        // maps point ids
+using SmoothPointType = std::vector<unsigned char>; // type of points for smoothing
 using PtsWrittenFlags = std::vector<unsigned char>; // track writing merged points
 
 // ========== These helper functions are created to break cyclic dependencies
@@ -1120,6 +1124,7 @@ struct VHull
   vtkIdType PointId;              // generating hull point id (for this hull)
   double TileX[3];                // generating hull point - x-y-z coordinates
   vtkStaticPointLocator* Locator; // locator
+  vtkStaticPointLocator::vtkSphericalBinIterator* SIter; // iterator over shell
   double PaddedBounds[6];         // the domain over which Voronoi is calculated
   double Bounds[6];               // locator bounds
   int Divisions[3];               // locator binning dimensions
@@ -1259,39 +1264,33 @@ struct VHull
     vtkIdType& numClips = this->NumClips;
     vtkIdType ptId;
 
-    // Request neighboring points around the generating point in annular
-    // shells. The shells are defined by an inner and outer radius
-    // (min,max]. The requested points fall within the shell, with shell
-    // radii r:(min<r<=max). The returned neighboring points are used to
-    // perform half-space clipping of the Voronoi hull. (The original
-    // polyhedral hull around the generating point is defined from the
-    // bounding box of the domain.) The Voronoi flower and circumflower
-    // neighborhood metrics are used to terminate the clipping process.
-    // The Voronoi Flower is the set of all flower petals (i.e., Delaunay
+    // Request batches of neighboring points around the generating point from
+    // the underlying locator. The batches of points are retrieved in
+    // monotonically increasing distance, eventually they get far enough away
+    // to terminate the BuildHull process. The returned neighboring points
+    // are used to perform half-space clipping of the Voronoi hull. (The
+    // original polyhedral hull around the generating point is defined from
+    // the bounding box of the domain.) The Voronoi flower and circumflower
+    // neighborhood metrics are used to terminate the clipping process.  The
+    // Voronoi Flower is the set of all flower petals (i.e., Delaunay
     // circumspheres) located at the Voronoi hull vertices. The Circumflower
     // is the sphere that bounds all petals of the Voronoi flower.
-    constexpr int INIT_QUERY_SIZE = 16, QUERY_SIZE = 8;
-    double circumFlower2 = VTK_FLOAT_MAX;
-    double shellMin2 = 0.0;
-    double shellMax2 = this->Locator->FindNPointsInShell(
-      INIT_QUERY_SIZE, this->TileX, results, shellMin2,
-      /*sort=*/true, /*petals=*/nullptr);
+    double cf2 = VTK_FLOAT_MAX; //initialize circumflower**2
     vtkIdType numPtIds;
 
     // Now add additional points until they are outside of the Voronoi
-    // flower. For speed, we use the bounding Voronoi circumcircle to
-    // determine whether points are outside of the flower. Note that in the
-    // while() loop below, if the number of points pIds<=0, then all points
-    // have been exhausted and the loop is exited.
-    while ((numPtIds = results.size()) > 0 &&
-           shellMin2 <= circumFlower2 && numClips < maxClips)
+    // flower. Note that in the while() loop below, if the number of points
+    // pIds<=0, then all points have been exhausted and the loop is exited.
+    this->SIter->Begin(this->PointId,this->TileX,results);
+    while ( this->SIter->MinD2 <= cf2 && numClips < maxClips)
     {
+      numPtIds = results.size();
       for (vtkIdType i = 0; i < numPtIds && numClips < maxClips; ++i)
       {
         const vtkIdType& ptId = results[i].Id;
         const double& ptRadii2 = results[i].Dist2;
         // check circumflower
-        if (ptRadii2 <= circumFlower2)
+        if (ptRadii2 <= cf2)
         {
           v = pts + 3 * ptId;
           // check InFlower()
@@ -1300,25 +1299,23 @@ struct VHull
             if (this->InsertPoint(ptId, v))
             {
               numClips++;
-              circumFlower2 = this->Metric.UpdateCircumFlower(this->VP0);
+              cf2 = this->Metric.UpdateCircumFlower(this->VP0);
             }
-          } //InFlower
+          } // InFlower
         }   // in circumflower
       } // for all points in the current request
 
-      // See if circumflower radius is less then radius of shell request; if so, the
-      // Voronoi hull has been formed.
-      if (circumFlower2 < shellMax2)
+      // See if circumflower radius is less then the radius of the batch of
+      // points; if so, the Voronoi hull has been formed.
+      if (cf2 < this->SIter->MinD2)
       {
         break;
       }
 
-      // Grab the next ring / shell of points
-      this->Metric.UpdatePetals(this->VP0,shellMax2);
-      shellMin2 = shellMax2;
-      shellMax2 = this->Locator->FindNPointsInShell(
-        QUERY_SIZE, this->TileX, results, shellMin2,
-        /*sort=*/false, this->Metric.GetPetals());
+      // Grab the next batch of points
+      this->Metric.UpdatePetals(this->VP0,this->SIter->MinD2);
+      this->SIter->Next(cf2,this->Metric.GetPetals(),results);
+      //this->SIter->Next(cf2,nullptr,results);
     } // while points still in Voronoi circumflower
 
     return true;
@@ -1547,6 +1544,9 @@ struct VCore
   MergeMapType MergeMap;      // maps hull vertex point ids to merged point ids
   vtkIdType NumMergedPts;     // after merging, the number of points remaining
 
+  // Control speed test mode
+  bool SpeedTest;
+
   // Storage local to each thread. We don't want to allocate working arrays
   // on every thread invocation. Thread local storage saves lots of
   // new/delete (e.g. the PIds).
@@ -1602,6 +1602,9 @@ struct VCore
     // Control point merging and smoothing
     this->MergePoints = this->Filter->GetMergePoints();
     this->Smoothing = this->Filter->GetSmoothing();
+
+    // Voronoi speed test
+    this->SpeedTest = this->Filter->GetSpeedTest();
   }
 
   // Allocate a little bit of memory to get started. Set some initial values
@@ -1614,6 +1617,7 @@ struct VCore
     localData.Hull.Points = this->Points;
     localData.Hull.SetRegionIds(this->RegionIds);
     localData.Hull.Locator = this->Locator;
+    localData.Hull.SIter = this->Locator->NewSphericalBinIterator();
     localData.Hull.Divisions[0] = this->Divisions[0];
     localData.Hull.Divisions[1] = this->Divisions[1];
     localData.Hull.Divisions[2] = this->Divisions[2];
@@ -1705,26 +1709,35 @@ struct VCore
           (this->MaxClips < this->NPts ? this->MaxClips : (this->NPts > 1 ? (this->NPts - 1) : 0));
         if (hull.BuildHull(d2Tuples, this->Points, maxClips))
         {
-          // Now accumulate the hull-related information in this thread.
-          // First gather the neighborhood points (i.e., spokes) that
-          // generated this hull.  Also classify the spokes - this will be
-          // useful later when adding surface primitive related information.
-          int numSpokes;
-          const Spoke* spokes =
-            hull.AddAdjacencyInformation(ptId, wheels, lSpokes, numSpokes, lMap);
+          if (!this->SpeedTest)
+          {
+            // Now accumulate the hull-related information in this thread.
+            // First gather the neighborhood points (i.e., spokes) that
+            // generated this hull.  Also classify the spokes - this will be
+            // useful later when adding surface primitive related information.
+            int numSpokes;
+            const Spoke* spokes =
+              hull.AddAdjacencyInformation(ptId, wheels, lSpokes, numSpokes, lMap);
 
-          // Add information about generated surface primitives.
-          hull.AddSurfaceInformation(
-            ptId, spokes, numSpokes, surfInfo, localPts, localTups, localConn);
+            // Add information about generated surface primitives.
+            hull.AddSurfaceInformation(
+              ptId, spokes, numSpokes, surfInfo, localPts, localTups, localConn);
 
-        } // if hull successfully generated
-      }   // for all points in this batch
+          } // if not in a Speed Test
+        }   // if hull successfully generated
+      }     // for all points in this batch
       lBatches.emplace_back(BatchInfo(batchId));
     } // for all batches of points
   }
 
   void Reduce()
   {
+    // Return if in a speed test
+    if ( this->SpeedTest )
+    {
+      return;
+    }
+
     // Build the wheels and spokes adjacency information.
     this->NumThreadsUsed = 0;
     this->NumSpokes = 0;
@@ -1769,130 +1782,263 @@ struct VCore
       totalInfo += info;
     }
     this->SurfInfo[this->NPts] = totalInfo;
-
-    // If smoothing and/or point merging is requested, composite the
-    // topological point 4-tuples, sort them, and then create a point
-    // renumbering map. We do this prior to creating output points and
-    // surface primitives so that when they are created, we can renumber them
-    // appropriately.
-    if (this->MergePoints || this->Smoothing)
-    {
-      VCore::ProduceMergingInfo pmi(this);
-      vtkSMPTools::For(0, this->NumThreadsUsed, pmi);
-    }
   } // Reduce
 
-  // If smoothing or merging, build the data structures to support this.
-  // We use the topological 4-tuples to merge topologically coincident points.
-  // Note that the order in which the tuples are processed here is implicitly
-  // related to the subsequent compositing of Voronoi hull points. That is,
-  // topological tuples ti corresponds to Voronoi hull vertices vi.
-  struct ProduceMergingInfo
+  // Used to produce smoothing stencils. Note that the stencil edges
+  // have direction, so the vertices of the edge (V0,V1) are not
+  // ordered. The smoothing stencils are represented by a vtkCellArray:
+  // for each point p, a list of connected points are used to weighted
+  // average p's position. Here, p is considered the cell, and the
+  // connected points the cell's points - an overload of vtkCellArray.
+  struct StencilEdge
   {
-    VCore* VC;
+    vtkIdType V0;
+    vtkIdType V1;
+    StencilEdge(vtkIdType v0, vtkIdType v1) : V0(v0), V1(v1) {}
 
-    ProduceMergingInfo(VCore* vc)
-      : VC(vc)
+    // Sort on V0 first, then V1. Here V0 is not assumed <V1, since
+    // the smoothing edges may by assymetric.
+    bool operator<(const StencilEdge& se) const
     {
-      // Use the surface information to allocate the merging array.
-      const SurfaceInformationType& info = vc->SurfInfo;
-      vtkIdType totalPts = info[vc->NPts].NumPts;
-      vc->MergeTuples.resize(totalPts);
+      if (this->V0 < se.V0)
+        return true;
+      if (se.V0 < this->V0)
+        return false;
+      if (this->V1 < se.V1)
+        return true;
+      return false;
+    }
+  }; //StencilEdge
+  using StencilEdgeType = StencilEdge;
+  using StencilEdgesType = std::vector<StencilEdgeType>;
+
+  // This produces smoothing stencils if requested. It examines the local
+  // point geometry/topology to generate a point classification. This is
+  // followed by a process of adjusting the stencils as appropriate.
+  struct ProduceStencils
+  {
+    vtkCellArray* Polys;
+    const MergeTupleType& MTuples;
+    const MergeTupleOffsets& MOffsets;
+    const SmoothPointType& SPtsType;
+    vtkCellArray* Stencils;
+    unsigned char Constraints[4];
+
+    vtkSMPThreadLocal<StencilEdgesType> StencilEdges;
+    vtkSMPThreadLocal<vtkSmartPointer<vtkCellArrayIterator>> PolysIterator;
+
+    // Indicate the allowed movement of a point while smoothing.
+    enum PointSmoothType
+    {
+      FIXED = 4,
+      EDGE = 3,
+      FACE = 2,
+      UNCONSTRAINED = 1
+    };
+
+    ProduceStencils(vtkCellArray* polys, const MergeTupleType& mtuples,
+                    const MergeTupleOffsets& moffsets,
+                    const SmoothPointType& spts, vtkCellArray* stencils,
+                    unsigned char constraints[4])
+      : Polys(polys)
+      , MTuples(mtuples)
+      , MOffsets(moffsets)
+      , SPtsType(spts)
+      , Stencils(stencils)
+      , Constraints{constraints[0],constraints[1],constraints[2],constraints[3]}
+    {
     }
 
-    void Initialize() {}
-
-    void operator()(vtkIdType threadId, vtkIdType endThreadId)
+    // Methods to support threading
+    void Initialize()
     {
-      const BatchManager& batcher = this->VC->Batcher;
-      const SurfaceInformationType& info = this->VC->SurfInfo;
-      MergeTupleType& mergeTuples = this->VC->MergeTuples;
+      this->PolysIterator.Local().TakeReference(this->Polys->NewIterator());
+    }
 
-      for (; threadId < endThreadId; ++threadId)
+    // Process polygons, examining their edges. Based on the smoothing
+    // type of each edge, add edges to the smoothing stencil.
+    void operator()(vtkIdType polysId, vtkIdType endPolysId)
+    {
+      auto& sptsType = this->SPtsType;
+      auto& edges = this->StencilEdges.Local();
+      vtkCellArrayIterator* polysIter = this->PolysIterator.Local();
+      vtkIdType npts;
+      const vtkIdType* pts;
+
+      // To avoid revisiting edges, process only edges (v0,v1) when
+      // (v0<v1). Evaluate  both directions of the edge.
+      for (; polysId < endPolysId; ++polysId)
       {
-        // Get the current local thread data. Also get indices into
-        // the local data
-        LocalDataType& localData = *(this->VC->ThreadMap[threadId]);
-        TopoCoordType::iterator tItr = localData.LocalTuples.begin();
-
-        // Loop over the batches that the current thread processed earlier. The batches
-        // are ordered and consistent with the local data.
-        for (auto& batchInfo : localData.LocalBatches)
+        polysIter->GetCellAtId(polysId, npts, pts);
+        for (auto i = 0; i < npts; ++i)
         {
-          vtkIdType ptId, endPtId;
-          batcher.GetBatchItemRange(batchInfo.Id, ptId, endPtId);
-          for (; ptId < endPtId; ++ptId) // produce tuples for this batch
+          vtkIdType v0 = pts[i];
+          vtkIdType v1 = pts[(i + 1) % npts];
+          if ( v0 < v1 )
           {
-            vtkIdType numPts = (info[ptId + 1].NumPts - info[ptId].NumPts);
-            if (numPts > 0) // process if tuples were produced by this point generator
+            unsigned char v0Type = sptsType[v0];
+            unsigned char v1Type = sptsType[v1];
+
+            // Add stencil connections. Depending on topology,
+            // we add connections one way, both ways, or none.
+            if (v0Type < v1Type ) //from v0 -> v1
             {
-              vtkIdType startPtId = info[ptId].NumPts;
-              vtkIdType pId = startPtId;
-              for (int i = 0; i < numPts; ++i, ++pId, ++tItr)
-              {
-                mergeTuples[pId].Ids = tItr->Ids; // composite 4-tuple
-                mergeTuples[pId].HullVId = pId;   // assign a global, unmerged point id
-              }
+              edges.emplace_back(v0, v1);
             }
-          } // for all points in this batch
-        }   // for all batches
-      }     // for all threads
+            else if (v1Type < v0Type ) //from v1 -> v0
+            {
+              edges.emplace_back(v1, v0);
+            }
+            else //both ways v0Type == v1Type
+            {
+              edges.emplace_back(v0, v1);
+              edges.emplace_back(v1, v0);
+            }
+          } //if min edge
+        }   // for all edges
+      }     // for all polygons in this batch
     }
 
-    // Now create the point renumbering map. It maps from the hull vertices
-    // (which are disconnected and coincident) to the topologically merged
-    // output points.
+    // Composite the stencil edges into the output stencils vtkCellArray.
     void Reduce()
     {
-      // Make sure there is data
-      MergeTupleType& mergeTuples = this->VC->MergeTuples;
-      if (mergeTuples.size() <= 0)
+      // Start by compositing the stencil edges from thread local storage.
+      StencilEdgesType edges;
+      vtkSMPThreadLocal<StencilEdgesType>::iterator ldItr;
+      vtkSMPThreadLocal<StencilEdgesType>::iterator ldEnd = this->StencilEdges.end();
+      for (ldItr = this->StencilEdges.begin(); ldItr != ldEnd; ++ldItr)
       {
-        this->VC->NumMergedPts = 0;
-        return;
+        edges.insert(edges.end(), (*ldItr).begin(), (*ldItr).end());
+      } // over all threads
+
+      // Sort the edges to gather them into stencils for each point.
+      // Note that some points (e.g., fixed points at corners) have no
+      // connections, and hence will not be moved during smoothing.
+      vtkSMPTools::Sort(edges.begin(), edges.end());
+
+      // We have enough information to build the output stencils vtkCellArray
+      vtkIdType numMergedPts = this->SPtsType.size();
+      vtkIdType connSize = edges.size();
+
+      vtkNew<vtkIdTypeArray> offsets;
+      offsets->SetNumberOfTuples(numMergedPts + 1);
+      vtkIdType* offsetsPtr = offsets->GetPointer(0);
+      std::fill_n(offsetsPtr, numMergedPts, 0);
+
+      vtkNew<vtkIdTypeArray> conn;
+      conn->SetNumberOfTuples(connSize);
+      vtkIdType* connPtr = conn->GetPointer(0);
+
+      // Loop over sorted edges, and update the number of stencil edges
+      // associated with each point.
+      for (vtkIdType eid=0; eid < connSize; )
+      {
+        vtkIdType v0 = edges[eid].V0;
+        vtkIdType numEdges = 1;
+        while (++eid < connSize && edges[eid].V0 == v0 )
+        {
+          ++numEdges;
+        }
+        offsetsPtr[v0] = numEdges;
       }
 
-      // First we sort the tuples. This will create groups of 4-tuples with
-      // the same tuple values. Each group is assigned an id (using a prefix
-      // sum) to create the final point map.
-      vtkSMPTools::Sort(mergeTuples.begin(), mergeTuples.end());
-
-      // Count the number of merged points. Merged points have the same
-      // hull vertex tuple ids.
-      vtkIdType numMergedPts = 1;
-      MergeTuple currentMT = mergeTuples[0];
-      for (vtkIdType i = 1; i < mergeTuples.size(); ++i)
+      // Prefix sum the stencil edge offsets.
+      vtkIdType offset=0;
+      for (vtkIdType i=0; i < numMergedPts; ++i)
       {
-        if (currentMT != mergeTuples[i])
+        vtkIdType numEdges = offsetsPtr[i];
+        offsetsPtr[i] = offset;
+        offset += numEdges;
+      }
+      offsetsPtr[numMergedPts] = offset; //should be equal to connSize
+
+      // Now threaded copy the stencil edges into the connectivity array.
+      vtkSMPTools::For(0, numMergedPts,
+        [&edges, offsetsPtr, connPtr](vtkIdType ptId, vtkIdType endPtId)
         {
-          numMergedPts++;
-          currentMT = mergeTuples[i];
+          for (; ptId < endPtId; ++ptId)
+          {
+            vtkIdType offset = offsetsPtr[ptId];
+            vtkIdType *c = connPtr + offset;
+            vtkIdType numEdges = offsetsPtr[ptId+1] - offsetsPtr[ptId];
+            for (int i=0; i < numEdges; ++i)
+            {
+              c[i] = edges[offset+i].V1;
+            }
+          }
+        });
+
+      // Finally construct the stencils vtkCellArray.
+      this->Stencils->SetData(offsets,conn);
+    }
+
+    // Static dispatch to produce smoothing stencils.
+    static void Execute(VCore* vc, vtkPolyData* output,
+                        unsigned char constraints[4], vtkCellArray* stencils)
+    {
+      // Gather some information. At this point the output points have
+      // been merged.
+      const MergeTupleType mtuples = vc->MergeTuples;
+      vtkIdType numMergedPts = vc->NumMergedPts;
+
+      // Create the merge tuple point offsets, this is for faster O(n) lookup.
+      // This is basically a prefix sum.
+      MergeTupleOffsets moffsets(numMergedPts+1);
+      moffsets[0] = 0;
+      MergeTuple currentMT = mtuples[0];
+      vtkIdType mergedPtId = 1;
+      for (vtkIdType i = 1; i < mtuples.size(); ++i)
+      {
+        if (currentMT != mtuples[i])
+        {
+          moffsets[mergedPtId++] = i;
+          currentMT = mtuples[i];
         }
       } // for all hull vertex merge tuples
+      moffsets[mergedPtId] = mtuples.size(); //ending offset
 
-      // Update the total number of points in the output.
-      this->VC->NumMergedPts = numMergedPts;
-
-      // Allocate merge map, and populate it with the merged point ids.
-      MergeMapType& mergeMap = this->VC->MergeMap;
-      mergeMap.resize(mergeTuples.size());
-
-      // Traverse the hull vertex tuples again and record the merged point
-      // id of each tuple.
-      vtkIdType currentMergeId = 0;
-      currentMT = mergeTuples[0];
-      for (vtkIdType i = 0; i < mergeTuples.size(); ++i)
+      // Classify each merged output point. Do this by computing the number
+      // of degrees of freedom DOF that its associated topological coordinate
+      // describes. Recall that the topological coordinate's 4-tuple is sorted
+      // in ascending order--negative values mean an "outside" point--so
+      // so negative/outside points are listed first.
+      vtkIntArray* regionIds = vc->RegionIds;
+      SmoothPointType sptsType(numMergedPts);
+      vtkSMPTools::For(0, numMergedPts,
+        [&mtuples, &moffsets, regionIds, &sptsType, constraints]
+        (vtkIdType ptId, vtkIdType endPtId)
       {
-        if (currentMT != mergeTuples[i])
+        for (; ptId < endPtId; ++ptId)
         {
-          ++currentMergeId;
-          currentMT = mergeTuples[i];
-        }
-        mergeMap[mergeTuples[i].HullVId] = currentMergeId;
-      } // for all hull vertex merge tuples
-    }   // Reduce
+          const MergeTuple& mtuple = mtuples[moffsets[ptId]];
+          unsigned char psType = 1; //unconstrained
+          for (int i=0; i < 3; ++i)
+          {
+            if ( (mtuple.Ids[i] < 0 && mtuple.Ids[i] != mtuple.Ids[i+1]) ||
+                 (mtuple.Ids[i] >= 0 &&
+                  regionIds->GetValue(mtuple.Ids[i]) != regionIds->GetValue(mtuple.Ids[i+1])) )
+            {
+              psType++; //reduce DOF
+            }
+          }
+          // Depending on constraints, change the DOF
+          psType = (psType==FIXED && !constraints[0] ? psType-1 : psType);
+          psType = (psType==EDGE  && !constraints[1] ? psType-1 : psType);
+          psType = (psType==FACE  && !constraints[2] ? psType-1 : psType);
 
-  }; // ProduceMergingInfo
+          sptsType[ptId] = psType;
+        }
+      });
+
+      // The polygonal edges of the merged output are now examined. Edges that
+      // connect points consistent with their smooth points classification are
+      // added to a vector of edges. These are later sorted to produce the stencil.
+      vtkCellArray *polys = output->GetPolys();
+      vtkIdType numPolys = polys->GetNumberOfCells();
+      ProduceStencils pss(polys,mtuples,moffsets,sptsType,stencils,constraints);
+      vtkSMPTools::For(0, numPolys, pss);
+    }
+  }; //ProduceStencils
 
   // A factory method to conveniently instantiate and execute the algorithm core.
   static std::unique_ptr<VCore> Execute(vtkStaticPointLocator* loc, vtkPoints* inPts,
@@ -1916,6 +2062,118 @@ struct VCore
     return vc;
   }
 }; // VCore
+
+// If smoothing or merging, build the data structures to support this.
+// We use the topological 4-tuples to merge topologically coincident points.
+// Note that the order in which the tuples are processed here is implicitly
+// related to the subsequent compositing of Voronoi hull points. That is,
+// topological tuples ti corresponds to Voronoi hull vertices vi.
+struct ProduceMergingInfo
+{
+  VCore* VC;
+
+  ProduceMergingInfo(VCore* vc)
+    : VC(vc)
+  {
+    // Use the surface information to allocate the merging array.
+    const SurfaceInformationType& info = vc->SurfInfo;
+    vtkIdType totalPts = info[vc->NPts].NumPts;
+    vc->MergeTuples.resize(totalPts);
+  }
+
+  void Initialize() {}
+
+  void operator()(vtkIdType threadId, vtkIdType endThreadId)
+  {
+    const BatchManager& batcher = this->VC->Batcher;
+    const SurfaceInformationType& info = this->VC->SurfInfo;
+    MergeTupleType& mergeTuples = this->VC->MergeTuples;
+
+    for (; threadId < endThreadId; ++threadId)
+    {
+      // Get the current local thread data. Also get indices into
+      // the local data
+      LocalDataType& localData = *(this->VC->ThreadMap[threadId]);
+      TopoCoordType::iterator tItr = localData.LocalTuples.begin();
+
+      // Loop over the batches that the current thread processed earlier. The batches
+      // are ordered and consistent with the local data.
+      for (auto& batchInfo : localData.LocalBatches)
+      {
+        vtkIdType ptId, endPtId;
+        batcher.GetBatchItemRange(batchInfo.Id, ptId, endPtId);
+        for (; ptId < endPtId; ++ptId) // produce tuples for this batch
+        {
+          vtkIdType numPts = (info[ptId + 1].NumPts - info[ptId].NumPts);
+          if (numPts > 0) // process if tuples were produced by this point generator
+          {
+            vtkIdType startPtId = info[ptId].NumPts;
+            vtkIdType pId = startPtId;
+            for (int i = 0; i < numPts; ++i, ++pId, ++tItr)
+            {
+              mergeTuples[pId].Ids = tItr->Ids; // composite 4-tuple
+              mergeTuples[pId].HullVId = pId;   // assign a global, unmerged point id
+            }
+          }
+        } // for all points in this batch
+      }   // for all batches
+    }     // for all threads
+  }
+
+  // Now create the point renumbering map. It maps from the hull vertices
+  // (which are disconnected and coincident) to the topologically merged
+  // output points.
+  void Reduce()
+  {
+    // Make sure there is data
+    MergeTupleType& mergeTuples = this->VC->MergeTuples;
+    if (mergeTuples.size() <= 0)
+    {
+      this->VC->NumMergedPts = 0;
+      return;
+    }
+
+    // First we sort the tuples. This will create groups of (mostly) 4-tuples
+    // with the same tuple values. Each group is assigned an id (using a prefix
+    // sum) to create the final point map.
+    vtkSMPTools::Sort(mergeTuples.begin(), mergeTuples.end());
+
+    // Count the number of merged points. Merged points have the same
+    // hull vertex tuple ids.
+    vtkIdType numMergedPts = 1;
+    MergeTuple currentMT = mergeTuples[0];
+    for (vtkIdType i = 1; i < mergeTuples.size(); ++i)
+    {
+      if (currentMT != mergeTuples[i])
+      {
+        numMergedPts++;
+        currentMT = mergeTuples[i];
+      }
+    } // for all hull vertex merge tuples
+
+    // Update the total number of points in the output.
+    this->VC->NumMergedPts = numMergedPts;
+
+    // Allocate merge map, and populate it with the merged point ids.
+    MergeMapType& mergeMap = this->VC->MergeMap;
+    mergeMap.resize(mergeTuples.size());
+
+    // Traverse the hull vertex tuples again and record the merged point
+    // id of each tuple.
+    vtkIdType currentMergeId = 0;
+    currentMT = mergeTuples[0];
+    for (vtkIdType i = 0; i < mergeTuples.size(); ++i)
+    {
+      if (currentMT != mergeTuples[i])
+      {
+        ++currentMergeId;
+        currentMT = mergeTuples[i];
+      }
+      mergeMap[mergeTuples[i].HullVId] = currentMergeId;
+    } // for all hull vertex merge tuples
+  }   // Reduce
+
+}; // ProduceMergingInfo
 
 // Gather spokes into a wheel. Define some basic operators.  Note that every
 // wheel is associated with an input (tile generating) point. So access to
@@ -2474,6 +2732,11 @@ vtkGeneralizedSurfaceNets3D::vtkGeneralizedSurfaceNets3D()
   this->Smoother->SetNumberOfIterations(30);
   this->Smoother->SetRelaxationFactor(0.5);
   this->Smoother->SetConstraintDistance(0.01);
+  this->GenerateSmoothingStencils = true;
+  this->SmoothingConstraints[0] = 0;
+  this->SmoothingConstraints[1] = 0;
+  this->SmoothingConstraints[2] = 0;
+  this->SmoothingConstraints[3] = 0;
 
   this->OutputMeshType = MESH_TYPE_DEFAULT;
 
@@ -2486,6 +2749,7 @@ vtkGeneralizedSurfaceNets3D::vtkGeneralizedSurfaceNets3D()
   this->MaximumNumberOfHullClips = VTK_ID_MAX;
   this->BatchSize = 1000;
   this->NumberOfThreadsUsed = 0;
+  this->SpeedTest = false;
 
   // By default process active point scalars to obtain region ids
   this->SetInputArrayToProcess(
@@ -2535,6 +2799,9 @@ int vtkGeneralizedSurfaceNets3D::RequestData(vtkInformation* vtkNotUsed(request)
   // Temporary data object holds points to be tessellated
   vtkNew<vtkPolyData> tInput;
   tInput->SetPoints(tPoints);
+
+  vtkNew<vtkTimerLog> timer;
+  timer->StartTimer();
 
   // A locator is used to locate closest points.
   if (!this->Locator)
@@ -2611,21 +2878,54 @@ int vtkGeneralizedSurfaceNets3D::RequestData(vtkInformation* vtkNotUsed(request)
     }
   }
 
+  timer->StopTimer();
+  double binTime = timer->GetElapsedTime();
+
   // Process the points to generate Voronoi information, including the adjaceny
   // (wheels and spokes) data structure. Information is also gathered to allocate
   // memory for the output, and then generate the VTK filter output.
+  timer->StartTimer();
+
   std::unique_ptr<VCore> vc = VCore::Execute(this->Locator, tPoints, regionIds, padding,
     this->MaximumNumberOfHullClips, this->NumberOfThreadsUsed, this);
 
+  timer->StopTimer();
+  double vorTime = timer->GetElapsedTime();
+
+  // Done generating hulls; return if Voronoi speed test.
+  if (this->SpeedTest)
+  {
+    cout << "Total time: " << (binTime+vorTime) << endl;
+    this->Locator->StaticOff();
+    this->Locator->FreeSearchStructure();
+    return 1;
+  }
+
+  timer->StartTimer();
   // Optionally validate the adjacency graph (wheels/spokes)
   if (this->Validate)
   {
     ValidateAdjacencyGraph::Execute(vc.get());
   }
 
+  // If smoothing and/or point merging is requested, composite the
+  // topological point 4-tuples, sort them, and then create a point
+  // renumbering map. We do this prior to creating output points and
+  // surface primitives so that when they are created, we can renumber them
+  // appropriately.
+  if (this->MergePoints || this->Smoothing)
+  {
+    ProduceMergingInfo pmi(vc.get());
+    vtkSMPTools::For(0, vc->NumThreadsUsed, pmi);
+  }
+
   // With the information gathered, now build the surface net. This produces output
   // convex polyhedra.
   SurfaceOutput::Execute(vc.get(), output);
+
+  timer->StopTimer();
+  double surTime = timer->GetElapsedTime();
+  timer->StartTimer();
 
   // For smoothing, it's best to convert the mesh to triangles.
   if ((this->Smoothing && this->OutputMeshType != MESH_TYPE_POLYGONS) ||
@@ -2635,17 +2935,42 @@ int vtkGeneralizedSurfaceNets3D::RequestData(vtkInformation* vtkNotUsed(request)
   }
 
   // If smoothing is enabled, then invoke the filter and shallow copy its output
-  // to this filter's output.
-  if (this->Smoothing)
+  // to this filter's output. Make sure there is output.
+  if (this->Smoothing && output->GetNumberOfPoints() > 0)
   {
     this->Smoother->SetInputData(output);
+    if (this->GenerateSmoothingStencils)
+    {
+      vtkNew<vtkCellArray> stencils;
+      VCore::ProduceStencils::Execute(vc.get(),output,this->SmoothingConstraints,
+                                      stencils.Get());
+      this->Smoother->SetSmoothingStencils(stencils);
+    }
+    else
+    {
+      // Let the smoothing filter compute stencils
+      this->Smoother->SetSmoothingStencils(nullptr);
+    }
     this->Smoother->Update();
     vtkPolyData* smoothOutput = vtkPolyData::SafeDownCast(this->Smoother->GetOutput());
     output->ShallowCopy(smoothOutput);
-  }
+  } // if Smoothing
 
-  // Make sure locator returns to a normal processing mode.
+  // Make sure the locator returns to a normal processing mode.
   this->Locator->StaticOff();
+  this->Locator->FreeSearchStructure();
+
+  timer->StopTimer();
+  double smoothTime = timer->GetElapsedTime();
+
+  std::cout << std::fixed;
+  std::cout << std::setprecision(2);
+  double totalTime = (binTime+vorTime+surTime+smoothTime);
+  cout << "Total time: " << totalTime << endl;
+  cout << "\tBinning: " << (binTime/totalTime)*100. << endl;
+  cout << "\tVoronoi: " << (vorTime/totalTime)*100. << endl;
+  cout << "\tSurface: " << (surTime/totalTime)*100. << endl;
+  cout << "\tSmoothing: " << (smoothTime/totalTime)*100. << endl;
 
   return 1;
 } // RequestData
@@ -2687,6 +3012,8 @@ void vtkGeneralizedSurfaceNets3D::PrintSelf(ostream& os, vtkIndent indent)
 
   os << indent << "Smoothing: " << (this->Smoothing ? "On\n" : "Off\n");
   os << indent << "Smoother: " << this->Smoother.Get() << endl;
+  os << indent << "Generate Smoothing Stencils: "
+     << (this->GenerateSmoothingStencils ? "On\n" : "Off\n");
 
   os << indent << "Output Mesh Type: " << this->OutputMeshType << endl;
 
@@ -2697,6 +3024,8 @@ void vtkGeneralizedSurfaceNets3D::PrintSelf(ostream& os, vtkIndent indent)
   os << indent << "Points Of Interest: " << this->PointsOfInterest << "\n";
   os << indent << "Maximum Number Of Hull Clips: " << this->MaximumNumberOfHullClips << "\n";
   os << indent << "Batch Size: " << this->BatchSize << "\n";
+
+  os << indent << "Speed Test: " << (this->SpeedTest ? "On\n" : "Off\n");
 }
 
 VTK_ABI_NAMESPACE_END

@@ -3360,6 +3360,8 @@ int vtkVoronoi3D::RequestData(vtkInformation* vtkNotUsed(request),
   // Done generating hulls; return if Voronoi speed test.
   if (this->OutputType == vtkVoronoi3D::SPEED_TEST)
   {
+    this->Locator->StaticOff();
+    this->Locator->FreeSearchStructure();
     return 1;
   }
 
@@ -3385,6 +3387,7 @@ int vtkVoronoi3D::RequestData(vtkInformation* vtkNotUsed(request),
 
   // Return the locator to a normal processing mode.
   this->Locator->StaticOff();
+  this->Locator->FreeSearchStructure();
 
   return 1;
 } // RequestData

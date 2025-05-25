@@ -270,11 +270,11 @@ public:
   ///@{
   /**
    * Indicate whether smoothing should be enabled. By default, after the
-   * surface net is extracted, smoothing occurs using the built-in smoother,
-   * and MergePoints is enabled.  To disable smoothing, invoke
-   * SmoothingOff(). (Note: disabling smoothing can be useful if simply
-   * visualizing the initial surface net, or if you desire to use a different
-   * smoother.)
+   * surface net is extracted, smoothing occurs using the built-in internal
+   * smoother, and MergePoints is enabled.  To disable smoothing, simply invoke
+   * SmoothingOff(). (Note: disabling smoothing can be useful to visualize
+   * the initial surface net, or a different smoother is to be used later
+   * in the downstream visualization pipeline.)
    */
   vtkSetMacro(Smoothing, vtkTypeBool);
   vtkGetMacro(Smoothing, vtkTypeBool);
@@ -284,7 +284,7 @@ public:
   ///@{
   /**
    * Convenience methods that delegate to the internal smoothing filter
-   * follow below. See the documentation for vtkConstrainedSmoothingAlgorithm
+   * follow below. See the documentation for vtkConstrainedSmoothingFilter
    * for more information.
    */
   void SetNumberOfIterations(int n) { this->Smoother->SetNumberOfIterations(n); }
@@ -297,11 +297,54 @@ public:
 
   ///@{
   /**
-   * Get the instance of vtkConstrainedSmoothingFilter used to smooth the
-   * extracted surface net. To control smoothing, access this instance and
+   * Indicate whether this filter should produce smoothing stencils. This
+   * only applies if Smoothing is enabled. By default (On), this filter will
+   * compute the stencils; otherwise (Off) an internal smoothing filter of
+   * type vtkConstrainedSmoothingFilter is used, and this internal filter
+   * generates the stencils used to perform smoothing iterations.  Note that
+   * generating the smoothing stencils uses an evaluation of the topological
+   * coordinates to distinguish between fixed, edge, face, and unconstrained
+   * connections; whereas the internal vtkConstrainedSmoothingFilter simply
+   * joins all edge connected points and does not distinguish between
+   * different types of connections. Generating smoothing stencils (On) is
+   * typically faster compared to the internal vtkConstrainedSmoothingFilter
+   * or using other smoothing filters downstream in the visualization
+   * pipeline.
+   */
+  vtkSetMacro(GenerateSmoothingStencils, vtkTypeBool);
+  vtkGetMacro(GenerateSmoothingStencils, vtkTypeBool);
+  vtkBooleanMacro(GenerateSmoothingStencils, vtkTypeBool);
+  ///@}
+
+  ///@{
+  /**
+   * If GenerateSmoothingStencils is on, this provides some control over
+   * each point's stencil creation. Four values can be set (0/1) corresponding
+   * to the type of constraint as determined by the topological coordinates.
+   * The first value [0] controls fixed points (topological coordinate spans
+   * four regions, e.g., a corner); edge points [1] (topological coordinate
+   * spans three regions along sharp edge); face points [2] (topological
+   * coordinates span two regions along face); and unconstrained [3] (topological
+   * coordinates span a single region). By default, the smoothing constraints are
+   * all disabled ==[0,0,0,0]. Other common options are all unconstrained
+   * ==[1,1,1,1]; and edges unconstrained ==[1,0,1,1].
+   */
+  vtkSetVector4Macro(SmoothingConstraints, unsigned char);
+  vtkGetVector4Macro(SmoothingConstraints, unsigned char);
+  void AllSmoothingConstraintsOn() {this->SetSmoothingConstraints(1,1,1,1);}
+  void AllSmoothingConstraintsOff() {this->SetSmoothingConstraints(0,0,0,0);}
+  void EdgeSmoothingConstraintOff() {this->SetSmoothingConstraints(1,0,1,1);}
+  ///@}
+
+  ///@{
+  /**
+   * Get the internal instance of vtkConstrainedSmoothingFilter used to smooth
+   * the extracted surface net. To control smoothing, access this instance and
    * specify its parameters such as number of smoothing iterations and
    * constraint distance. If you wish to disable smoothing, set
-   * SmoothingOff().
+   * SmoothingOff(). Note also that by default vtkConstrainedSmoothingFilter
+   * will compute smoothing stencils; however if GenerateSmoothingStencils
+   * is on, then this filter will provide the stencils.
    */
   vtkGetSmartPointerMacro(Smoother, vtkConstrainedSmoothingFilter);
   ///@}
@@ -328,7 +371,7 @@ public:
    * output mesh type to be of a certain type (triangles, or convex polygons)
    * regardless whether smoothing is enabled or not. Note that if an output
    * mesh is forced to be polygons, and smoothing is enabled, the resulting
-   * polygons may not be planar.
+   * smoothed polygons may not be planar.
    */
   vtkSetClampMacro(OutputMeshType, int, MESH_TYPE_DEFAULT, MESH_TYPE_POLYGONS);
   vtkGetMacro(OutputMeshType, int);
@@ -419,6 +462,17 @@ public:
    */
   vtkMTimeType GetMTime() override;
 
+  /**
+   * This is a special mode used for performance testing-it is useful to
+   * compare against other meshless Voronoi algorithms. If enabled, it
+   * causes the algorithm to just perform point binning and Voronoi
+   * tessellation--the steps of surface construction, point merging, and
+   * smoothing are all skipped. By default, this is off.
+   */
+  vtkSetMacro(SpeedTest, vtkTypeBool);
+  vtkGetMacro(SpeedTest, vtkTypeBool);
+  vtkBooleanMacro(SpeedTest, vtkTypeBool);
+
 protected:
   vtkGeneralizedSurfaceNets3D();
   ~vtkGeneralizedSurfaceNets3D() override = default;
@@ -442,11 +496,16 @@ protected:
   // Related to internal Voronoi methods
   double Padding;                                   // amount to pad out input points bounding box
   vtkTypeBool Validate;                             // Choose to validate and repair output
+  vtkTypeBool GenerateSmoothingStencils;            // Produce smoothing stencils
+  unsigned char SmoothingConstraints[4];            // Specify which smoothing constraints are active
   vtkIdType PointOfInterest;                        // specify a single input point to process
   vtkSmartPointer<vtkIdTypeArray> PointsOfInterest; // list of points of interest
   vtkIdType MaximumNumberOfHullClips;               // limit the number of hull clips
   unsigned int BatchSize;                           // process data in batches of specified size
   int NumberOfThreadsUsed; // report on the number of threads used during processing
+
+  // Enable/disable Voronoi speed testing
+  vtkTypeBool SpeedTest;
 
   // Satisfy pipeline-related API
   int RequestData(vtkInformation*, vtkInformationVector**, vtkInformationVector*) override;

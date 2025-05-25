@@ -24,14 +24,13 @@
  *
  * Segmented regions within the input image are identified by specifying a
  * set of one or more values/labels. Points not in any defined (labeled)
- * regions (e.g., background) are called unlabeled points. As expected,
- * labeled points are generated from the input set of voxel/pixel labels.
- * Unlabeled points can be given a "UnlabeledPointLabel" which can be used by
- * other filters for thresholding, or for generating tessellations (e.g.,
- * Voronoi filters). (By default, the UnlabledPointLabel is a large negative
- * integral number.) By default, both labeled and unlabeled points are
- * output; optionally, only points within labeled or unlabeled regions can be
- * output.
+ * regions are called background points. As expected, labeled points are
+ * generated from the input set of voxel/pixel labels.  Background points can
+ * be given a "BackgroundPointLabel" which can be used by other filters for
+ * thresholding, or for generating tessellations (e.g., Voronoi filters). (By
+ * default, the BackgroundPointLabel is a large negative integral number.) By
+ * default, both labeled and background points are output; optionally, only
+ * points within labeled or background regions can be output.
  *
  * In some applications, it may be advantageous to randomly "jitter" the
  * generated output points. Because a image is being sampled, it can produce
@@ -88,20 +87,20 @@ public:
   ///@{
   /**
    * These methods are used to control how output region labels are assigned
-   * to unlabeled points. By default, UnlabeledPointMapping is off, so the
-   * input image labels are used. If however, UnlabeledPointMapping is on,
-   * then the UnlabeledPointLabel is assigned to unlabeled points. (Recall
-   * that unlabeled points have input labels/values that do not exist in the
-   * specified set of labels/values). By default, the UnlabeledPointLabel is
-   * set to a negative integral number that typically denotes the point is
-   * outside of the segmented points. (Make sure that the unlabeled id is not
-   * a value in the set of labels/values or havoc may ensue).
+   * to background points. By default, BackgroundPointMapping is off, so the
+   * input image labels are used. If however, BackgroundPointMapping is on,
+   * then the BackgroundPointLabel is assigned to unlabeled points. (Recall that
+   * background points have input labels/values that do not exist in the
+   * specified set of labels/values). By default, the BackgroundPointLabel is set
+   * to a negative integral number that typically denotes the point is
+   * outside of the segmented points. (Make sure that the background pt id is
+   * not a value in the set of labels/values or havoc may ensue).
    */
-  vtkSetMacro(UnlabeledPointMapping, int);
-  vtkGetMacro(UnlabeledPointMapping, int);
-  vtkBooleanMacro(UnlabeledPointMapping, int);
-  vtkSetMacro(UnlabeledPointLabel, int);
-  vtkGetMacro(UnlabeledPointLabel, int);
+  vtkSetMacro(BackgroundPointMapping, int);
+  vtkGetMacro(BackgroundPointMapping, int);
+  vtkBooleanMacro(BackgroundPointMapping, int);
+  vtkSetMacro(BackgroundPointLabel, int);
+  vtkGetMacro(BackgroundPointLabel, int);
   ///@}
 
   ///@{
@@ -173,19 +172,19 @@ public:
   {
     ALL_POINTS = 0,
     LABELED_POINTS = 1,
-    UNLABELED_POINTS = 2
+    BACKGROUND_POINTS = 2
   };
   /**
    * Indicate what points to output. By default, all points including both
-   * labeled points, as well as unlabeled points, are produced on output.
+   * labeled points, as well as background points, are produced on output.
    * However it is possible to output only points in the labeled regions,
-   * or output points in unlabeled regions.
+   * or output points in background regions.
    */
-  vtkSetClampMacro(OutputType, int, ALL_POINTS, UNLABELED_POINTS);
+  vtkSetClampMacro(OutputType, int, ALL_POINTS, BACKGROUND_POINTS);
   vtkGetMacro(OutputType, int);
   void SetOutputTypeToAllPoints() { this->SetOutputType(ALL_POINTS); }
   void SetOutputTypeToLabeledPoints() { this->SetOutputType(LABELED_POINTS); }
-  void SetOutputTypeToUnlabeledPoints() { this->SetOutputType(UNLABELED_POINTS); }
+  void SetOutputTypeToBackgroundPoints() { this->SetOutputType(BACKGROUND_POINTS); }
   ///@}
 
   ///@{
@@ -315,8 +314,8 @@ protected:
   vtkLabeledImagePointSampler();
   ~vtkLabeledImagePointSampler() override = default;
 
-  vtkTypeBool UnlabeledPointMapping;
-  int UnlabeledPointLabel;
+  vtkTypeBool BackgroundPointMapping;
+  int BackgroundPointLabel;
   int DensityDistribution;
   int N;
   int OutputType;

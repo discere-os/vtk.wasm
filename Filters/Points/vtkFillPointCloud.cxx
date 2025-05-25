@@ -254,9 +254,9 @@ vtkIdType ExecuteAdaptiveStrategy(vtkStaticPointLocator* locator, int dims[3], d
   // Now process the volume slice-by-slice to assign an occupancy label
   // to the volume (1=occupied, 0=unoccupied).
   int inLabel = filter->GetInLabel();
-  int fillLabel = filter->GetFillLabel();
+  int backgroundLabel = filter->GetBackgroundLabel();
   vtkSMPTools::For(0, dims[2], 50,
-    [dims, locator, inLabel, fillLabel, volPtr](vtkIdType slice, vtkIdType sliceEnd)
+    [dims, locator, inLabel, backgroundLabel, volPtr](vtkIdType slice, vtkIdType sliceEnd)
     {
       // Loop over all k slices
       for (; slice < sliceEnd; ++slice)
@@ -274,7 +274,7 @@ vtkIdType ExecuteAdaptiveStrategy(vtkStaticPointLocator* locator, int dims[3], d
             }
             else
             {
-              volPtr[binIdx] = fillLabel; // bin unoccupied
+              volPtr[binIdx] = backgroundLabel; // bin unoccupied
             }
           } // over i
         }   // over j
@@ -299,7 +299,7 @@ vtkFillPointCloud::vtkFillPointCloud()
 {
   this->FillStrategy = vtkFillPointCloud::UNIFORM;
   this->InLabel = 0;
-  this->FillLabel = -100;
+  this->BackgroundLabel = -100;
   this->MaximumNumberOfPoints = 1000;
   this->Jitter = true;
   this->JitterRadius = 0.1;
@@ -312,7 +312,7 @@ vtkFillPointCloud::vtkFillPointCloud()
   this->PointSampler->SetDensityDistributionToExponential();
   this->PointSampler->SetN(2);
   this->PointSampler->RandomizeOn();
-  this->PointSampler->SetOutputTypeToUnlabeledPoints();
+  this->PointSampler->SetOutputTypeToBackgroundPoints();
   this->PointSampler->JitterOn();
   this->PointSampler->JitterRadiusIsAbsoluteOn(); // let this filter compute the radius
 
@@ -392,7 +392,7 @@ vtkPoints* vtkFillPointCloud::CreatePointsAndRegions(
 
   // Fill in the newly added points region ids.
   vtkSMPTools::Fill(outRegions->GetPointer(0) + numInPts,
-    outRegions->GetPointer(0) + numInPts + numNewPts, this->FillLabel);
+    outRegions->GetPointer(0) + numInPts + numNewPts, this->BackgroundLabel);
 
   return newPts.Get();
 } // CreatePointsAndRegions
@@ -571,7 +571,7 @@ void vtkFillPointCloud::PrintSelf(ostream& os, vtkIndent indent)
   os << indent << "Fill Strategy: " << this->FillStrategy << "\n";
 
   os << indent << "In Label: " << this->InLabel << "\n";
-  os << indent << "Fill Label: " << this->FillLabel << "\n";
+  os << indent << "Background Label: " << this->BackgroundLabel << "\n";
   os << indent << "Maximum Number Of Points: " << this->MaximumNumberOfPoints << "\n";
 
   os << indent << "Jitter: " << (this->Jitter ? "On\n" : "Off\n");

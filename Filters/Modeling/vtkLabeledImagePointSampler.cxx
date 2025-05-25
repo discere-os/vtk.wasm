@@ -492,7 +492,7 @@ struct MarkVoxels
           continue;
         }
 
-        if (this->OutputType == vtkLabeledImagePointSampler::UNLABELED_POINTS && isLabel)
+        if (this->OutputType == vtkLabeledImagePointSampler::BACKGROUND_POINTS && isLabel)
         {
           this->Dists[voxId] = 0;
           continue;
@@ -621,8 +621,8 @@ struct GeneratePoints
   double JitterRadius;     // radius of jitter perturbation
   double* OutPts;          // output points
   int* OutputRegionIds;    // output region ids
-  bool MapUnlabeledPoints; // indicate whether to map unlabeled points
-  int UnlabeledPointLabel; // the label to use for unlabeled points
+  bool MapBackgroundPoints; // indicate whether to map background points
+  int BackgroundPointLabel; // the label to use for background points
   vtkLabeledImagePointSampler* Filter; // owning filter instance
 
   // For jittering points
@@ -648,8 +648,8 @@ struct GeneratePoints
     this->ImageType = (dims[2]<=1 ? XYSLICE : VOLUME);
     this->Slice = this->Dims[0] * this->Dims[1];
 
-    this->MapUnlabeledPoints = filter->GetUnlabeledPointMapping();
-    this->UnlabeledPointLabel = filter->GetUnlabeledPointLabel();
+    this->MapBackgroundPoints = filter->GetBackgroundPointMapping();
+    this->BackgroundPointLabel = filter->GetBackgroundPointLabel();
   }
 
   // Initialize the processing of the thread.
@@ -669,8 +669,8 @@ struct GeneratePoints
     const int* rids;
     double* outPts = this->OutPts;
     int* outRIds = this->OutputRegionIds;
-    bool mapUnlabeledPoints = this->MapUnlabeledPoints;
-    int unlabeledPointLabel = this->UnlabeledPointLabel;
+    bool mapBackgroundPoints = this->MapBackgroundPoints;
+    int backgroundPointLabel = this->BackgroundPointLabel;
     vtkLabelMapLookup<int>* lMap = this->LMap.Local();
     int* dims = this->Dims;
     double* origin = this->Origin;
@@ -721,9 +721,9 @@ struct GeneratePoints
             }
           }
           int regionId = *(rids + i);
-          if ( mapUnlabeledPoints && !lMap->IsLabelValue(regionId) )
+          if ( mapBackgroundPoints && !lMap->IsLabelValue(regionId) )
           {
-            regionId = unlabeledPointLabel;
+            regionId = backgroundPointLabel;
           }
           *ridsOut = regionId;
           xOut += 3;
@@ -752,7 +752,7 @@ struct GeneratePoints
 // distance value and selection criterion. Then we count the number of
 // output points (marked=1) using a prefix sum operation, and then write
 // the points out. An option exists to only generate points that reside
-// within labeled and/or unlabeled regions.
+// within labeled and/or background regions.
 void ProducePoints(int dims[3], double origin[3], double spacing[3], bool jitter,
   double jitterRadius, const int* regionIds, unsigned int* dists,
   vtkLabeledImagePointSampler* filter, vtkPoints* newPts, vtkCellArray* verts,
@@ -814,8 +814,8 @@ void ProducePoints(int dims[3], double origin[3], double spacing[3], bool jitter
 // Construct object with a single contour value of 0.0.
 vtkLabeledImagePointSampler::vtkLabeledImagePointSampler()
 {
-  this->UnlabeledPointMapping = false;
-  this->UnlabeledPointLabel = (-100);
+  this->BackgroundPointMapping = false;
+  this->BackgroundPointLabel = (-100);
 
   this->DensityDistribution = vtkLabeledImagePointSampler::EXPONENTIAL;
   this->N = 2;
@@ -990,9 +990,9 @@ void vtkLabeledImagePointSampler::PrintSelf(ostream& os, vtkIndent indent)
 
   this->Labels->PrintSelf(os, indent.GetNextIndent());
 
-  os << indent << "Unlabeled Point Mapping: "
-     << (this->UnlabeledPointMapping ? "On\n" : "Off\n");
-  os << indent << "Unlabeled Point Label: " << this->UnlabeledPointLabel << endl;
+  os << indent << "Background Point Mapping: "
+     << (this->BackgroundPointMapping ? "On\n" : "Off\n");
+  os << indent << "Background Point Label: " << this->BackgroundPointLabel << endl;
   os << indent << "Density Distribution: " << this->DensityDistribution << endl;
   os << indent << "N: " << this->N << endl;
   os << indent << "Output Type: " << this->OutputType << endl;

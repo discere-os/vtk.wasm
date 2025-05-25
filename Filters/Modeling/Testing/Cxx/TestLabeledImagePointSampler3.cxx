@@ -164,10 +164,10 @@ int TestLabeledImagePointSampler3(int argc, char* argv[])
   //  sampler->SetDensityDistributionToLinear();
   sampler->SetN(2);
   sampler->SetOutputTypeToLabeledPoints();
-  sampler->SetOutputTypeToUnlabeledPoints();
+  sampler->SetOutputTypeToBackgroundPoints();
   sampler->SetOutputTypeToAllPoints();
-  sampler->UnlabeledPointMappingOn();
-  sampler->SetUnlabeledPointLabel(-100);
+  sampler->BackgroundPointMappingOn();
+  sampler->SetBackgroundPointLabel(-100);
   sampler->GenerateVertsOn();
   sampler->RandomizeOn();
   sampler->JitterOn();

@@ -1,6 +1,9 @@
 vtk_module_test_data(
   Data/SemiDisk/SemiDisk-0.vtp
-  Data/SemiDisk/SemiDisk-1.vtp)
+  Data/SemiDisk/SemiDisk-1.vtp
+  Data/pn_subdiv_test_input.vtk
+  Data/pn_subdiv_test_expected.vtk
+)
 
 if (NOT vtk_testing_cxx_disabled)
   add_subdirectory(Cxx)

@@ -15,7 +15,9 @@ vtk_add_test_python(
   TestImplicitArrayInstanciation.py
   TestInvokeEvent.py
   TestIterateCollection.py
+  TestNewNumpyInterface.py
   TestNumpyInterface.py
+  TestNumpyInterfaceBackwards.py
   TestNumpySupport.py
   TestNumpyWeakReference.py
   TestObjectName.py

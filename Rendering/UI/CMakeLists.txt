@@ -13,6 +13,9 @@ if (VTK_USE_X)
     vtk_object_factory_declare(
       BASE vtkRenderWindowInteractor
       OVERRIDE vtkXRenderWindowInteractor)
+    vtk_object_factory_declare(
+      BASE vtkHardwareWindow
+      OVERRIDE vtkXlibHardwareWindow)
   endif ()
   list(APPEND classes vtkXRenderWindowInteractor)
 elseif (WIN32)
@@ -32,9 +35,17 @@ elseif (VTK_USE_COCOA)
     vtk_object_factory_declare(
       BASE vtkRenderWindowInteractor
       OVERRIDE vtkCocoaRenderWindowInteractor)
+    vtk_object_factory_declare(
+      BASE vtkHardwareWindow
+      OVERRIDE vtkCocoaHardwareWindow)
   endif ()
-  list(APPEND sources vtkCocoaRenderWindowInteractor.mm)
+  list(APPEND sources
+    vtkCocoaHardwareView.mm
+    vtkCocoaHardwareWindow.mm 
+    vtkCocoaRenderWindowInteractor.mm)
   list(APPEND headers
+    vtkCocoaHardwareView.h
+    vtkCocoaHardwareWindow.h 
     vtkCocoaRenderWindowInteractor.h)
   list(APPEND nowrap_headers
     vtkCocoaMacOSXSDKCompatibility.h)
@@ -108,6 +119,15 @@ if (VTK_USE_X)
   vtk_module_link(VTK::RenderingUI
     PUBLIC
       X11::X11)
+  if (TARGET X11::Xcursor)
+    vtk_module_link(VTK::RenderingUI PRIVATE X11::Xcursor)
+  else()
+    message(WARNING "X11::Xcursor not found; custom cursors will be ignored.")
+  endif()
+  set_property(SOURCE vtkXlibHardwareWindow.cxx APPEND
+    PROPERTY
+      COMPILE_DEFINITIONS "VTK_HAVE_XCURSOR=$<TARGET_EXISTS:X11::Xcursor>"
+  )
 elseif (VTK_USE_COCOA)
   vtk_module_link(VTK::RenderingUI PUBLIC "-framework Cocoa")
 endif ()

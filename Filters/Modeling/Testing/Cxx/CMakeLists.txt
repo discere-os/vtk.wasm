@@ -1,5 +1,6 @@
 vtk_add_test_cxx(vtkFiltersModelingCxxTests tests
   TestButterflyScalars.cxx
+  TestPNSubdivisionFilter.cxx,NO_VALID
   TestDijkstraGraphGeodesicPath.cxx,NO_DATA,NO_VALID,NO_OUTPUT
   TestLinearCellExtrusion.cxx
   TestNamedColorsIntegration.cxx

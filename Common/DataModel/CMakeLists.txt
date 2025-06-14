@@ -173,6 +173,8 @@ set(classes
   vtkOctreePointLocatorNode
   vtkOrderedTriangulator
   vtkOutEdgeIterator
+  vtkPNCurve
+  vtkPNTriangle
   vtkPartitionedDataSet
   vtkPartitionedDataSetCollection
   vtkPath

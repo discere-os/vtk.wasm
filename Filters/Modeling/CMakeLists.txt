@@ -20,6 +20,7 @@ set(classes
   vtkLinearSubdivisionFilter
   vtkLoopSubdivisionFilter
   vtkOutlineFilter
+  vtkPNSubdivisionFilter
   vtkPolyDataPointSampler
   vtkProjectedTexture
   vtkQuadRotationalExtrusionFilter

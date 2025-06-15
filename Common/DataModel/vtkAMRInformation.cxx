@@ -11,6 +11,7 @@
 #include "vtkStructuredGrid.h"
 #include "vtkUnsignedIntArray.h"
 #include <cassert>
+#include <iostream>
 #include <set>
 
 VTK_ABI_NAMESPACE_BEGIN
@@ -314,7 +315,7 @@ unsigned int vtkAMRInformation::GetNumberOfDataSets(unsigned int level) const
 {
   if (level >= this->GetNumberOfLevels())
   {
-    cerr << "WARNING: No data set at this level" << endl;
+    std::cerr << "WARNING: No data set at this level" << endl;
     return 0;
   }
   return this->NumBlocks[level + 1] - this->NumBlocks[level];

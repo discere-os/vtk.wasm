@@ -248,7 +248,8 @@ int TestComputeTriangulation(int argc, char* argv[])
         bool workDone = false;
         wgpuConfig->GetDevice().GetQueue().OnSubmittedWorkDone(
           wgpu::CallbackMode::AllowProcessEvents,
-          [](wgpu::QueueWorkDoneStatus, bool* userdata) { *static_cast<bool*>(userdata) = true; },
+          [](wgpu::QueueWorkDoneStatus, wgpu::StringView, bool* userdata)
+          { *static_cast<bool*>(userdata) = true; },
           &workDone);
         while (!workDone)
         {
@@ -306,7 +307,8 @@ int TestComputeTriangulation(int argc, char* argv[])
         bool workDone = false;
         wgpuConfig->GetDevice().GetQueue().OnSubmittedWorkDone(
           wgpu::CallbackMode::AllowProcessEvents,
-          [](wgpu::QueueWorkDoneStatus, bool* userdata) { *static_cast<bool*>(userdata) = true; },
+          [](wgpu::QueueWorkDoneStatus, wgpu::StringView, bool* userdata)
+          { *static_cast<bool*>(userdata) = true; },
           &workDone);
         while (!workDone)
         {

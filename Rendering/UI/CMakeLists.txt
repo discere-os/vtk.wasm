@@ -17,7 +17,7 @@ if (VTK_USE_X)
       BASE vtkHardwareWindow
       OVERRIDE vtkXlibHardwareWindow)
   endif ()
-  list(APPEND classes vtkXRenderWindowInteractor)
+  list(APPEND classes vtkXRenderWindowInteractor vtkXlibHardwareWindow)
 elseif (WIN32)
   # Add some custom overrides
   if (NOT VTK_DEFAULT_RENDER_WINDOW_HEADLESS)

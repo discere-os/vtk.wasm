@@ -55,13 +55,13 @@
 #define vtkOBBTree_h
 
 #include "vtkAbstractCellLocator.h"
-#include "vtkFiltersGeneralModule.h" // For export macro
+#include "vtkCommonDataModelModule.h" // For export macro
 
 VTK_ABI_NAMESPACE_BEGIN
 class vtkMatrix4x4;
 
 // Special class defines node for the OBB tree
-class VTKFILTERSGENERAL_EXPORT vtkOBBNode
+class VTKCOMMONDATAMODEL_EXPORT vtkOBBNode
 { //;prevent man page generation
 public:
   vtkOBBNode();
@@ -79,7 +79,7 @@ private:
   vtkOBBNode& operator=(const vtkOBBNode& rhs) = delete;
 };
 
-class VTKFILTERSGENERAL_EXPORT vtkOBBTree : public vtkAbstractCellLocator
+class VTKCOMMONDATAMODEL_EXPORT vtkOBBTree : public vtkAbstractCellLocator
 {
 public:
   ///@{

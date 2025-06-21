@@ -169,6 +169,7 @@ set(classes
   vtkMutableUndirectedGraph
   vtkNonLinearCell
   vtkNonMergingPointLocator
+  vtkOBBTree
   vtkOctreePointLocator
   vtkOctreePointLocatorNode
   vtkOrderedTriangulator

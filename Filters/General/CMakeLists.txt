@@ -80,7 +80,6 @@ set(classes
   vtkMultiThreshold
   vtkNormalizeMatrixVectors
   vtkOBBDicer
-  vtkOBBTree
   vtkOverlappingAMRLevelIdScalars
   vtkPassArrays
   vtkPassSelectedArrays

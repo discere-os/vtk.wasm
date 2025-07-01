@@ -5,14 +5,18 @@
 #include "vtkConduitArrayUtilities.h"
 #include "vtkConduitArrayUtilitiesInternals.h"
 
+#include "vtkAffineArray.h"
 #include "vtkArrayDispatch.h"
 #include "vtkCellArray.h"
 #include "vtkDataSetAttributes.h"
 #include "vtkDeviceMemoryType.h"
+#include "vtkIndexedArray.h"
 #include "vtkLogger.h"
 #include "vtkObjectFactory.h"
 #include "vtkSOADataArrayTemplate.h"
 #include "vtkSetGet.h"
+#include "vtkSmartPointer.h"
+#include "vtkType.h"
 #include "vtkTypeFloat32Array.h"
 #include "vtkTypeFloat64Array.h"
 #include "vtkTypeInt16Array.h"
@@ -83,6 +87,30 @@ vtkSmartPointer<ArrayT> CreateAOSArray(
   array->SetArray(const_cast<typename ArrayT::ValueType*>(raw_ptr),
     number_of_tuples * number_of_components, /*save=*/1);
   return array;
+}
+
+template <typename ArrayT>
+vtkSmartPointer<vtkDataArray> CreateStridedArray(
+  vtkIdType number_of_tuples, int number_of_components, int offset, int stride, const typename ArrayT::ValueType* raw_ptr)
+{
+  const int index_stride = stride / (sizeof(typename ArrayT::ValueType));
+  const int index_offset = 0; // already handled in ptr. offset / (sizeof(typename ArrayT::ValueType));
+
+  const int data_size = number_of_tuples * index_stride + index_offset;
+  const int data_components = index_stride;
+  auto dataHolder = CreateAOSArray<ArrayT>(data_size, data_components, raw_ptr);
+  
+  auto indicesArray = vtkSmartPointer<vtkAffineArray<vtkIdType>>::New();
+  indicesArray->ConstructBackend(index_stride, index_offset);
+  indicesArray->SetNumberOfComponents(number_of_components);
+  indicesArray->SetNumberOfTuples(number_of_tuples);
+
+  auto indexedArray = vtkSmartPointer<vtkIndexedArray<typename ArrayT::ValueType>>::New();
+  indexedArray->SetNumberOfTuples(number_of_tuples);
+  indexedArray->SetNumberOfComponents(number_of_components);
+  indexedArray->ConstructBackend(indicesArray, dataHolder);
+
+  return indexedArray;
 }
 
 template <typename ValueT>
@@ -359,6 +387,17 @@ vtkSmartPointer<vtkDataArray> vtkConduitArrayUtilities::MCArrayToVTKArrayImpl(
     }
     else
     {
+      if (mcarray.number_of_children() == 1)
+      {
+        const auto& child0 = mcarray.child(0);
+        const conduit_cpp::DataType dtype0 = child0.dtype();
+        if (dtype0.stride() != dtype0.element_bytes())
+        {
+          return vtkConduitArrayUtilities::MCArrayToVTKStridedArray(
+            conduit_cpp::c_node(&mcarray), force_signed);
+        }
+      }
+
       return vtkConduitArrayUtilities::MCArrayToVTKAOSArray(
         conduit_cpp::c_node(&mcarray), force_signed);
     }
@@ -409,6 +448,81 @@ vtkSmartPointer<vtkDataArray> vtkConduitArrayUtilities::MCArrayToVTKArrayImpl(
   }
 
   return nullptr;
+}
+
+//----------------------------------------------------------------------------
+vtkSmartPointer<vtkDataArray> vtkConduitArrayUtilities::MCArrayToVTKStridedArray(
+  const conduit_node* c_mcarray, bool force_signed)
+{
+  const conduit_cpp::Node mcarray = conduit_cpp::cpp_node(const_cast<conduit_node*>(c_mcarray));
+  const auto& child0 = mcarray.child(0);
+  const conduit_cpp::DataType dtype0 = child0.dtype();
+  const int num_components = static_cast<int>(mcarray.number_of_children());
+  const vtkIdType num_tuples = static_cast<vtkIdType>(dtype0.number_of_elements());
+  const int offset = dtype0.offset();
+  const int stride = dtype0.stride();
+
+  if (num_components != 1)
+  {
+    return nullptr;
+  }
+
+  switch (internals::GetTypeId(dtype0.id(), force_signed))
+  {
+    case conduit_cpp::DataType::Id::int8:
+      return internals::CreateStridedArray<vtkTypeInt8Array>(num_tuples, num_components,
+                                                             offset, stride,
+        reinterpret_cast<const vtkTypeInt8Array::ValueType*>(child0.element_ptr(0)));
+
+    case conduit_cpp::DataType::Id::int16:
+      return internals::CreateStridedArray<vtkTypeInt16Array>(num_tuples, num_components,
+                                                              offset, stride,
+        reinterpret_cast<const vtkTypeInt16Array::ValueType*>(child0.element_ptr(0)));
+
+    case conduit_cpp::DataType::Id::int32:
+      return internals::CreateStridedArray<vtkTypeInt32Array>(num_tuples, num_components,
+                                                              offset, stride,
+        reinterpret_cast<const vtkTypeInt32Array::ValueType*>(child0.element_ptr(0)));
+
+    case conduit_cpp::DataType::Id::int64:
+      return internals::CreateStridedArray<vtkTypeInt64Array>(num_tuples, num_components,
+                                                              offset, stride,
+        reinterpret_cast<const vtkTypeInt64Array::ValueType*>(child0.element_ptr(0)));
+
+    case conduit_cpp::DataType::Id::uint8:
+      return internals::CreateStridedArray<vtkTypeUInt8Array>(num_tuples, num_components,
+                                                              offset, stride,
+        reinterpret_cast<const vtkTypeUInt8Array::ValueType*>(child0.element_ptr(0)));
+
+    case conduit_cpp::DataType::Id::uint16:
+      return internals::CreateStridedArray<vtkTypeUInt16Array>(num_tuples, num_components,
+                                                               offset, stride,
+        reinterpret_cast<const vtkTypeUInt16Array::ValueType*>(child0.element_ptr(0)));
+
+    case conduit_cpp::DataType::Id::uint32:
+      return internals::CreateStridedArray<vtkTypeUInt32Array>(num_tuples, num_components,
+                                                               offset, stride,
+        reinterpret_cast<const vtkTypeUInt32Array::ValueType*>(child0.element_ptr(0)));
+
+    case conduit_cpp::DataType::Id::uint64:
+      return internals::CreateStridedArray<vtkTypeUInt64Array>(num_tuples, num_components,
+                                                               offset, stride,
+        reinterpret_cast<const vtkTypeUInt64Array::ValueType*>(child0.element_ptr(0)));
+
+    case conduit_cpp::DataType::Id::float32:
+      return internals::CreateStridedArray<vtkTypeFloat32Array>(num_tuples, num_components,
+                                                                offset, stride,
+        reinterpret_cast<const vtkTypeFloat32Array::ValueType*>(child0.element_ptr(0)));
+
+    case conduit_cpp::DataType::Id::float64:
+      return internals::CreateStridedArray<vtkTypeFloat64Array>(num_tuples, num_components,
+                                                                offset, stride,
+        reinterpret_cast<const vtkTypeFloat64Array::ValueType*>(child0.element_ptr(0)));
+
+    default:
+      vtkLogF(ERROR, "unsupported data type '%s' ", dtype0.name().c_str());
+      return nullptr;
+  }
 }
 
 //----------------------------------------------------------------------------

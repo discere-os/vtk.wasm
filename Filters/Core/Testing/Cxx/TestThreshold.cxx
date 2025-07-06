@@ -5,6 +5,7 @@
 #include "vtkDataSetAttributes.h"
 #include "vtkFloatArray.h"
 #include "vtkImageData.h"
+#include "vtkLogger.h"
 #include "vtkNew.h"
 #include "vtkPointData.h"
 #include "vtkRTAnalyticSource.h"
@@ -86,7 +87,7 @@ int TestThreshold(int, char*[])
   int invertedCellCount = filter->GetOutput()->GetNumberOfCells();
   if (invertedCellCount + thresholdedCellCount != totalCellCount - numberOfHiddenCells)
   {
-    std::cerr << "Cell count and inverted cell count inconsistent" << std::endl;
+    vtkLog(ERROR, << "Cell count and inverted cell count inconsistent");
     return EXIT_FAILURE;
   }
 
@@ -103,9 +104,9 @@ int TestThreshold(int, char*[])
   const vtkIdType expectedLowerThresholdedCellCount = 131;
   if (lowerThresholdedCellCount != expectedLowerThresholdedCellCount)
   {
-    std::cerr << "Unexpected cell count of " << lowerThresholdedCellCount
-              << " after setting vtkThreshold::THRESHOLD_LOWER" << std::endl;
-    std::cerr << "Expected: " << expectedLowerThresholdedCellCount << std::endl;
+    vtkLog(ERROR, << "Unexpected cell count of " << lowerThresholdedCellCount
+                  << " after setting vtkThreshold::THRESHOLD_LOWER. Expected: "
+                  << expectedLowerThresholdedCellCount);
     return EXIT_FAILURE;
   }
 
@@ -117,9 +118,9 @@ int TestThreshold(int, char*[])
   const vtkIdType expectedUpperThresholdedCellCount = 780;
   if (upperThresholdedCellCount != expectedUpperThresholdedCellCount)
   {
-    std::cerr << "Unexpected cell count of " << upperThresholdedCellCount
-              << " after setting vtkThreshold::THRESHOLD_UPPER" << std::endl;
-    std::cerr << "Expected: " << expectedUpperThresholdedCellCount << std::endl;
+    vtkLog(ERROR, << "Unexpected cell count of " << upperThresholdedCellCount
+                  << " after setting vtkThreshold::THRESHOLD_UPPER. Expected: "
+                  << expectedUpperThresholdedCellCount);
     return EXIT_FAILURE;
   }
 
@@ -131,8 +132,9 @@ int TestThreshold(int, char*[])
   const vtkIdType expectedBetweenThresholdedCellCount = 4214;
   if (betweenThresholdedCellCount != expectedBetweenThresholdedCellCount)
   {
-    std::cerr << "Unexpected cell count of " << betweenThresholdedCellCount
-              << " after setting vtkThreshold::THRESHOLD_BETWEEN" << std::endl;
+    vtkLog(ERROR, << "Unexpected cell count of " << betweenThresholdedCellCount
+                  << " after setting vtkThreshold::THRESHOLD_BETWEEN. Expected: "
+                  << expectedBetweenThresholdedCellCount);
     return EXIT_FAILURE;
   }
 
@@ -142,9 +144,9 @@ int TestThreshold(int, char*[])
   lowerThresholdedCellCount = filter->GetOutput()->GetNumberOfCells();
   if (lowerThresholdedCellCount != expectedLowerThresholdedCellCount)
   {
-    std::cerr << "Unexpected cell count of " << lowerThresholdedCellCount
-              << " after calling ThresholdByLower" << std::endl;
-    std::cerr << "Expected: " << expectedLowerThresholdedCellCount << std::endl;
+    vtkLog(
+      ERROR, << "Unexpected cell count of " << lowerThresholdedCellCount
+             << " after calling ThresholdByLower. Expected: " << expectedLowerThresholdedCellCount);
     return EXIT_FAILURE;
   }
 
@@ -154,9 +156,9 @@ int TestThreshold(int, char*[])
   upperThresholdedCellCount = filter->GetOutput()->GetNumberOfCells();
   if (upperThresholdedCellCount != expectedUpperThresholdedCellCount)
   {
-    std::cerr << "Unexpected cell count of " << upperThresholdedCellCount
-              << " after calling ThresholdByUpper" << std::endl;
-    std::cerr << "Expected: " << expectedUpperThresholdedCellCount << std::endl;
+    vtkLog(
+      ERROR, << "Unexpected cell count of " << upperThresholdedCellCount
+             << " after calling ThresholdByUpper. Expected: " << expectedUpperThresholdedCellCount);
     return EXIT_FAILURE;
   }
 
@@ -166,8 +168,8 @@ int TestThreshold(int, char*[])
   betweenThresholdedCellCount = filter->GetOutput()->GetNumberOfCells();
   if (betweenThresholdedCellCount != expectedBetweenThresholdedCellCount)
   {
-    std::cerr << "Unexpected cell count of " << betweenThresholdedCellCount
-              << " after calling ThresholdBetween" << std::endl;
+    vtkLog(ERROR, << "Unexpected cell count of " << betweenThresholdedCellCount
+                  << " after calling ThresholdBetween");
     return EXIT_FAILURE;
   }
 

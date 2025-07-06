@@ -41,18 +41,18 @@ int TestThreshold(int, char*[])
   vtkNew<vtkThreshold> filter;
   filter->SetInputData(ghostedWavelet);
 
-  double L = 100.0;
-  double U = 200.0;
+  constexpr double L = 100.0;
+  constexpr double U = 200.0;
   filter->SetThresholdFunction(vtkThreshold::THRESHOLD_BETWEEN);
   filter->SetLowerThreshold(L);
   filter->SetUpperThreshold(U);
   filter->SetAllScalars(0);
   filter->Update();
-  int n1 = filter->GetOutput()->GetNumberOfCells();
+  const int n1 = filter->GetOutput()->GetNumberOfCells();
 
   filter->UseContinuousCellRangeOn();
   filter->Update();
-  int n2 = filter->GetOutput()->GetNumberOfCells();
+  const int n2 = filter->GetOutput()->GetNumberOfCells();
 
   // we are using a large query range,
   // whether to use continuous range or not should not matter
@@ -78,8 +78,8 @@ int TestThreshold(int, char*[])
   }
 
   // Get the total number of cells
-  int totalCellCount = source->GetOutput()->GetNumberOfCells();
-  int thresholdedCellCount = filter->GetOutput()->GetNumberOfCells();
+  const int totalCellCount = source->GetOutput()->GetNumberOfCells();
+  const int thresholdedCellCount = filter->GetOutput()->GetNumberOfCells();
 
   // Now invert the threshold and test the number of cells
   filter->InvertOn();

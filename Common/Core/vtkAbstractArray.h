@@ -669,6 +669,7 @@ public:
     MappedDataArray,
     ScaleSoADataArrayTemplate,
     ImplicitArray,
+    StridedDataArrayTemplate,
 
     DataArrayTemplate = AoSDataArrayTemplate //! Legacy
   };

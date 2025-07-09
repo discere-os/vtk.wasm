@@ -589,6 +589,8 @@ const char* vtkAbstractArray::GetArrayTypeAsString() const
       return "ScaleSoADataArrayTemplate";
     case ImplicitArray:
       return "ImplicitArray";
+    case StridedDataArrayTemplate:
+      return "StridedDataArrayTemplate";
   }
   return "Unknown";
 }

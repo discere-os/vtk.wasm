@@ -221,6 +221,7 @@ foreach (INSTANTIATION_VALUE_TYPE IN LISTS vtk_numeric_types)
     vtkIndexedArrayInstantiate
     vtkSOADataArrayTemplateInstantiate
     vtkStdFunctionArrayInstantiate
+    vtkStridedDataArrayTemplateInstantiate
     vtkStructuredPointArrayInstantiate
     vtkTypedDataArrayInstantiate
     vtkTypeArrayInstantiate)
@@ -381,6 +382,7 @@ set(template_classes
   vtkMappedDataArray
   vtkSOADataArrayTemplate
   vtkSparseArray
+  vtkStridedDataArrayTemplate
   vtkThreadedTaskQueue
   vtkTypedArray
   vtkTypedDataArray)

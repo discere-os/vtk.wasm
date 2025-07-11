@@ -323,7 +323,7 @@
 
 .fedora39_x86_64:
     extends: .linux
-    image: "kitware/vtk:ci-fedora39-x86_64-20250513"
+    image: "munozco/vtk:ci-fedora39-x86_64-20250722"
 
 .fedora41_aarch64:
     extends: .linux
@@ -331,11 +331,11 @@
 
 .fedora42_x86_64:
     extends: .linux
-    image: "kitware/vtk:ci-fedora42-x86_64-20250521"
+    image: "munozco/vtk:ci-fedora42-x86_64-20250722"
 
 .el7_x86_64_mindeps:
     extends: .linux
-    image: "kitware/vtk:ci-el7-x86_64-mindeps-20250116"
+    image: "munozco/vtk:ci-el7-x86_64-mindeps-20250722"
 
     variables:
         VENV_ROOT: "/opt/python38/venv"
@@ -344,7 +344,7 @@
 
 .el8_x86_64_icc:
     extends: .linux
-    image: "kitware/vtk:ci-el8-x86_64-icc-20241116"
+    image: "munozco/vtk:ci-el8-x86_64-icc-20250722"
 
     variables:
         VENV_ROOT: "/opt/python311/venv"
@@ -355,7 +355,7 @@
         FC: ifx
 
 .fedora_cuda_x86_64_addon:
-    image: "kitware/vtk:ci-fedora39-x86_64-cuda-20250109"
+    image: "munozco/vtk:ci-fedora39-x86_64-cuda-20250722"
     variables:
         CUDACC: "/usr/local/cuda-12.4/bin/nvcc"
         CUDACXX: "/usr/local/cuda-12.4/bin/nvcc"

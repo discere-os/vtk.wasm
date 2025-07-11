@@ -82,6 +82,10 @@ if [ "$( uname -m )" = "x86_64" ]; then
         --from-repofile=https://download.opensuse.org/repositories/science:/openturns/Fedora_42/science:openturns.repo
     dnf install -y --setopt=install_weak_deps=False \
         openturns-libs openturns-devel
+
+    # libjpeg-turbo SIMD dependencies
+    dnf install -y --setopt=install_weak_deps=False \
+        nasm
 fi
 
 # Vulkan backend dependencies

@@ -210,6 +210,8 @@
     # Download Qt
     - cmake -P .gitlab/ci/download_qt.cmake
     - export CMAKE_PREFIX_PATH=$PWD/.gitlab/qt
+    # Download NASM only on x86_64 targets
+    - '[ "$(uname -m)" = "x86_64" ] && cmake -P .gitlab/ci/download_nasm.cmake && export PATH="$PWD/.gitlab/nasm:$PATH"'
     - cmake -P "$PWD/.gitlab/ci/fetch_tags.cmake"
 
 .before_script_java_macos: &before_script_java_macos

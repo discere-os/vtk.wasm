@@ -53,7 +53,7 @@ yum install -y --setopt=install_weak_deps=False \
     libXcursor-devel libtiff-devel lz4-devel expat-devel glew-devel \
     libogg-devel libtheora-devel protobuf-devel libxkbcommon boost-devel \
     tbb-devel libiodbc-devel libarchive-devel freeglut-devel sqlite-devel \
-    fontconfig-devel
+    fontconfig-devel nasm
 
 # EPEL for more tools
 yum install -y --setopt=install_weak_deps=False \

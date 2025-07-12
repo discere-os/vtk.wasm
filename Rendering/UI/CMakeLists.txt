@@ -18,6 +18,16 @@ if (VTK_USE_X)
       OVERRIDE vtkXlibHardwareWindow)
   endif ()
   list(APPEND classes vtkXRenderWindowInteractor vtkXlibHardwareWindow)
+elseif (VTK_USE_Wayland)
+  if (NOT VTK_DEFAULT_RENDER_WINDOW_HEADLESS)
+    # vtk_object_factory_declare(
+    #   BASE vtkRenderWindowInteractor
+    #   OVERRIDE vtkXRenderWindowInteractor)
+    vtk_object_factory_declare(
+      BASE vtkHardwareWindow
+      OVERRIDE vtkWaylandHardwareWindow)
+  endif ()
+  list(APPEND classes vtkWaylandHardwareWindow)
 elseif (WIN32)
   # Add some custom overrides
   if (NOT VTK_DEFAULT_RENDER_WINDOW_HEADLESS)

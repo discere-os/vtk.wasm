@@ -96,6 +96,7 @@ vtk_add_test_cxx(vtkFiltersCoreCxxTests tests
   TestUnstructuredGridToExplicitStructuredGrid.cxx
   TestUnstructuredGridToExplicitStructuredGridEmpty.cxx
   TestVaryRadiusTubeFilter.cxx
+  TestVoronoiCore3D.cxx,NO_VALID
   UnitTestMaskPoints.cxx,NO_VALID
   UnitTestMergeFilter.cxx,NO_VALID
   TestContourImplicitArrays.cxx

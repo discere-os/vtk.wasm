@@ -1,17 +1,5 @@
-/*=========================================================================
-
-  Program:   Visualization Toolkit
-  Module:    vtkVoronoi3D.h
-
-  Copyright (c) Ken Martin, Will Schroeder, Bill Lorensen
-  All rights reserved.
-  See Copyright.txt or http://www.kitware.com/Copyright.htm for details.
-
-     This software is distributed WITHOUT ANY WARRANTY; without even
-     the implied warranty of MERCHANTABILITY or FITNESS FOR A PARTICULAR
-     PURPOSE.  See the above copyright notice for more information.
-
-=========================================================================*/
+// SPDX-FileCopyrightText: Copyright (c) Ken Martin, Will Schroeder, Bill Lorensen
+// SPDX-License-Identifier: BSD-3-Clause
 /**
  * @class   vtkVoronoi3D
  * @brief   create a 3D Voronoi tessellation of input points
@@ -30,13 +18,13 @@
  * n-dimensional tile (in 3D, a polyhedron, also referred to as a point hull,
  * or more simply, hull) represents the region nearest to one of the input
  * points. Voronoi tessellations are important in computational geometry (and
- * many other fields), and form the dual of Delaunay triangulations. Note that
- * in this implementation, points may be labeled (or segmented) with an
+ * many other fields), and form the dual of Delaunay triangulations. Note
+ * that in this implementation, points may be labeled (or segmented) with an
  * optional region id, this is useful for specifiying inside / outside, so as
- * to control the tessellation, as well as creating contours between
- * regions (a surface net). (Please note that region ids < 0 mean that the associated point
- * is considered "outside"; this can be used to carve away areas that should
- * not be tessellated.)
+ * to control the tessellation, as well as creating contours between regions
+ * (a surface net). (Please note that region ids < 0 mean that the associated
+ * point is considered "outside"; this can be used to carve away areas that
+ * should not be tessellated.)
  *
  * This filter is a reference implementation written with simplicity in
  * mind. Additional methods are available for debugging / instructional
@@ -70,7 +58,7 @@
  * input. vtkUnstructuredGrid output is produced when the requested output
  * type is a Voronoi tessellation or Delaunay tetrahedralization. vtkPolyData
  * is produced when all other types of output are requested (e.g., adjacency
- * graph, boundary faces, surface net counters, etc.  (Use the methods
+ * graph, boundary faces, surface net contours, etc.  (Use the methods
  * GetUnstructuredGridOutput() or GetPolyDataOutput() to retrieve the
  * appropriate output.)
  *
@@ -89,7 +77,7 @@
  * surface net. (See vtkSurfaceNets3D and vtkSurfaceNets2D for surface nets
  * algorithms specialized to image data; and vtkGeneralizedSurfaceNets3D for
  * a general surface nets algorithm based on this Voronoi approach.) A
- * surface net is a type of contour which partitions segmented portions of
+ * surface net is a type of contour that partitions segmented portions of
  * the input volumetric space into separate regions. (The segmentation
  * process requires the labeling of the input points as a member of a
  * specified region. The segmentation is represented by integral, input
@@ -154,17 +142,21 @@
  * unique input points.
  *
  * @warning
- * This is a novel approach which implements an embarrassingly parallel
+ * This is a novel approach that implements an embarrassingly parallel
  * algorithm. At the core of the algorithm a locator is used to determine
  * points close to a specified position. Currently, a vtkStaticPointLocator
  * is used because it is both threaded (when constructed) and supports
  * thread-safe queries. While other locators could be used in principal, they
- * must support thread-safe operations.
+ * must support thread-safe operations. This is done by defining and
+ * implementing an iterator that enables traversal of neighborhood points
+ * surrounding each generating point.
  *
  * @warning
  * This class has been threaded with vtkSMPTools. Using TBB or other
  * non-sequential type (set in the CMake variable
  * VTK_SMP_IMPLEMENTATION_TYPE) may improve performance significantly.
+ * For example, in recent benchmarks using a 48-thread desktop, one million
+ * points can be processed in well under one second elapsed time.
  *
  * @sa
  * vtkVoronoi2D vtkDelaunay2D vtkDelaunay3D vtkSurfaceNets3D
@@ -240,7 +232,8 @@ public:
    * Specify a padding for the bounding box of the points. A >0 padding is
    * necessary in order to create valid Voronoi hulls on the boundary of the
    * tessellation. The padding is specified as a fraction of the diagonal
-   * length of the bounding box of the points.
+   * length of the bounding box of the points. Large padding values can
+   * markedly degrade performance.
    */
   vtkSetClampMacro(Padding, double, 0.0001, 0.25);
   vtkGetMacro(Padding, double);

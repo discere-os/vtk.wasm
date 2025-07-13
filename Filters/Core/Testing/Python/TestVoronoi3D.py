@@ -5,7 +5,7 @@ VTK_DATA_ROOT = vtkGetDataRoot()
 
 # Control problem size and set debugging parameters
 NPts = 100000
-#NPts = 10000000
+NPts = 100
 PointsPerBucket = 2
 
 # Create the RenderWindow, Renderer and both Actors

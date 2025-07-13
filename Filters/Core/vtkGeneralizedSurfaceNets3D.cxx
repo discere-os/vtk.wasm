@@ -35,6 +35,7 @@
 #include "vtkTimerLog.h"
 #include "vtkUnstructuredGrid.h"
 
+#include <stack>
 #include <vector>
 
 VTK_ABI_NAMESPACE_BEGIN
@@ -75,8 +76,10 @@ struct TopoCoord
     : Ids{ 0 }
   {
   }
-  TopoCoord(vtkIdType ids[3], vtkIdType ptId)
-    : Ids{ ids[0], ids[1], ids[2], ptId }
+  // Define with the four point generators: the three generators producing
+  // the hull vertex, plus the current polyhedron point generator.
+  TopoCoord(vtkIdType p0, vtkIdType p1, vtkIdType p2, vtkIdType ptId)
+    : Ids{ p0, p1, p2, ptId }
   {
     std::sort(this->Ids.data(), this->Ids.data() + this->Ids.size());
   }
@@ -103,38 +106,41 @@ struct MergeTuple : public TopoCoord
   bool operator!=(const MergeTuple& mt) const { return (this->Ids != mt.Ids); }
 }; // MergeTuple
 
-//======= These structs and methods are for creating and clipping polyhedron.
+//======= These structs and methods are for creating and clipping polyhedron
 //------------------------------------------------------------------------------
-// Internal data structures and methods to generate a 3D Voronoi
-// tessellation. The filter operates by performing polyhedral clipping by
+// Internal data structures and methods to generate 3D Voronoi
+// tessellations. The filter operates by performing polyhedral clipping by
 // processing only neighborhood points falling within a distance measure (the
 // Voronoi flower).  The clipping operation is done independently in each
 // thread, and then composited together to produce the filter output.
 //
-//------------------------------------------------------------------------------
-// Implementation comment:
-// The size of the polyhedron is assumed to be typically dozens (or fewer)
-// faces.  Consequently the implementation is serial, and relatively
-// simple. For very large polyhedra, many of the operations could be
-// threaded.
+
+// Plane cuts result in the deletion, modification, and addition of points
+// and faces. The status label keeps track of the state of the points and
+// faces that compose the polyhedron.
+enum ProcessingStatus
+{
+  Deleted = 0,
+  Valid   = 1,
+  InProcess = 2
+};
 
 // Represent a point of the Voronoi polyhedron. This includes the position,
 // the evaluated value against the current cutting plane, and radius**2 of
 // the distance of the point to the generating point (i.e., the Voronoi petal
 // radius**2).  Note: the id of the point is implicitly known from its
-// position in the PointsArray. Points can be marked (and mapped to
-// a new point id) as being used in order to gather information about the
-// points. The Faces[3] are the three faces (actually, the three nearby point
-// generators) whose separation planes intersected to produce the point. If
-// more than three faces meet at the point (i.e., the point is degenerate)
-// then Faces[0] is set to a negative value.
+// position in the PointsArray. The Faces[3] are the three faces (defined by
+// the three nearby point generators) whose separation planes intersect to
+// produce the point. If more than three faces meet at the point then the
+// point is degenerate.
 struct VPoint
 {
-  double X[3];        // position
-  double Val;         // value against cutting plane
-  double R2;          // Voronoi petal radius
-  vtkIdType PtMap;    // keep track of points that are actually used by selected faces
-  vtkIdType Faces[3]; // the three neighboring generating points defining this point
+  double X[3]; // position
+  double Val;  // evaluated value against a half-space clipping plane
+  double R2;   // Voronoi petal radius
+  int PtMap;   // renumber points that are actually used by valid faces
+  int Faces[3];// the three faces defining this point
+  int Status;  // the status of the point
 
   // methods to define new point
   VPoint(double x, double y, double z)
@@ -143,6 +149,7 @@ struct VPoint
     , R2(0.0)
     , PtMap(-1)
     , Faces{ -1, -1, -1 }
+    , Status(Valid)
   {
   }
   VPoint(double x[3])
@@ -151,27 +158,57 @@ struct VPoint
     , R2(0.0)
     , PtMap(-1)
     , Faces{ -1, -1, -1 }
+    , Status(Valid)
   {
   }
-  // Note that besides copying the x-y-z coordinate, the copy constructor
-  // copies the R2 as we do not want to recalculate it. The using faces are
-  // also copied. (These using faces are in effect a topological coordinate
-  // which can be used to merge coincident points and/or produce a Delaunay
-  // tetrahedralization.)
-  VPoint(const VPoint& p)
-    : X{ p.X[0], p.X[1], p.X[2] }
-    , Val(0)
-    , R2(p.R2)
-    , PtMap(-1)
-    , Faces{ p.Faces[0], p.Faces[1], p.Faces[2] }
+
+  // Replace a deleted point with a new point.
+  void Replace(double x, double y, double z)
   {
+    this->X[0] = x;
+    this->X[1] = y;
+    this->X[2] = z;
+    this->Faces[0] = -1;
+    this->Faces[1] = -1;
+    this->Faces[2] = -1;
+    this->PtMap = (-1);
+    this->Status = Valid;
   }
 }; // VPoint
 
+// Keep track of the faces composing the polyhedron.
+struct VFace
+{
+  vtkIdType NeiId;  // the neighboring generator point that produced this face
+  int NumPts;       // the number of point ids defining this face
+  int Points;       // the offset into FacePoints listing the point ids of this face
+  int AllocSize;    // the number of slots allocated for the Points
+  int InsertPos;    // the position to add a new point in the Points array
+  int Status;       // the status of this face
+
+  // Construct a polyhedron face
+  VFace(vtkIdType neiId)
+    : NeiId(neiId)
+    , AllocSize(0)
+    , NumPts(0)
+    , Points(-1)
+    , Status(Valid)
+  {
+  }
+
+  // Replace a deleted face with a new face. Allocated memory for point ids is
+  // untouched.
+  void Replace(vtkIdType neiPtId)
+  {
+    this->NeiId = neiPtId;
+    this->Status = Valid;
+  }
+}; // VFace
+
 // Represent a polyhedral edge intersected by the current cutting plane.  The
 // edge tuple (the edge's two end points) plus the id of the point of
-// intersection are retained. The edge tuple assumes that the two vertex end
-// points are ordered v0 < v1.
+// intersection, and the two faces intersecting the edge, are retained. The
+// edge tuple assumes that the two vertex end points are ordered v0 < v1.
 //
 // Note that after intersection with the cutting plane, the list of EdgeTuple
 // intersection points form a new face. However, the intersection points must
@@ -182,13 +219,12 @@ struct VPoint
 // This can be used to create new planes that cut the loop into pieces. By
 // counting the number of points on either side of these each plane, a loop
 // index can be determined.
-
 struct EdgeTuple
 {
   vtkIdType V0;       // min edge vertex id
   vtkIdType V1;       // max edge vertex id
   vtkIdType Id;       // point id of inserted point
-  vtkIdType LoopIdx;  // ordering of the point around the new face.
+  vtkIdType LoopIdx;  // order of the point around the new face.
   vtkIdType Faces[2]; // the two faces using the edge.
 
   EdgeTuple(vtkIdType v0, vtkIdType v1)
@@ -216,17 +252,29 @@ struct EdgeTuple
       return (this->V0 == v1 && this->V1 == v0);
     }
   }
-};
+}; //EdgeTuple
 
 using PointsArray = std::vector<VPoint>; // the polyhedral points (and associated attributes)
-using InsertedPointsMap = std::vector<vtkIdType>;       // maps input point id to output point id
+using FaceArray = std::vector<VFace>; // a list of polyhedral faces
+using FacePointsArray = std::vector<int>; // the list of points (by id) defining the faces
+using FaceScratchArray = std::vector<int>; // temporary face point ids array
 using InsertedEdgePointsArray = std::vector<EdgeTuple>; // collect edge intersection points
 
-// The face array is just a list of faces for the polyhedron, encoded in a
-// contiguous array. For each face there are: 1) the number of points in the
-// face; 2) the id of the neighboring point generating the face; and 3) the
-// list of point ids defining the face.
-using FaceArray = std::vector<vtkIdType>; // a list of polyhedral faces
+// Keep track of points and faces currently being operated on.
+// list of points (by id) that require processing
+struct PointProcessingArray : public std::vector<int>
+{
+  void AddPoint(int ptId) {this->emplace_back(ptId);}
+};
+// list of faces (by id) that require processing
+struct FaceProcessingArray : public std::vector<int>
+{
+  void AddFace(int faceId, FaceArray& faces)
+  {
+    this->emplace_back(faceId);
+    faces[faceId].Status = InProcess;
+  }
+};
 
 // Information about the output polyhedral faces. This is used to keep track
 // of the output size etc. when processing the Voronoi input points.
@@ -366,27 +414,73 @@ const Spoke* GetWheelSpokes(
   return (spokes.data() + GetWheelOffset(wheels, ptId));
 }
 
-// This class does the actual work of building and operating on the 3D
-// Voronoi polyhedron cell. It presumes that it is convex, and intersection
-// operations are performed against infinite clipping planes. The class is
-// used in tandem with another instance of VPolyhedron to repeatedly clip an
-// input polyhedron and then output a new polyhedron (i.e., a double buffering
-// approach).
+// A homebrew stack with a preferred API. It is used to keep track of
+// points and faces that have been deleted and can be overwritten by
+// the addition of a new point or face.
+struct DeletionStack
+{
+  std::vector<int> Stack;
+  DeletionStack() { this->Stack.reserve(256); }
+  void Push(int id) { this->Stack.emplace_back(id); }
+  int Pop()
+  {
+    int id = this->Stack.back();
+    this->Stack.pop_back();
+    return id;
+  }
+  bool IsEmpty() { return (this->Stack.size() <= 0); }
+  void Clear() { this->Stack.clear(); }
+  void Reserve(int sze) { this->Stack.reserve(sze); }
+}; // DeletionStack
+
+// Create the core polyhedron class. This class does the actual work of
+// building and operating on the 3D Voronoi polyhedron cell. It presumes that
+// it is convex, and intersection operations are performed against infinite
+// clipping planes.
+//
+// Note that the key functionality of this class is supporting the
+// IntersectWithPlane() method (half-space clipping). It is presumed that the
+// number of clip operations is small (on the order of
+// hundreds). Consequently, this class uses a simple data structure where
+// faces list the points that define them, and points list the faces that
+// created them (via half-space clipping). Further, since the clipping
+// operation can dynamically delete and create new points and faces, a memory
+// pool-like implementation allows data to be allocated from (and returned
+// to) internal buffers. Since it is assumed that an VPolyhedron will be used
+// multiple times, a new use of VPolyhedron simply clears the buffers and the
+// class is reset to an initial state -- this avoids expensive new/delete
+// invocations. (Note: a side effect of the internal memory buffers is that
+// some data may be marked invalid, and should be skipped when processing the
+// polyhedron.)
 struct VPolyhedron
 {
+  // Information used to define the polyhedron- its generating point id and
+  // position, plus region classification. Degenerate faces (i.e., those having
+  // ~zero area) can be deleted.
   vtkIdType PtId;         // Generating point id
   double X[3];            // Generating point position
-  double R2;              // Radius**2 of the circumflower
-  vtkIntArray* RegionIds; // Optional region information for classification
+  vtkIntArray* RegionIds; // Region information for classification
 
-  // These represent the constructed polyhedron
+  // These represent the constructed polyhedron.
+  vtkIdType NumPts;                           // The number of valid points in the points array
   PointsArray Points;                         // Array of points defining this polyhedron
-  InsertedPointsMap InsertedPoints;           // Lookup map between input / output points
-  InsertedEdgePointsArray InsertedEdgePoints; // New points generated on intersected edges
-  vtkIdType NumFaces;                         // The number of faces in the face array
-  FaceArray Faces;                            // A list of faces forming this polyhedron.
+  vtkIdType NumFaces;                         // The number of valid faces in the faces array
+  FaceArray Faces;                            // A list of faces forming this polyhedron
+  FacePointsArray FacePoints;                 // Point ids used to define faces
+  int MIN_POINTIDS_ALLOC = 10;                // Minimum buffer allocation for face point ids
 
-  // These are for managing degeneracies
+  // Keep track of deleted points and faces so their memory can be reused. This acts as a
+  // sort of poor person's memory pool.
+  DeletionStack DeletedPoints;
+  DeletionStack DeletedFaces;
+
+  // Used to process and track faces and points affected by a plane clip operation.
+  PointProcessingArray InProcessPoints; // Points affected by current clip operation
+  FaceProcessingArray InProcessFaces;   // Faces affected by current clip operation
+  InsertedEdgePointsArray InsertedEdgePoints; // New points generated on intersected edges
+  FaceScratchArray FaceIdsBuffer; // An internal buffer used to rebuild faces after clipping
+
+  // These tolerances are for managing degeneracies.
   double Tol;
   double Tol2;
 
@@ -395,106 +489,117 @@ struct VPolyhedron
   bool RecomputeCircumFlower;
   double CircumFlower2;
 
-  // The polyhedron is initialized with Initialize().
+  // After instantiation, make sure to initialize the polyhedron with
+  // Initialize().
   VPolyhedron()
     : PtId(-1)
     , X{ 0, 0, 0 }
-    , R2(0)
     , RecomputeCircumFlower(true)
     , CircumFlower2(0.0)
   {
-    this->Points.reserve(128);
-    this->InsertedEdgePoints.reserve(128);
-    this->Faces.reserve(128);
+    // Preallocate some space
+    this->Points.reserve(256);
+    this->Faces.reserve(256);
+    this->FacePoints.reserve(2048);
+    this->InProcessPoints.reserve(256);
+    this->InProcessFaces.reserve(256);
+    this->DeletedPoints.Reserve(256);
+    this->DeletedFaces.Reserve(256);
   }
 
-  // Empty out the polyhedron.
+  // Empty out the polyhedron: clear memory but leave allocation
+  // intact.
   void Clear()
   {
-    // Empty out the points and faces
+    this->NumPts = 0;
     this->Points.clear();
-    this->Faces.clear();
     this->NumFaces = 0;
+    this->Faces.clear();
+    this->FacePoints.clear();
+    this->DeletedPoints.Clear();
+    this->DeletedFaces.Clear();
   }
 
-  // Update the generating point position and id.
-  void Update(vtkIdType genPtId, const double genPt[3])
+  // Create the initial Voronoi polyhedron based on the given
+  // bounding box (xMin,xMax,yMin,yMax,zMin,zMax). This creates
+  // eight points and six faces. Also initialize the associated
+  // data structures and parameters in preparation for clipping.
+  void Initialize(vtkIdType genPtId, const double genPt[3], double bds[6])
   {
+    // Empty out the points and faces
+    this->Clear();
+
+    // Update the generating point position and id.
     this->PtId = genPtId;
     this->X[0] = genPt[0];
     this->X[1] = genPt[1];
     this->X[2] = genPt[2];
 
-    this->RecomputeCircumFlower = true;
-  }
-
-  // Create the initial Voronoi polyhedron based on the given
-  // bounding box (xMin,xMax,yMin,yMax,zMin,zMax). This creates
-  // eight points and six faces.
-  void Initialize(double bds[6])
-  {
-    // Empty out the points and faces
-    this->Clear();
-
-    // Add the eight points of the initial bounding polyhedron (box). Also
-    // add the three faces that intersect at each point. These three faces
-    // are the bounding polyhedron faces (hence their negated value).
+    // Add the eight points of the initial bounding polyhedron (box).
     this->AddNewPoint(bds[0], bds[2], bds[4]); // point 0
-    this->SetPointFaces(0, -1, -3, -5);
     this->AddNewPoint(bds[1], bds[2], bds[4]); // point 1
-    this->SetPointFaces(1, -2, -3, -5);
     this->AddNewPoint(bds[0], bds[3], bds[4]); // point 2
-    this->SetPointFaces(2, -1, -4, -5);
     this->AddNewPoint(bds[1], bds[3], bds[4]); // point 3
-    this->SetPointFaces(3, -2, -4, -5);
     this->AddNewPoint(bds[0], bds[2], bds[5]); // point 4
-    this->SetPointFaces(4, -1, -3, -6);
     this->AddNewPoint(bds[1], bds[2], bds[5]); // point 5
-    this->SetPointFaces(5, -2, -3, -6);
     this->AddNewPoint(bds[0], bds[3], bds[5]); // point 6
-    this->SetPointFaces(6, -1, -4, -6);
     this->AddNewPoint(bds[1], bds[3], bds[5]); // point 7
-    this->SetPointFaces(7, -2, -4, -6);
 
     // Add the six outside faces of the initial boundng polyhedron
     // (box). Note that the "neighboring" points are outside of the bounding
     // box (indicated by <0 values), representing the infinite space bounding
     // the Voroni cell.
-    this->AddNewFace(4, -1); // face 0 of the polyhedron, marked as -1
-    this->AddFacePoint(0);
-    this->AddFacePoint(4);
-    this->AddFacePoint(6);
-    this->AddFacePoint(2);
+    int faceId = this->AddNewFace(4, -1); // face 0 of the polyhedron, marked as -1
+    VFace* face = this->GetFace(faceId);
+    this->AddFacePoint(face,0);
+    this->AddFacePoint(face,4);
+    this->AddFacePoint(face,6);
+    this->AddFacePoint(face,2);
 
-    this->AddNewFace(4, -2); // face 1
-    this->AddFacePoint(1);
-    this->AddFacePoint(3);
-    this->AddFacePoint(7);
-    this->AddFacePoint(5);
+    faceId = this->AddNewFace(4, -2); // face 1
+    face = this->GetFace(faceId);
+    this->AddFacePoint(face,1);
+    this->AddFacePoint(face,3);
+    this->AddFacePoint(face,7);
+    this->AddFacePoint(face,5);
 
-    this->AddNewFace(4, -3); // face 2
-    this->AddFacePoint(0);
-    this->AddFacePoint(1);
-    this->AddFacePoint(5);
-    this->AddFacePoint(4);
+    faceId = this->AddNewFace(4, -3); // face 2
+    face = this->GetFace(faceId);
+    this->AddFacePoint(face,0);
+    this->AddFacePoint(face,1);
+    this->AddFacePoint(face,5);
+    this->AddFacePoint(face,4);
 
-    this->AddNewFace(4, -4); // face 3
-    this->AddFacePoint(2);
-    this->AddFacePoint(6);
-    this->AddFacePoint(7);
-    this->AddFacePoint(3);
+    faceId = this->AddNewFace(4, -4); // face 3
+    face = this->GetFace(faceId);
+    this->AddFacePoint(face,2);
+    this->AddFacePoint(face,6);
+    this->AddFacePoint(face,7);
+    this->AddFacePoint(face,3);
 
-    this->AddNewFace(4, -5); // face 4
-    this->AddFacePoint(0);
-    this->AddFacePoint(2);
-    this->AddFacePoint(3);
-    this->AddFacePoint(1);
+    faceId = this->AddNewFace(4, -5); // face 4
+    face = this->GetFace(faceId);
+    this->AddFacePoint(face,0);
+    this->AddFacePoint(face,2);
+    this->AddFacePoint(face,3);
+    this->AddFacePoint(face,1);
 
-    this->AddNewFace(4, -6); // face 5
-    this->AddFacePoint(4);
-    this->AddFacePoint(5);
-    this->AddFacePoint(7);
-    this->AddFacePoint(6);
+    faceId = this->AddNewFace(4, -6); // face 5
+    face = this->GetFace(faceId);
+    this->AddFacePoint(face,4);
+    this->AddFacePoint(face,5);
+    this->AddFacePoint(face,7);
+    this->AddFacePoint(face,6);
+
+    // Now update the faces connected to the the eight initial points.
+    this->SetPointFaces(0, 0, 2, 4);
+    this->SetPointFaces(1, 1, 2, 4);
+    this->SetPointFaces(2, 0, 3, 4);
+    this->SetPointFaces(3, 1, 3, 4);
+    this->SetPointFaces(4, 0, 2, 5);
+    this->SetPointFaces(5, 1, 2, 5);
+    this->SetPointFaces(6, 0, 3, 5);
+    this->SetPointFaces(7, 1, 3, 5);
 
     // The initial tolerance is determined during the first half-space clip.
     // Here we indicate that the tolerance is uninitialized.
@@ -503,16 +608,7 @@ struct VPolyhedron
     // This is used to prevent recomputing the circumflower unless
     // absolutely necessary.
     this->RecomputeCircumFlower = true;
-    this->CircumFlower2 = 0.0;
-  }
-
-  // Copy tolerancing information from the sister VPolyhedron. The tolerance
-  // is initially determined from the first half space clip of the bounding
-  // box, and then is used until the hull is completed.
-  void CopyTolerance(const VPolyhedron* vpoly)
-  {
-    this->Tol = vpoly->Tol;
-    this->Tol2 = vpoly->Tol2;
+    this->CircumFlower2 = VTK_FLOAT_MAX;
   }
 
   // Add a new point to this polyhedron. It also computes the Voronoi
@@ -520,21 +616,55 @@ struct VPolyhedron
   // in the points array).
   vtkIdType AddNewPoint(double x, double y, double z)
   {
-    vtkIdType id = this->Points.size();
-    this->Points.emplace_back(x, y, z);
-    this->Points.back().R2 = vtkMath::Distance2BetweenPoints(this->Points.back().X, this->X);
+    vtkIdType id;
+    // If there are no empty slots in the points array, then allocate a new point.
+    if ( this->DeletedPoints.IsEmpty() )
+    {
+      id = this->Points.size();
+      this->Points.emplace_back(VPoint(x, y, z));
+      this->Points.back().R2 = vtkMath::Distance2BetweenPoints(this->Points.back().X, this->X);
+    }
+    else //otherwise, replace a previously deleted point and reuse its memory.
+    {
+      id = this->DeletedPoints.Pop();
+      this->Points[id].Replace(x,y,z);
+      this->Points[id].R2 = vtkMath::Distance2BetweenPoints(this->Points[id].X, this->X);
+    }
+
+    this->NumPts++;
     return id;
   }
   vtkIdType AddNewPoint(double x[3]) { return this->AddNewPoint(x[0], x[1], x[2]); }
 
-  // Copy a point from an input polyhedron to this output polyhedron.  Return
-  // the new id of the point in the output polyhedron points list. Do not
-  // recompute (i.e., reuse) the Voronoi flower petal radius.
-  vtkIdType CopyPoint(PointsArray& inPts, vtkIdType inId)
+  // Delete a point from the polyhedron
+  void DeletePoint(vtkIdType ptId)
   {
-    vtkIdType id = this->Points.size();
-    this->Points.emplace_back(inPts[inId]);
-    return id;
+    // The circumflower may need recomputing.
+    if ( (4*this->Points[ptId].R2) >= this->CircumFlower2 )
+    {
+      this->RecomputeCircumFlower = true;
+    }
+
+    this->DeletedPoints.Push(ptId);
+    this->Points[ptId].Status = Deleted;
+    this->NumPts--;
+  }
+
+  // Allocate (or reuse space) for the face point ids list.
+  void AllocatePointIds(int npts, VFace& face)
+  {
+    face.NumPts = npts;
+    face.InsertPos = 0;
+
+    // See if allocation is necessary. Otherwise use previous.
+    if ( npts > face.AllocSize )
+    {
+      int size = ( npts > MIN_POINTIDS_ALLOC ? npts : MIN_POINTIDS_ALLOC);
+      vtkIdType offset = this->FacePoints.size();
+      this->FacePoints.insert(this->FacePoints.end(),size,(-1));
+      face.AllocSize = size;
+      face.Points = offset;
+    }
   }
 
   // Each point of the polyhedron is created by the intersection of three
@@ -542,7 +672,7 @@ struct VPolyhedron
   // generators). Note that in degenerate situations, more than three faces
   // may join at a point, in which case a special value indicates a
   // degenerate point.
-  // Specify the three faces which produced the given point.
+  // Specify the three faces (via face id) which produced the given point.
   void SetPointFaces(vtkIdType pId, vtkIdType f0, vtkIdType f1, vtkIdType f2)
   {
     this->Points[pId].Faces[0] = f0;
@@ -552,46 +682,245 @@ struct VPolyhedron
 
   // Add a new face to the list of polyhedron faces. Provide the number of
   // faces defining the face, plus the associated neighbor point id which
-  // generates the Voronoi face. Return an offset into the faces array so
-  // that the number of points in the face can be updated if necessary.
-  vtkIdType AddNewFace(vtkIdType npts, vtkIdType neiPtId)
+  // generates the Voronoi face. Return a face id so that the face can be
+  // further updated is necessary (e.g., update the number of points and
+  // point ids).
+  int AddNewFace(vtkIdType npts, vtkIdType neiPtId)
   {
-    vtkIdType offset = this->Faces.size();
-    this->Faces.emplace_back(npts);
-    this->Faces.emplace_back(neiPtId);
+    vtkIdType id;
+    // If there are no empty slots in the faces array, than allocate a new face.
+    if ( this->DeletedFaces.IsEmpty() )
+    {
+      id = this->Faces.size();
+      this->Faces.emplace_back(VFace(neiPtId));
+      this->AllocatePointIds(npts,this->Faces.back());
+    }
+    else
+    {
+      id = this->DeletedFaces.Pop();
+      this->Faces[id].Replace(neiPtId);
+      this->AllocatePointIds(npts,this->Faces[id]);
+    }
+
     this->NumFaces++;
-    return offset;
+    return id;
+  }
+
+  // Return a pointer to the face indicated by faceId.
+  VFace* GetFace(int faceId)
+  {
+    return &(this->Faces[faceId]);
   }
 
   // Add a point id defining the current face. This method is called
   // after AddNewFace().
-  void AddFacePoint(vtkIdType ptId) { this->Faces.emplace_back(ptId); }
-
-  // Update the number of points in the current face. Provide the offset
-  // into the current face (from AddNewFace()).
-  void UpdateFaceCount(vtkIdType offset, vtkIdType npts) { this->Faces[offset] = npts; }
-
-  // Prepare to add a batch of N points.
-  vtkIdType AddNFacePoints(vtkIdType batchSize)
+  void AddFacePoint(VFace* face, vtkIdType ptId)
   {
-    vtkIdType offset = this->Faces.size();
-    this->Faces.resize(offset + batchSize);
-    return offset;
+    this->FacePoints[face->Points + face->InsertPos++] = ptId;
   }
 
-  // Add a point to previously allocated batch of N points. The loop index
-  // loopIdx must be < batchSize.
-  void AddNthFacePoint(vtkIdType offset, vtkIdType loopIdx, vtkIdType ptId)
+  // Add the nth point id defining the current face. This method is called
+  // after AddNewFace().
+  void AddNthFacePoint(VFace* face, int idx, vtkIdType ptId)
   {
-    this->Faces[offset + loopIdx] = ptId;
+    this->FacePoints[face->Points + idx] = ptId;
+  }
+
+  // Return the nth point id defining the current face.
+  int GetFacePoint(VFace* face, int ptNum)
+  {
+    return this->FacePoints[face->Points + ptNum];
+  }
+
+  // Replace the point ids of the specified face with a new set of ids.  This
+  // rebuilds the face. The reason that we rebuild in-place versus creating a
+  // new face is that we don't want to change the face id (since the Points
+  // refer to faces by id).
+  void RebuildFacePoints(VFace* face, FaceScratchArray& idsBuffer)
+  {
+    // Make sure space has been allocated for rebuilt point ids.
+    int npts = idsBuffer.size();
+    if ( npts > face->AllocSize )
+    {
+      // Need to realloc space for point ids.
+      this->AllocatePointIds(npts,*face);
+    }
+
+    // Copy buffer into face point ids.
+    for ( face->InsertPos=0; face->InsertPos < npts; ++face->InsertPos )
+    {
+      this->FacePoints[face->Points + face->InsertPos] = idsBuffer[face->InsertPos];
+    }
+    face->NumPts = npts;
+  }
+
+  // After a face clipping operation, characterize the face, and provide
+  // information for subsequent processing. The method returns the number of
+  // edge intersections; i.e.returns ==0 if the face should be deleted (all
+  // points outside of the clip plane); returns ==2 if a convex clip is to be
+  // performed; and >2 if a degenerate, non-convex clip is identified. In
+  // most situations, convex clips are performed, and the method arguments
+  // startIdx and numKeptPts are returned (identifying the points of the face
+  // which are interior to the clip). When a non-convex clip is identified,
+  // special treatment is necessary to address numerical degeneracies. (Note:
+  // faces are never entirely inside the clip half space because they have
+  // been tagged as InProcess, meaning they are attached to an outside
+  // point.)
+  int EvaluateFace(VFace* face, int& startIdx, int& numKeptPts)
+  {
+    startIdx = numKeptPts = 0;
+    int npts=face->NumPts, numEdgeInts=0;
+    int i, ip, p0, p1;
+    double val0, val1;
+
+    for ( int i=0; i < npts; ++i )
+    {
+      p0 = this->GetFacePoint(face,i);
+      ip = ((i + 1) == npts ? 0 : (i + 1));
+      p1 = this->GetFacePoint(face,ip);
+
+      val0 = this->Points[p0].Val;
+      val1 = this->Points[p1].Val;
+
+      if ( val0 <= 0.0 )
+      {
+        numKeptPts++;
+      }
+
+      if (val0 > 0 && val1 <= 0)
+      {
+        numEdgeInts++;
+        startIdx = i;
+      }
+      else if (val0 <= 0 && val1 > 0)
+      {
+        numEdgeInts++;
+      }
+    }
+
+    return numEdgeInts;
+  }
+
+  // Delete a face from the polyhedron. To avoid memory thrashing (i.e.,
+  // avoid new/delete), the face is simply marked deleted, and the deleted
+  // face (and associated memory) will be reused in the future.
+  void DeleteFace(int faceId)
+  {
+    this->DeletedFaces.Push(faceId);
+    this->Faces[faceId].Status = Deleted;
+    this->NumFaces--;
+  }
+
+  // Given two point ids that form the edge of a polyhedron face, intersect
+  // the edge to produce a new intersection point. The id of the intersection
+  // point is returned.
+  int IntersectFaceEdge(int faceId, int p0, int p1)
+  {
+    // See if a previous edge intersection has been found when processing
+    // another face. Use direct linear search for small numbers of edge
+    // points.
+    int pid;
+    bool found = false;
+    EdgeTuple et(p0, p1);
+    if (this->InsertedEdgePoints.size() < 12)
+    {
+      for (auto& ep : this->InsertedEdgePoints)
+      {
+        if (ep == et)
+        {
+          pid = ep.Id;
+          ep.Faces[1] = faceId; // this is the second face using the edge
+          found = true;
+          break;
+        }
+      }
+    } // small set search
+    else
+    {
+      // Use std::find for larger sets
+      InsertedEdgePointsArray::iterator insItr =
+        std::find(this->InsertedEdgePoints.begin(), this->InsertedEdgePoints.end(), et);
+      if (insItr != this->InsertedEdgePoints.end())
+      {
+        pid = insItr->Id;
+        insItr->Faces[1] =  faceId; // this is the second face using the edge
+        found = true;
+      }
+    } // large edge intersection set search
+
+    if (!found) // Intersect the edge and create a new point.
+    {
+      double x[3];
+      double val0 = this->Points[p0].Val;
+      double val1 = this->Points[p1].Val;
+      double t = -val0 / (val1 - val0);
+      x[0] = this->Points[p0].X[0] + t * (this->Points[p1].X[0] - this->Points[p0].X[0]);
+      x[1] = this->Points[p0].X[1] + t * (this->Points[p1].X[1] - this->Points[p0].X[1]);
+      x[2] = this->Points[p0].X[2] + t * (this->Points[p1].X[2] - this->Points[p0].X[2]);
+      pid = this->AddNewPoint(x);
+      this->InsertedEdgePoints.emplace_back(p0, p1);
+      this->InsertedEdgePoints.back().Id = pid;
+      this->InsertedEdgePoints.back().Faces[0] = faceId; // first face using this edge
+    }
+
+    return pid;
+  } //IntersectFaceEdge
+
+  // Rebuild a convex, intersected face after a clipping operation. The
+  // parameters startIdx and numKeptPts define a portion of the face loop
+  // (i.e., the points that form the face) that, together with the two new
+  // clip points, form the rebuilt, modified face. This method should only
+  // be invoked on convex faces with exactly two edge intersections.
+  void RebuildFace(int faceId, int startIdx, int numKeptPts)
+  {
+    // Modify this face's connectivity list (point ids) to include the two
+    // new clipping intersection points, and include all interior
+    // (non-clipped) points.
+    VFace* face = this->GetFace(faceId);
+    int npts = face->NumPts;
+    this->FaceIdsBuffer.clear();
+
+    // Intersect the first edge to create a new point.
+    int p0 = this->GetFacePoint(face,startIdx);
+    int ip = ((startIdx + 1) == npts ? 0 : (startIdx + 1));
+    int p1 = this->GetFacePoint(face,ip);
+    int pid = this->IntersectFaceEdge(faceId,p0,p1);
+    this->FaceIdsBuffer.emplace_back(pid);
+
+    // Add the existing interior points
+    this->FaceIdsBuffer.emplace_back(p1);
+    for (int i=2; i <= numKeptPts; ++i)
+    {
+      ip = (startIdx + i) % npts;
+      p1 = this->GetFacePoint(face,ip);
+      this->FaceIdsBuffer.emplace_back(p1);
+    }
+
+    // Intersect the second edge to create a new point.
+    p0 = p1;
+    ip = (startIdx + numKeptPts + 1) % npts;
+    p1 = this->GetFacePoint(face,ip);
+    pid = this->IntersectFaceEdge(faceId,p0,p1);
+    this->FaceIdsBuffer.emplace_back(pid);
+
+    // Copy the list of point ids from the face ids buffer into the current
+    // face points ids.
+    this->RebuildFacePoints(face,this->FaceIdsBuffer);
+  }
+
+  // Evaluate the 3D plane equation for a given point x. Normal n is expected
+  // to be a unit normal to the plane; o is a plane origin (i.e., point on
+  // the plane).
+  double EvaluatePlane(double x[3], double o[3], double n[3])
+  {
+    return (((x[0] - o[0]) * n[0]) + ((x[1] - o[1]) * n[1]) + ((x[2] - o[2]) * n[2]));
   }
 
   // Intersect this Voronoi polyhedron with the plane defined by an origin
   // and unit normal. The Voronoi neighbor point id associated with this
   // plane must also be provided. The result of the operation is placed
   // into a new Voronoi polyhedron.
-  bool IntersectWithPlane(
-    double origin[3], double normal[3], vtkIdType neiPtId, VPolyhedron* outPoly)
+  bool IntersectWithPlane(double origin[3], double normal[3], vtkIdType neiPtId)
   {
     // Check to see if a tolerance has been determined. The first clip plane
     // (i.e., the first time this method is invoked for the current
@@ -606,168 +935,88 @@ struct VPolyhedron
       this->Tol2 = this->Tol * this->Tol;
     }
 
+    // Setup the processing of intersected points and faces.
+    this->InProcessPoints.clear();
+    this->InProcessFaces.clear();
+
     // Begin by evaluating all the polyhedron points against the plane.  If
     // all points are "inside" (<=0 based on the tolerance) then there is no
-    // intersection.
+    // intersection. Also identify the points and faces that will be subsequently
+    // processed.
     double val;
-    bool intersects = false;
-    for (auto& pt : this->Points)
+    bool intersection = false;
+    for (int ptId=0; ptId < this->Points.size(); ++ptId)
     {
-      val = vtkPlane::Evaluate(normal, origin, pt.X);
-      val = ((-this->Tol <= val && val <= this->Tol) ? 0.0 : val);
-      if (val > 0)
+      VPoint& point = this->Points[ptId];
+      if ( point.Status == Valid )
       {
-        intersects = true;
-      }
-      pt.Val = val;
+        val = this->EvaluatePlane(point.X, origin, normal);
+        val = ((-this->Tol <= val && val <= this->Tol) ? 0.0 : val);
+        point.Val = val;
+        if (val > 0)
+        {
+          intersection = true;
+          this->InProcessPoints.AddPoint(ptId);
+          this->InProcessFaces.AddFace(point.Faces[0],this->Faces);
+          this->InProcessFaces.AddFace(point.Faces[1],this->Faces);
+          this->InProcessFaces.AddFace(point.Faces[2],this->Faces);
+        }
+      } // only process valid points
     }
-    if (!intersects)
+    if ( !intersection )
     {
       return false;
     }
 
     // An intersection has occurred. Prepare this polyhedron for further
-    // processing, as well as the output polyhedron.
-    this->InsertedPoints.resize(this->Points.size());
-    std::fill_n(this->InsertedPoints.begin(), this->Points.size(), (-1));
+    // processing. Initialize the array containing edge intersections.
     this->InsertedEdgePoints.clear();
-    outPoly->Clear();
 
-    // Now process the faces that compose the current polyhedron. Output
-    // points and faces to the output polyhedron.
-    vtkIdType* faces = this->Faces.data();
-    vtkIdType npts, *pids, neiId;
-    vtkIdType offset = 0, fOffset;
-    while (offset < this->Faces.size())
+    // Process those faces which are connected to a clipped point.
+    for ( auto& faceId : this->InProcessFaces )
     {
-      vtkIdType* face = faces + offset;
-      npts = face[0];
-      neiId = face[1];
-      pids = face + 2;
-
-      // Process the current face. Points in face with Val<=0 are retained.
-      // Edges that intersect the plane produce new points. These new points
-      // are gathered into a loop to produce one new face.
-      vtkIdType i, v0, v1, pid, numNewPts = 0;
-      double val0, val1, t, x[3];
-      for (i = 0; i < npts; ++i)
+      VFace* face = this->GetFace(faceId);
+      // There may be repeats in the InProcessFaces list. Skip a
+      // face if already processed.
+      if ( face->Status != InProcess )
       {
-        v0 = pids[i];
-        v1 = pids[(((i + 1) == npts) ? 0 : (i + 1))];
+        continue;
+      }
 
-        val0 = this->Points[v0].Val;
-        val1 = this->Points[v1].Val;
-
-        // If the plane evaluated value is <=0, add the exisiting point to a
-        // new face.
-        if (val0 <= 0.0)
-        {
-          // See if this point has been copied previously. If not, insert it.
-          if ((pid = this->InsertedPoints[v0]) < 0)
-          {
-            pid = outPoly->CopyPoint(this->Points, v0);
-            this->InsertedPoints[v0] = pid;
-          }
-          // Create a new face if necessary
-          if (!numNewPts)
-          {
-            fOffset = outPoly->AddNewFace(0, neiId);
-          }
-          // Add the point to the current face.
-          outPoly->AddFacePoint(pid);
-          numNewPts++;
-        } // copying point
-
-        // If the point is being clipped away, see if it's a maximal point.
-        // If it is, then the circumflower should be recomputed.
-        else if ( this->Points[v0].R2 >= this->CircumFlower2 )
-        {
-          this->RecomputeCircumFlower = true;
-        }
-
-        // Now check to see if there is a face edge intersection. If so, create
-        // a new point if not already created.
-        if ((val0 <= 0.0 && val1 > 0.0) || (val0 > 0.0 && val1 <= 0.0))
-        {
-          bool found = false;
-          pid = -1;
-          EdgeTuple et(v0, v1);
-          if (this->InsertedEdgePoints.size() < 9)
-          {
-            // Direct linear scan for small sets
-            for (auto& ep : this->InsertedEdgePoints)
-            {
-              if (ep == et)
-              {
-                pid = ep.Id;
-                ep.Faces[1] = neiId; // second face
-                found = true;
-                break;
-              }
-            }
-          } // small set search
-          else
-          {
-            // Use std::find for larger sets
-            InsertedEdgePointsArray::iterator insItr =
-              std::find(this->InsertedEdgePoints.begin(), this->InsertedEdgePoints.end(), et);
-            if (insItr != this->InsertedEdgePoints.end())
-            {
-              pid = insItr->Id;
-              insItr->Faces[1] = neiId; // second face
-              found = true;
-            }
-          } // large set search
-
-          if (!found) // Intersect the edge
-          {
-            t = -val0 / (val1 - val0);
-            x[0] = this->Points[v0].X[0] + t * (this->Points[v1].X[0] - this->Points[v0].X[0]);
-            x[1] = this->Points[v0].X[1] + t * (this->Points[v1].X[1] - this->Points[v0].X[1]);
-            x[2] = this->Points[v0].X[2] + t * (this->Points[v1].X[2] - this->Points[v0].X[2]);
-            pid = outPoly->AddNewPoint(x);
-            this->InsertedEdgePoints.emplace_back(v0, v1);
-            this->InsertedEdgePoints.back().Id = pid;
-            this->InsertedEdgePoints.back().Faces[0] = neiId; // first face
-          }
-
-          // Create a new face if necessary
-          if (!numNewPts)
-          {
-            fOffset = outPoly->AddNewFace(0, neiId);
-          }
-          outPoly->AddFacePoint(pid);
-          numNewPts++;
-        } // Create a new face intersection point
-      }   // for all points and edges in this face
-
-      // See whether the face was copied, or clipped. If so, a new face was created.
-      // If not, this face was clipped away.
-      if (numNewPts > 0)
+      int startIdx, numKeptPts;
+      int numInts = this->EvaluateFace(face,startIdx,numKeptPts);
+      if ( numInts <= 0 )
       {
-        outPoly->UpdateFaceCount(fOffset, numNewPts);
+        // All points of this face are outside
+        this->DeleteFace(faceId);
+      }
+      else if ( numInts == 2 )
+      {
+        // Face is partially clipped, and the clip is convex
+        this->RebuildFace(faceId,startIdx,numKeptPts);
+        face->Status = Valid;
       }
       else
       {
-        this->NumFaces--; // this face entirely removed / clipped away
+        // Face has non-convex clip (numerical degeneracy)
+        cout << "More than two edge intersections: " << numInts << "\n";
+        vtkNew<vtkPolyData> pd;
+        this->ProduceFacePolyData(pd,face);
       }
+    } // for all candidate InProcess faces
 
-      // Advance to the next face
-      offset += (npts + 2);
-    } // while processing faces
-
-    // All the faces have been clipped by the plane. We've gathered all of
-    // the intersection points. These now must be circumferentially ordered
-    // to create a final capping polygon. Fortunately, the polygon is convex,
-    // so the ordering (i.e., assigning of loop index/order) can be performed
-    // by counting the number of points on one side of the polygon fan
-    // diagonals. (This cute method works well for small number of vertices
-    // in the capping polygon--no sqrt nor atan functions, nor angle
+    // Now build the new capping polygon from the edge / clipping plane
+    // intersections.  All the intersection points must be circumferentially
+    // ordered to create a final capping polygon. Fortunately, the polygon is
+    // convex, so the ordering (i.e., assigning of loop index/order) can be
+    // performed by counting the number of points on one side of the polygon
+    // fan diagonals. (This cute method works well for small number of
+    // vertices in the capping polygon--no sqrt nor atan functions, nor angle
     // sort. However, for large numbers of points, which is rare, the method
-    // will not scale well and may require an alternative method.
+    // will not scale well and may require an alternative method.)
 
     // The number of vertices forming the capping polygon.
-    npts = this->InsertedEdgePoints.size();
+    int npts = this->InsertedEdgePoints.size();
     if (npts < 3)
     {
       cout << "Degenerate loop with: (" << this->PtId << "," << npts << ") verts\n";
@@ -777,12 +1026,13 @@ struct VPolyhedron
     // The fan pivot point, assigned loop index 0. All diagonals across the
     // capping polygon start from the pivot point.
     this->InsertedEdgePoints[0].LoopIdx = 0;
-    double* xO = outPoly->Points[this->InsertedEdgePoints[0].Id].X;
+    double* xO = this->Points[this->InsertedEdgePoints[0].Id].X;
 
     // Now create lines between the pivot point and other points in the
     // capping polygon. These lines define separation planes orthogonal to
     // the clipped polygon. By counting the number of points on one side of
-    // the separation plane, we can assign a loop index value.
+    // the separation plane, we can assign a loop index value. Exit early
+    // if we only have 3 points (a triangle), as the order is trivial (0,1,2).
     if (npts == 3)
     {
       this->InsertedEdgePoints[1].LoopIdx = 1;
@@ -794,7 +1044,7 @@ struct VPolyhedron
       for (vtkIdType i = 1; i < npts; ++i)
       {
         // Compute the separation plane.
-        double* x = outPoly->Points[this->InsertedEdgePoints[i].Id].X;
+        double* x = this->Points[this->InsertedEdgePoints[i].Id].X;
         xxO[0] = x[0] - xO[0];
         xxO[1] = x[1] - xO[1];
         xxO[2] = x[2] - xO[2];
@@ -803,15 +1053,15 @@ struct VPolyhedron
         // Now evaluate all other points against the separation plane. We
         // don't worry about normalizing the separation plane normal because
         // we just counting values >0.
-        vtkIdType idx = 1; // the index is one to begin with.
-        for (vtkIdType j = 1; j < npts; ++j)
+        int idx = 1; // the index is one to begin with.
+        for (int j = 1; j < npts; ++j)
         {
           if (i == j)
           {
             continue;
           }
-          double* x = outPoly->Points[this->InsertedEdgePoints[j].Id].X;
-          if (vtkPlane::Evaluate(sepN, xO, x) > 0)
+          double* x = this->Points[this->InsertedEdgePoints[j].Id].X;
+          if (this->EvaluatePlane(x, xO, sepN) > 0)
           {
             idx++;
           }
@@ -824,17 +1074,121 @@ struct VPolyhedron
 
     // Finally, create a new face (the capping polygon) with the points
     // inserted in the correct order (using the loop index).
-    outPoly->AddNewFace(npts, neiPtId);
-    offset = outPoly->AddNFacePoints(npts);
-    for (vtkIdType i = 0; i < npts; ++i)
+    int newFaceId = this->AddNewFace(npts, neiPtId);
+    VFace* newFace = this->GetFace(newFaceId);
+    for (int i = 0; i < npts; ++i)
     {
-      outPoly->AddNthFacePoint(
-        offset, this->InsertedEdgePoints[i].LoopIdx, this->InsertedEdgePoints[i].Id);
-      outPoly->SetPointFaces(this->InsertedEdgePoints[i].Id, this->InsertedEdgePoints[i].Faces[0],
-        this->InsertedEdgePoints[i].Faces[1], neiPtId);
+      this->AddNthFacePoint(newFace, this->InsertedEdgePoints[i].LoopIdx, this->InsertedEdgePoints[i].Id);
+      this->SetPointFaces(this->InsertedEdgePoints[i].Id, this->InsertedEdgePoints[i].Faces[0],
+                          this->InsertedEdgePoints[i].Faces[1], newFaceId);
+    }
+
+    // Clean up, and delete the clipped points. The deletion process is deferred to the
+    // end of the clipping process so we don't replace a point (memory recovery) while
+    // in the middle of processing.
+    for ( auto& ptId : this->InProcessPoints )
+    {
+      this->DeletePoint(ptId);
     }
 
     return true;
+  }
+
+  // Renumber (i.e., map via PtMap) points so that their ids are contiguous with no
+  // gaps between ids.
+  void MapPoints()
+  {
+    // Renumber the output points. Note that associated Faces should use the
+    // PtMap id to ensure the the point connectivity ids are contiguous.
+    vtkIdType id = 0;
+    for (auto &pitr : this->Points)
+    {
+      if ( pitr.Status == Valid )
+      {
+        pitr.PtMap = id++;
+      }
+    }
+  }
+
+  // Produce a vtkPolyData from the current polyhedron. This is for debugging
+  // purposes. This method assumes that MapPoints() has been called.
+  void ProduceFacePolyData(vtkPolyData* pd, VFace* face)
+  {
+    // Grab some face information
+    int npts = face->NumPts;
+
+    // We'll produce a single (face) polygon, points, and scalars from
+    // the current evaluation of the clip plane.
+
+    // Produce the points
+    vtkNew<vtkPoints> points;
+    points->SetDataTypeToDouble();
+    points->SetNumberOfPoints(npts);
+    for (int i=0; i<npts; ++i)
+    {
+      int ptId = this->GetFacePoint(face,i);
+      auto& pitr = this->Points[ptId];
+      points->SetPoint(i,pitr.X);
+    }
+
+    // Produce the scalars
+    vtkNew<vtkDoubleArray> faceVals;
+    faceVals->SetNumberOfTuples(npts);
+    for (int i=0; i<npts; ++i)
+    {
+      int ptId = this->GetFacePoint(face,i);
+      auto& pitr = this->Points[ptId];
+      faceVals->SetTuple1(i,pitr.Val);
+    }
+
+    // Produce the face
+    vtkNew<vtkCellArray> faces;
+    faces->InsertNextCell(npts);
+    for (auto i=0; i < npts; ++i)
+    {
+      faces->InsertCellPoint(i);
+    }
+
+    pd->SetPoints(points);
+    pd->SetPolys(faces);
+    pd->GetPointData()->SetScalars(faceVals);
+  }
+
+  // Produce a vtkPolyData from the current polyhedron. This is for debugging.
+  // This method assumes that MapPoints() has been called.
+  void ProducePolyData(vtkPolyData* pd)
+  {
+    // Produce the points
+    vtkNew<vtkPoints> points;
+    points->SetDataTypeToDouble();
+    points->SetNumberOfPoints(this->NumPts);
+    for (auto &pitr : this->Points)
+    {
+      if ( pitr.Status == Valid )
+      {
+        points->SetPoint(pitr.PtMap,pitr.X);
+      }
+    }
+    assert (points->GetNumberOfPoints() == this->NumPts);
+
+    // Produce the faces
+    vtkNew<vtkCellArray> faces;
+    for (auto &fitr : this->Faces)
+    {
+      if ( fitr.Status == Valid )
+      {
+        faces->InsertNextCell(fitr.NumPts);
+        for (auto i=0; i < fitr.NumPts; ++i)
+        {
+          vtkIdType pid = this->GetFacePoint(&fitr,i);
+          faces->InsertCellPoint(this->Points[pid].PtMap);
+        }
+      }
+    }
+    assert (faces->GetNumberOfCells() == this->NumFaces);
+
+    pd->SetPoints(points);
+    pd->SetPolys(faces);
   }
 
   // See VHull documentation.
@@ -847,46 +1201,45 @@ struct VPolyhedron
 
     // Recall that we are processing only valid labels
     int labelVal = this->RegionIds->GetValue(ptId);
-
-    // Loop over faces, classify associated spokes
-    vtkIdType* faces = this->Faces.data();
-    vtkIdType offset = 0;
     numSpokes = 0;
-    while (offset < this->Faces.size())
+
+    // Loop over all valid faces
+    for ( auto& fitr : this->Faces )
     {
-      vtkIdType* face = faces + offset;
-      vtkIdType npts = face[0];
-      vtkIdType neiId = face[1];
-
-      // Classify the spoke - this information is very useful for later
-      // processing, e.g., identifying face primitives to output.
-      // Recall that (ptId,labelVal) are a defined, non-negative label.
-      unsigned char spokeClass = Spoke::SKIP_SPOKE;
-      if ( neiId < 0)
+      if ( fitr.Status == Valid )
       {
-        if ( bCapping )
-        {
-          spokeClass = Spoke::BOUNDARY_CAP;
-        }
-      }
-      else //neiId >= 0
-      {
-        int neiVal = this->RegionIds->GetValue(neiId);
-        if ( bCapping && neiVal < 0)
-        {
-          spokeClass = Spoke::BOUNDARY_CAP;
-        }
-        else if ( labelVal != neiVal &&
-                  (ptId < neiId || !lMap->IsLabelValue(neiVal)) )
-        {
-          spokeClass = Spoke::REGION_BOUNDARY;
-        }
-      }
+        vtkIdType npts = fitr.NumPts;
+        vtkIdType neiId = fitr.NeiId;
 
-      // Create the spoke and add it the spokes vector
-      spokes.emplace_back(Spoke(neiId, spokeClass));
-      offset += (npts + 2);
-      ++numSpokes;
+        // Classify the spoke - this information is very useful for later
+        // processing, e.g., identifying face primitives to output.
+        // Recall that (ptId,labelVal) are a defined, non-negative label.
+        unsigned char spokeClass = Spoke::SKIP_SPOKE;
+        if ( neiId < 0)
+        {
+          if ( bCapping )
+          {
+            spokeClass = Spoke::BOUNDARY_CAP;
+          }
+        }
+        else //neiId >= 0
+        {
+          int neiVal = this->RegionIds->GetValue(neiId);
+          if ( bCapping && neiVal < 0)
+          {
+            spokeClass = Spoke::BOUNDARY_CAP;
+          }
+          else if ( labelVal != neiVal &&
+                    (ptId < neiId || !lMap->IsLabelValue(neiVal)) )
+          {
+            spokeClass = Spoke::REGION_BOUNDARY;
+          }
+        }
+
+        // Create the spoke and add it the spokes vector
+        spokes.emplace_back(neiId, spokeClass);
+        ++numSpokes;
+      } // Valid face
     } // while processing polyhedral faces
 
     wheels[ptId] = numSpokes; // numFaces == numSpokes
@@ -927,40 +1280,48 @@ struct VPolyhedron
     int& connSize, HullVertexType& hullPts, TopoCoordType& tups, CellConnType& faceConn)
   {
     // Loop over all the polyhedron faces, checking against the specified type(s).
-    vtkIdType* faces = this->Faces.data();
-    vtkIdType *faceIds, backfaceId, numFacePts, offset = 0;
     numOutputFaces = 0;
     connSize = 0;
     numOutputPts = 0;
 
-    for (int faceNum = 0; faceNum < this->NumFaces; ++faceNum)
+    // Process all valid faces. Note that while the number of spokes is equal to
+    // the number of valid faces, the Faces array may have invalid faces.
+    int spokeNum=0;
+    for (int faceId=0; faceId < this->Faces.size(); ++faceId)
     {
-      vtkIdType* face = faces + offset;
-      numFacePts = face[0];
-      backfaceId = face[1];
-
-      if (spokes[faceNum].Classification)
+      VFace* face = this->GetFace(faceId);
+      if ( face->Status == Valid )
       {
-        numOutputFaces++;
-        faceConn.emplace_back(numFacePts);
-        faceConn.emplace_back(backfaceId);
-        faceIds = face + 2;
-        connSize += numFacePts;
-        for (vtkIdType i = 0; i < numFacePts; ++i)
+        int numFacePts = face->NumPts;
+        int backfaceId = face->NeiId;
+
+        if (spokes[spokeNum++].Classification)
         {
-          if (this->Points[faceIds[i]].PtMap < 0)
+          numOutputFaces++;
+          faceConn.emplace_back(numFacePts);
+          faceConn.emplace_back(backfaceId);
+          connSize += numFacePts;
+
+          for (int i=0; i < numFacePts; ++i)
           {
-            this->Points[faceIds[i]].PtMap = numOutputPts++;
-            hullPts.emplace_back(this->Points[faceIds[i]].X);
-            tups.emplace_back(this->Points[faceIds[i]].Faces, this->PtId);
+            VPoint& p = this->Points[this->GetFacePoint(face,i)];
+            if (p.PtMap < 0)
+            {
+              p.PtMap = numOutputPts++;
+              hullPts.emplace_back(p.X);
+              vtkIdType p0 = this->GetFace(p.Faces[0])->NeiId;
+              vtkIdType p1 = this->GetFace(p.Faces[1])->NeiId;
+              vtkIdType p2 = this->GetFace(p.Faces[2])->NeiId;
+              tups.emplace_back(p0,p1,p2,this->PtId);
+            }
+            faceConn.emplace_back(p.PtMap);
           }
-          faceConn.emplace_back(this->Points[faceIds[i]].PtMap);
-        }
-      } // specified face type matches
-      offset += (numFacePts + 2);
-    } // while processing polyhedral faces
-  }   // AddSurfaceFaces
-};    // VPolyhedron
+        } // specified face type matches
+      } // if valid face
+    } // for all polyhedral faces
+  } // AddSurfaceFaces
+}; // VPolyhedron
+
 
 // Represent information about the Voronoi hull flower and circumflower. This
 // is used to control the neighborhood point search process, and to terminate
@@ -968,6 +1329,7 @@ struct VPolyhedron
 bool SortVPoints(VPoint* p0, VPoint* p1) { return (p0->R2 > p1->R2); }
 struct FlowerMetric
 {
+  VPolyhedron* Polyhedron; // Associated polyhedron performing clipping
   double MinRadius2;     // Minimum petal radius**2
   double MaxRadius2;     // Maximum petal radius**2
   double CircumFlower2;  // 4*MaxRadius2 or (2*MaxRadius)**2
@@ -985,6 +1347,12 @@ struct FlowerMetric
     this->Petals->Allocate(256); //initial allocation
   }
 
+  // Specify the polyhedron for which metrics are managed.
+  void SetPolyhedron(VPolyhedron* polyH)
+  {
+    this->Polyhedron = polyH;
+  }
+
   // Return the Voronoi flower represented by an array of spheres.
   vtkDoubleArray* GetPetals()
   { return (this->Petals->GetNumberOfTuples() > 0 ? this->Petals : nullptr); }
@@ -992,15 +1360,18 @@ struct FlowerMetric
   // Determine whether the provided point is within the Voronoi hull flower
   // neighborhood metric (i.e., inside one of the petals). Return true if it
   // is; false otherwise.
-  bool InFlower(const double p[3], VPolyhedron* polyH)
+  bool InFlower(const double p[3])
   {
     // Check against the flower petals
-    for (const auto& pt : polyH->Points)
+    for (const auto& pt : this->Polyhedron->Points)
     {
-      double r2 = vtkMath::Distance2BetweenPoints(p, pt.X);
-      if (r2 <= pt.R2)
+      if ( pt.Status == Valid )
       {
-        return true;
+        double r2 = vtkMath::Distance2BetweenPoints(p, pt.X);
+        if (r2 <= pt.R2)
+        {
+          return true;
+        }
       }
     }
 
@@ -1009,11 +1380,11 @@ struct FlowerMetric
   }
 
   // Update the bounding Voronoi hull circumflower.
-  double UpdateCircumFlower(VPolyhedron* polyH)
+  double UpdateCircumFlower()
   {
     // Only recompute the circumflower if necessary; that is, when
     // a maximal point is eliminated by a polyhedral plane clip.
-    if ( ! polyH->RecomputeCircumFlower )
+    if ( ! this->Polyhedron->RecomputeCircumFlower )
     {
       return this->CircumFlower2;
     }
@@ -1025,15 +1396,18 @@ struct FlowerMetric
 
     // Determine the circumflower and minimal sphere radius by
     // checking against each of the flower petals.
-    for (const auto& pt : polyH->Points)
+    for (const auto& pt : this->Polyhedron->Points)
     {
-      this->MinRadius2 = std::min(pt.R2, this->MinRadius2);
-      this->MaxRadius2 = std::max(pt.R2, this->MaxRadius2);
+      if ( pt.Status == Valid )
+      {
+        this->MinRadius2 = std::min(pt.R2, this->MinRadius2);
+        this->MaxRadius2 = std::max(pt.R2, this->MaxRadius2);
+      }
     }
     this->CircumFlower2 = (4.0 * this->MaxRadius2); // (2*(max petal radius))**2
 
     // Update the polyhedron circumflower and return;
-    polyH->CircumFlower2 = this->CircumFlower2;
+    this->Polyhedron->CircumFlower2 = this->CircumFlower2;
     return this->CircumFlower2;
   }
 
@@ -1041,7 +1415,7 @@ struct FlowerMetric
   // Only petals which exend past the minimal radius of the shell
   // request are added to the list of petals. It is presumed that
   // UpdateCircumFlower() has been invoked previously.
-  void UpdatePetals(VPolyhedron* polyH, double shellR2)
+  void UpdatePetals(double shellR2)
   {
     // If the radii of the flower spheres (petals) is highly variable (which
     // occurs when the spacing of points is highly variable), then there is
@@ -1050,7 +1424,7 @@ struct FlowerMetric
     // limit the point search space.
     this->Petals->Reset();
 
-    constexpr double SphereRatio = 2.5, SphereRatio2 = SphereRatio*SphereRatio;
+    constexpr double SphereRatio = 2.0, SphereRatio2 = SphereRatio*SphereRatio;
     if ( this->MinRadius2 > 0 &&
          ((this->MaxRadius2 / this->MinRadius2) < SphereRatio2) )
     {
@@ -1058,19 +1432,22 @@ struct FlowerMetric
     }
 
     // Empirically determined
-    constexpr double LargeSphereRatio = 0.4;
-    int maxLargeSpheres = LargeSphereRatio * polyH->Points.size();
+    constexpr double LargeSphereRatio = 0.25;
+    int maxLargeSpheres = LargeSphereRatio * this->Polyhedron->NumPts;
 
     this->SortP.clear();
     double minR2=VTK_FLOAT_MAX, maxR2=VTK_FLOAT_MIN;
-    for (auto& pt : polyH->Points)
+    for (auto& pt : this->Polyhedron->Points)
     {
-      // (2*R)**2 >= shell request radius**2
-      if ( (4*pt.R2) >= shellR2 )
+      if ( pt.Status == Valid )
       {
-        minR2 = std::min(pt.R2, minR2);
-        maxR2 = std::max(pt.R2, maxR2);
-        this->SortP.emplace_back(&pt);
+        // (2*R)**2 >= shell request radius**2
+        if ( (4*pt.R2) >= shellR2 )
+        {
+          minR2 = std::min(pt.R2, minR2);
+          maxR2 = std::max(pt.R2, maxR2);
+          this->SortP.emplace_back(&pt);
+        }
       }
     }
 
@@ -1133,44 +1510,27 @@ struct VHull
   vtkIdType NumClips;             // The number of clips so far
   bool BoundaryCapping;           // whether to cap surface nets on the boundary
   FlowerMetric Metric;            // Voronoi flower neighborhood metric
-
-  // Use a double buffering approach to incrementally construct the Voronoi
-  // cells as the cell is repeatedly clipped by the addition of neighboring
-  // points.  VPO is the current polyhedron; when a neighboring point is used
-  // to trim VPO, the result is written into VP1. Then VP0 and VP1 are
-  // swapped. We use double buffering to avoid repeated memory allocation and
-  // deletion.
-  VPolyhedron* VP0;
-  VPolyhedron* VP1;
+  VPolyhedron Polyhedron;         // Perform the geometric clipping
 
   VHull()
   {
-    this->VP0 = new VPolyhedron();
-    this->VP1 = new VPolyhedron();
+    this->Metric.SetPolyhedron(&this->Polyhedron);
   }
-  // Copy constructor needed for SMP
+  // Copy constructor needed for SMP Sequential backend
   VHull(const VHull& v)
   {
-    this->VP0 = new VPolyhedron();
-    this->VP1 = new VPolyhedron();
+    this->Metric.SetPolyhedron(&this->Polyhedron);
   }
   // operator= constructor needed for SMP Sequential backend
   void operator=(const VHull&)
   {
-    this->VP0 = new VPolyhedron();
-    this->VP1 = new VPolyhedron();
-  }
-  ~VHull()
-  {
-    delete this->VP0;
-    delete this->VP1;
+    this->Metric.SetPolyhedron(&this->Polyhedron);
   }
 
   // Convenience methods for setting region segmenation labals
   void SetRegionIds(vtkIntArray* regionIds)
   {
-    this->VP0->RegionIds = regionIds;
-    this->VP1->RegionIds = regionIds;
+    this->Polyhedron.RegionIds = regionIds;
   }
 
   /**
@@ -1190,9 +1550,7 @@ struct VHull
     this->NumClips = 0;
 
     // Start the incremental polyhedral generation process.
-    this->VP0->Update(genPtId, genPt);
-    this->VP1->Update(genPtId, genPt);
-    this->VP0->Initialize(this->PaddedBounds);
+    this->Polyhedron.Initialize(genPtId, genPt,this->PaddedBounds);
   }
 
   /**
@@ -1232,20 +1590,8 @@ struct VHull
       normal[2] = (-normal[2]);
     }
 
-    // If an intersection occurs, swap the Voronoi polyhedra. Otherwise,
-    // retain the current Voronoi polygon. Also update the circumflower
-    // radius.
-    bool intersects = this->VP0->IntersectWithPlane(origin, normal, neiPtId, this->VP1);
-    if (intersects)
-    {
-      // Forward the computed tolerance.
-      this->VP1->CopyTolerance(this->VP0);
-      this->VP1->RecomputeCircumFlower = this->VP0->RecomputeCircumFlower;
-      this->VP1->CircumFlower2 = this->VP0->CircumFlower2;
-      std::swap(this->VP0, this->VP1);
-    }
-
-    return intersects;
+    // Now perform the plane clipping / intersection operation.
+    return this->Polyhedron.IntersectWithPlane(origin, normal, neiPtId);
   }
 
   // Generate a 3D Voronoi hull by iterative clipping of the hull with nearby
@@ -1281,8 +1627,9 @@ struct VHull
     // Now add additional points until they are outside of the Voronoi
     // flower. Note that in the while() loop below, if the number of points
     // pIds<=0, then all points have been exhausted and the loop is exited.
-    this->SIter->Begin(this->PointId,this->TileX,results);
-    while ( this->SIter->MinD2 <= cf2 && numClips < maxClips)
+    // Similarly, if all bins have been iterated over, the loop is exited.
+    bool bins = this->SIter->Begin(this->PointId,this->TileX,results);
+    while ( bins && numClips < maxClips)
     {
       numPtIds = results.size();
       for (vtkIdType i = 0; i < numPtIds && numClips < maxClips; ++i)
@@ -1294,12 +1641,12 @@ struct VHull
         {
           v = pts + 3 * ptId;
           // check InFlower()
-          if (this->Metric.InFlower(v,this->VP0))
+          if (this->Metric.InFlower(v))
           {
             if (this->InsertPoint(ptId, v))
             {
               numClips++;
-              cf2 = this->Metric.UpdateCircumFlower(this->VP0);
+              cf2 = this->Metric.UpdateCircumFlower();
             }
           } // InFlower
         }   // in circumflower
@@ -1313,9 +1660,8 @@ struct VHull
       }
 
       // Grab the next batch of points
-      this->Metric.UpdatePetals(this->VP0,this->SIter->MinD2);
-      this->SIter->Next(cf2,this->Metric.GetPetals(),results);
-      //this->SIter->Next(cf2,nullptr,results);
+      this->Metric.UpdatePetals(this->SIter->MinD2);
+      bins = this->SIter->Next(cf2,this->Metric.GetPetals(),results);
     } // while points still in Voronoi circumflower
 
     return true;
@@ -1332,7 +1678,7 @@ struct VHull
   const Spoke* AddAdjacencyInformation(vtkIdType ptId, WheelsType& globalWheels,
     SpokeType& localSpokes, int& numSpokes, vtkLabelMapLookup<int>* lMap)
   {
-    return this->VP0->AddAdjacencyInformation(
+    return this->Polyhedron.AddAdjacencyInformation(
       ptId, globalWheels, localSpokes, numSpokes, lMap, this->BoundaryCapping);
   }
 
@@ -1351,7 +1697,7 @@ struct VHull
     SurfaceInformationType& surfInfo, HullVertexType& localPts, TopoCoordType& localTups,
     CellConnType& localConn)
   {
-    this->VP0->AddSurfaceInformation(
+    this->Polyhedron.AddSurfaceInformation(
       ptId, spokes, numSpokes, surfInfo, localPts, localTups, localConn);
   }
 

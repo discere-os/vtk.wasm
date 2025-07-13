@@ -29,10 +29,11 @@
  *
  * Besides the list of input points, the filter requires an input region ids
  * array which labels the points as belonging to different regions. This
- * point data region ids array should be of integer type, with region id
- * values>=0. Note that a region id < 0 indicates that the associated point
- * is "outside"; consequently the point will not produce output but will
- * affect neighboring points in terms of producing boundary faces.
+ * point data region ids array should be of integer type (vtkIntArray), with
+ * region id values>=0. Note that a region id < 0 indicates that the
+ * associated point is "outside"; consequently the point will not produce
+ * output but will affect neighboring points in terms of producing boundary
+ * faces.
  *
  * The surface net algorithm can also (optionally) smooth the output
  * polygonal surface. To be faithful to the original algorithm, a
@@ -57,7 +58,7 @@
  * merging process requiring a tolerance, this can cause problems in some
  * cases.)
  *
- * Finally, another important option to the filter is that surfaces
+ * Finally, another important option to the filter is that capping surfaces
  * corresponding to the domain boundary can be generated. In some cases it is
  * useful to provide the boundary as context to the surface net
  * contours. (The domain boundary is determined from Voronoi edges that
@@ -79,7 +80,7 @@
  * S. Frisken, “SurfaceNets for Multi-Label Segmentations with Preservation
  * of Sharp Boundaries”, J. Computer Graphics Techniques, 2022.
  *
- * These techniques mentioned above are specialized to input 3D labeled (or
+ * These techniques referenced above are specialized to input 3D labeled (or
  * segmented) volumes. This filter implementes a generalized version of
  * surface nets for labeled, unorganized point clouds.
  *

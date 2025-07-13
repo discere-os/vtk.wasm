@@ -5,8 +5,8 @@ VTK_DATA_ROOT = vtkGetDataRoot()
 
 # Control problem size and set debugging parameters
 NPts = 10000
-#NPts = 10000000
-PointsPerBucket = 2
+NPts = 1000000
+PointsPerBucket = 1
 
 # Create the RenderWindow, Renderer and Actors
 #
@@ -61,7 +61,7 @@ voronoi.PassPointDataOn()
 
 w = vtk.vtkPolyDataWriter()
 w.SetInputConnection(voronoi.GetOutputPort())
-w.SetFileName("our.vtk")
+w.SetFileName("out.vtk")
 #w.Write()
 
 # Time execution

@@ -2053,6 +2053,70 @@ struct BlockFaceIterator
   } // Next()
 }; // BlockFaceIterator
 
+// Hard coded block traversals for lower levels. Note the ping-pong
+// order (traversal of opposite bins).
+const int Level1[26][3] = {
+  {-1,0,0}, {1,0,0}, {0,-1,0}, {0,1,0}, {0,0,-1}, {0,0,1},  //six face centers
+  {0,-1,-1}, {0,1,1}, {0,1,-1}, {0,-1,1},                   //centers of x-edges
+  {-1,0,-1}, {1,0,1}, {1,0,-1}, {-1,0,1},                   //centers of y-edges
+  {-1,-1,0}, {1,1,0}, {1,-1,0}, {-1,1,0},                   //centers of z-edges
+  {-1,-1,-1}, {1,1,1}, {1,-1,-1}, {-1,1,1},                 //eight corners
+  {-1,1,-1}, {1,-1,1}, {1,1,-1}, {-1,-1,1}
+}; //Level1
+
+// Face centers, spiraling out with ping-pong traversal.
+const int Level2[98][3] = {
+  {-2,0,0},{2,0,0},{0,-2,0},{0,2,0},{0,0,-2},{0,0,2},{-2,0,-1},
+  {2,0,-1},{0,-2,-1},{0,2,-1},{0,-1,-2},{0,-1,2},{-2,1,-1},{2,1,-1},
+  {1,-2,-1},{1,2,-1},{1,-1,-2},{1,-1,2},{-2,1,0},{2,1,0},{1,-2,0},
+  {1,2,0},{1,0,-2},{1,0,2},{-2,1,1},{2,1,1},{1,-2,1},{1,2,1},
+  {1,1,-2},{1,1,2},{-2,0,1},{2,0,1},{0,-2,1},{0,2,1},{0,1,-2},
+  {0,1,2},{-2,-1,1},{2,-1,1},{-1,-2,1},{-1,2,1},{-1,1,-2},{-1,1,2},
+  {-2,-1,0},{2,-1,0},{-1,-2,0},{-1,2,0},{-1,0,-2},{-1,0,2},{-2,-1,-1},
+  {2,-1,-1},{-1,-2,-1},{-1,2,-1},{-1,-1,-2},{-1,-1,2},{-1,-2,-2},{-1,2,-2},
+  {-2,-1,-2},{2,-1,-2},{0,-2,-2},{0,2,-2},{-2,0,-2},{2,0,-2},{1,-2,-2},
+  {1,2,-2},{-2,1,-2},{2,1,-2},{1,-2,2},{1,2,2},{-2,2,-2},{2,2,-2},
+  {0,-2,2},{0,2,2},{-2,2,-1},{2,2,-1},{-1,-2,2},{-1,2,2},{-2,2,0},
+  {2,2,0},{-2,2,1},{2,2,1},{-2,2,2},{2,2,2},{-2,1,2},{2,1,2},
+  {-2,0,2},{2,0,2},{-2,-1,2},{2,-1,2},{-2,-2,2},{2,-2,2},{-2,-2,1},
+  {2,-2,1},{-2,-2,0},{2,-2,0},{-2,-2,-1},{2,-2,-1},{-2,-2,-2},{2,-2,-2}
+}; //Level2
+
+const int Level3[218][3] = {
+  {-3,0,0},{3,0,0},{0,-3,0},{0,3,0},{0,0,-3},{0,0,3},{-3,0,-1},
+  {3,0,-1},{0,-3,-1},{0,3,-1},{0,-1,-3},{0,-1,3},{-3,1,-1},{3,1,-1},
+  {1,-3,-1},{1,3,-1},{1,-1,-3},{1,-1,3},{-3,1,0},{3,1,0},{1,-3,0},
+  {1,3,0},{1,0,-3},{1,0,3},{-3,1,1},{3,1,1},{1,-3,1},{1,3,1},
+  {1,1,-3},{1,1,3},{-3,0,1},{3,0,1},{0,-3,1},{0,3,1},{0,1,-3},
+  {0,1,3},{-3,-1,1},{3,-1,1},{-1,-3,1},{-1,3,1},{-1,1,-3},{-1,1,3},
+  {-3,-1,0},{3,-1,0},{-1,-3,0},{-1,3,0},{-1,0,-3},{-1,0,3},{-3,-1,-1},
+  {3,-1,-1},{-1,-3,-1},{-1,3,-1},{-1,-1,-3},{-1,-1,3},{-3,-1,-2},{3,-1,-2},
+  {-1,-3,-2},{-1,3,-2},{-1,-2,-3},{-1,-2,3},{-3,0,-2},{3,0,-2},{0,-3,-2},
+  {0,3,-2},{0,-2,-3},{0,-2,3},{-3,1,-2},{3,1,-2},{1,-3,-2},{1,3,-2},
+  {1,-2,-3},{1,-2,3},{-3,2,-2},{3,2,-2},{2,-3,-2},{2,3,-2},{2,-2,-3},
+  {2,-2,3},{-3,2,-1},{3,2,-1},{2,-3,-1},{2,3,-1},{2,-1,-3},{2,-1,3},
+  {-3,2,0},{3,2,0},{2,-3,0},{2,3,0},{2,0,-3},{2,0,3},{-3,2,1},
+  {3,2,1},{2,-3,1},{2,3,1},{2,1,-3},{2,1,3},{-3,2,2},{3,2,2},
+  {2,-3,2},{2,3,2},{2,2,-3},{2,2,3},{-3,1,2},{3,1,2},{1,-3,2},
+  {1,3,2},{1,2,-3},{1,2,3},{-3,0,2},{3,0,2},{0,-3,2},{0,3,2},
+  {0,2,-3},{0,2,3},{-3,-1,2},{3,-1,2},{-1,-3,2},{-1,3,2},{-1,2,-3},
+  {-1,2,3},{-3,-2,2},{3,-2,2},{-2,-3,2},{-2,3,2},{-2,2,-3},{-2,2,3},
+  {-3,-2,1},{3,-2,1},{-2,-3,1},{-2,3,1},{-2,1,-3},{-2,1,3},{-3,-2,0},
+  {3,-2,0},{-2,-3,0},{-2,3,0},{-2,0,-3},{-2,0,3},{-3,-2,-1},{3,-2,-1},
+  {-2,-3,-1},{-2,3,-1},{-2,-1,-3},{-2,-1,3},{-3,-2,-2},{3,-2,-2},{-2,-3,-2},
+  {-2,3,-2},{-2,-2,-3},{-2,-2,3},{-2,-3,-3},{-2,3,-3},{-3,-2,-3},{3,-2,-3},
+  {-1,-3,-3},{-1,3,-3},{-3,-1,-3},{3,-1,-3},{0,-3,-3},{0,3,-3},{-3,0,-3},
+  {3,0,-3},{1,-3,-3},{1,3,-3},{-3,1,-3},{3,1,-3},{2,-3,-3},{2,3,-3},
+  {-3,2,-3},{3,2,-3},{2,-3,3},{2,3,3},{-3,3,-3},{3,3,-3},{1,-3,3},
+  {1,3,3},{-3,3,-2},{3,3,-2},{0,-3,3},{0,3,3},{-3,3,-1},{3,3,-1},
+  {-1,-3,3},{-1,3,3},{-3,3,0},{3,3,0},{-2,-3,3},{-2,3,3},{-3,3,1},
+  {3,3,1},{-3,3,2},{3,3,2},{-3,3,3},{3,3,3},{-3,2,3},{3,2,3},
+  {-3,1,3},{3,1,3},{-3,0,3},{3,0,3},{-3,-1,3},{3,-1,3},{-3,-2,3},
+  {3,-2,3},{-3,-3,3},{3,-3,3},{-3,-3,2},{3,-3,2},{-3,-3,1},{3,-3,1},
+  {-3,-3,0},{3,-3,0},{-3,-3,-1},{3,-3,-1},{-3,-3,-2},{3,-3,-2},{-3,-3,-3},
+  {3,-3,-3}
+}; //Level3
+
 // Iterate over the boundary bins of a block of bins. The block is centered
 // at Center, with width/height/depth of 2*Level+1. Note that this iterator
 // deals strictly with topological concerns (iteration, and inclusion in
@@ -2139,13 +2203,10 @@ struct BlockIterator
     // Special case for level 0.
     if ( level == 0 )
     {
-      //      cout << "Begin Level 0\n";
       this->NumBins = 1;
       this->IJK[0] = this->Center[0];
       this->IJK[1] = this->Center[1];
       this->IJK[2] = this->Center[2];
-      //      cout << "Bin Id: " << this->GetBinId()
-      //           << " IJK: (" << IJK[0] << "," << IJK[1] << "," << IJK[2] << ")\n";
       return;
     }
 
@@ -2168,24 +2229,37 @@ struct BlockIterator
       this->Interior = false;
     }
 
-    // Special case for level==1. The bins are traversed in ping-pong order (-/+ face
-    // centers, edges, and then corner points).
+    // Special case for levels 1-3. The bins are traversed in ping-pong order
+    // (-/+ face centers, edges, and then corner points).
     if ( level == 1 )
     {
       // Iteration always begins at the center of the (-i)-face.
-      this->IJK[0] = this->Center[0] - level;
-      this->IJK[1] = this->Center[1];
-      this->IJK[2] = this->Center[2];
-      //      cout << "\nBegin Level 1\n";
-      //      cout << "Bin Id: " << this->GetBinId()
-      //           << " IJK: (" << IJK[0] << "," << IJK[1] << "," << IJK[2] << ")\n";
+      this->IJK[0] = this->Center[0] + Level1[0][0];
+      this->IJK[1] = this->Center[1] + Level1[0][1];
+      this->IJK[2] = this->Center[2] + Level1[0][2];
+      return;
+    }
+    else if ( level == 2 )
+    {
+      // Iteration always begins at the center of the (-i)-face.
+      this->IJK[0] = this->Center[0] + Level2[0][0];
+      this->IJK[1] = this->Center[1] + Level2[0][1];
+      this->IJK[2] = this->Center[2] + Level2[0][2];
+      return;
+    }
+    else if ( level == 3 )
+    {
+      // Iteration always begins at the center of the (-i)-face.
+      this->IJK[0] = this->Center[0] + Level3[0][0];
+      this->IJK[1] = this->Center[1] + Level3[0][1];
+      this->IJK[2] = this->Center[2] + Level3[0][2];
       return;
     }
 
-    // General case for level>1. Process the three i, j, k boundary bins
-    // of the current cuboid iteration sublock using ping-pong traversal.
-    // Begin by setting up some iteration ranges for each of the i, j, k
-    // boundary planes.
+    // Otherwise general case for level>3. Process the three i, j, k boundary
+    // bins of the current cuboid iteration sublock using ping-pong
+    // traversal.  Begin by setting up some iteration ranges for each of the
+    // i, j, k boundary planes.
     this->BinNumRange[0] = 0;
     this->BinNumRange[1] = 2 * (this->Span * this->Span);
     this->BinNumRange[2] = this->BinNumRange[1] + (2 * this->Span * (this->Span-2));
@@ -2199,10 +2273,6 @@ struct BlockIterator
 
     // Start in the center of the i-face.
     this->IFace.Begin(this->IJK);
-
-    // cout << "\nBegin Level==" << level << endl;
-    // cout << "Bin Id: " << this->GetBinId()
-    //      << " IJK: (" << IJK[0] << "," << IJK[1] << "," << IJK[2] << ")\n";
   } // _Begin
 
   // Return false when iteration over the entire block is complete. We do not worry
@@ -2220,157 +2290,33 @@ struct BlockIterator
       return false;
     }
 
-    // Special case for level 1
+    // Special case for levels 1-3
     if ( level == 1 )
     {
-      // Here we iterate over the NumBins in specific order: first the center
-      // of block faces, then the center of block edges, then the block
-      // corners. Note that we are "ping-ponging" the traversal to cover the
-      // range of the block as quickly as possible, starting with bins as
-      // close as possible to the Center of the block.  What this is means in
-      // practice is that the order of visiting the bins is adjusted by
-      // mucking around with the case number.
-      switch (this->BinNum)
-      {
-        // First visit the center of the block faces. Note that the (-i) face
-        // center (case 0) was already treated in the Begin() method.
-        case 1: //f1
-          this->IJK[0] = this->Center[0] + level;
-          this->IJK[1] = this->Center[1];
-          this->IJK[2] = this->Center[2];
-          break;
-        case 2: //f2
-          this->IJK[0] = this->Center[0];
-          this->IJK[1] = this->Center[1] - level;
-          this->IJK[2] = this->Center[2];
-          break;
-        case 3: //f3
-          this->IJK[0] = this->Center[0];
-          this->IJK[1] = this->Center[1] + level;
-          this->IJK[2] = this->Center[2];
-          break;
-        case 4: //f4
-          this->IJK[0] = this->Center[0];
-          this->IJK[1] = this->Center[1];
-          this->IJK[2] = this->Center[2] - level;
-          break;
-        case 5: //f5
-          this->IJK[0] = this->Center[0];
-          this->IJK[1] = this->Center[1];
-          this->IJK[2] = this->Center[2] + level;
-          break;
-
-          // the center of the 12 block edges. Ping ponging the edges.
-        case 6: //x-edge 0
-          this->IJK[0] = this->Center[0];
-          this->IJK[1] = this->Center[1] - level;
-          this->IJK[2] = this->Center[2] - level;
-          break;
-        case 8: //x-edge 1
-          this->IJK[0] = this->Center[0];
-          this->IJK[1] = this->Center[1] + level;
-          this->IJK[2] = this->Center[2] - level;
-          break;
-        case 9: //x-edge 2
-          this->IJK[0] = this->Center[0];
-          this->IJK[1] = this->Center[1] - level;
-          this->IJK[2] = this->Center[2] + level;
-          break;
-        case 7: //x-edge 3
-          this->IJK[0] = this->Center[0];
-          this->IJK[1] = this->Center[1] + level;
-          this->IJK[2] = this->Center[2] + level;
-          break;
-        case 10: //y-edge 0
-          this->IJK[0] = this->Center[0] - level;
-          this->IJK[1] = this->Center[1];
-          this->IJK[2] = this->Center[2] - level;
-          break;
-        case 12: //y-edge 1
-          this->IJK[0] = this->Center[0] + level;
-          this->IJK[1] = this->Center[1];
-          this->IJK[2] = this->Center[2] - level;
-          break;
-        case 13: //y-edge 2
-          this->IJK[0] = this->Center[0] - level;
-          this->IJK[1] = this->Center[1];
-          this->IJK[2] = this->Center[2] + level;
-          break;
-        case 11: //y-edge 3
-          this->IJK[0] = this->Center[0] + level;
-          this->IJK[1] = this->Center[1];
-          this->IJK[2] = this->Center[2] + level;
-          break;
-        case 14: //z-edge 0
-          this->IJK[0] = this->Center[0] - level;
-          this->IJK[1] = this->Center[1] - level;
-          this->IJK[2] = this->Center[2];
-          break;
-        case 16: //z-edge 1
-          this->IJK[0] = this->Center[0] + level;
-          this->IJK[1] = this->Center[1] - level;
-          this->IJK[2] = this->Center[2];
-          break;
-        case 17: //z-edge 2
-          this->IJK[0] = this->Center[0] - level;
-          this->IJK[1] = this->Center[1] + level;
-          this->IJK[2] = this->Center[2];
-          break;
-        case 15: //z-edge 3
-          this->IJK[0] = this->Center[0] + level;
-          this->IJK[1] = this->Center[1] + level;
-          this->IJK[2] = this->Center[2];
-          break;
-
-          // the eight corners of the block. Ping ponging the points.
-        case 18: //p0
-          this->IJK[0] = this->Center[0] - level;
-          this->IJK[1] = this->Center[1] - level;
-          this->IJK[2] = this->Center[2] - level;
-          break;
-        case 20: //p1
-          this->IJK[0] = this->Center[0] + level;
-          this->IJK[1] = this->Center[1] - level;
-          this->IJK[2] = this->Center[2] - level;
-          break;
-        case 22: //p2
-          this->IJK[0] = this->Center[0] - level;
-          this->IJK[1] = this->Center[1] + level;
-          this->IJK[2] = this->Center[2] - level;
-          break;
-        case 24: //p3
-          this->IJK[0] = this->Center[0] + level;
-          this->IJK[1] = this->Center[1] + level;
-          this->IJK[2] = this->Center[2] - level;
-          break;
-        case 25: //p4
-          this->IJK[0] = this->Center[0] - level;
-          this->IJK[1] = this->Center[1] - level;
-          this->IJK[2] = this->Center[2] + level;
-          break;
-        case 23: //p5
-          this->IJK[0] = this->Center[0] + level;
-          this->IJK[1] = this->Center[1] - level;
-          this->IJK[2] = this->Center[2] + level;
-          break;
-        case 21: //p6
-          this->IJK[0] = this->Center[0] - level;
-          this->IJK[1] = this->Center[1] + level;
-          this->IJK[2] = this->Center[2] + level;
-          break;
-        case 19: //p7
-          this->IJK[0] = this->Center[0] + level;
-          this->IJK[1] = this->Center[1] + level;
-          this->IJK[2] = this->Center[2] + level;
-          break;
-      }
+      this->IJK[0] = this->Center[0] + Level1[this->BinNum][0];
+      this->IJK[1] = this->Center[1] + Level1[this->BinNum][1];
+      this->IJK[2] = this->Center[2] + Level1[this->BinNum][2];
       return true;
-    } //special case level==1
+    }
+    else if ( level == 2 )
+    {
+      this->IJK[0] = this->Center[0] + Level2[this->BinNum][0];
+      this->IJK[1] = this->Center[1] + Level2[this->BinNum][1];
+      this->IJK[2] = this->Center[2] + Level2[this->BinNum][2];
+      return true;
+    }
+    else if ( level == 3 )
+    {
+      this->IJK[0] = this->Center[0] + Level3[this->BinNum][0];
+      this->IJK[1] = this->Center[1] + Level3[this->BinNum][1];
+      this->IJK[2] = this->Center[2] + Level3[this->BinNum][2];
+      return true;
+    }
 
-    // The general case with level>1: process the points on the boundary of
-    // the block.  We visit the -/+i, -/+j, -/+k planes in "round robin"
-    // order, at the same time ping ponging from bins on the "-" plane to
-    // opposite bins on the "+" plane.
+    // Otherwise The general case with level>3: process the points on the
+    // boundary of the block.  We visit the -/+i, -/+j, -/+k planes in "round
+    // robin" order, at the same time ping ponging from bins on the "-" plane
+    // to opposite bins on the "+" plane.
 
     // The total number of bins on i+j+k faces; the i+j faces; and then
     // the +i faces.
@@ -2456,10 +2402,6 @@ struct BlockIterator
         this->IJK[0] = this->Center[0] + level; //i-pong
       }
     }
-
-    // cout << "Bin Id: " << this->GetBinId()
-    //      << " IJK: (" << IJK[0] << "," << IJK[1] << "," << IJK[2] << ")\n";
-
     return true;
   } // _Next
 
@@ -2490,10 +2432,10 @@ struct BlockIterator
       }
       if ( this->IsValid() )
       {
-        break;
+        return this->GetBinId();
       }
     }
-    return this->GetBinId();
+    return (-1); //end of bins at current level
   }
 
 }; //BlockIterator

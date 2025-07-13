@@ -136,7 +136,12 @@ set(classes
   vtkVectorNorm
   vtkVoronoi2D
   vtkVoronoi3D
+  vtkVoronoiHull
   vtkWindowedSincPolyDataFilter)
+
+set(template_classes
+  vtkVoronoiCore
+  vtkVoronoiCore3D)
 
 set(headers
   vtkDecimatePolylineStrategy.h)

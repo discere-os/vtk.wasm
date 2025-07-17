@@ -114,7 +114,7 @@ struct ArrayOrPointerDepth<MatrixT&, Depth>
  * (`double[3][3]` for instance), false otherwise.
  */
 template <class MatrixT>
-static constexpr bool MatrixIs2DArray()
+inline constexpr bool MatrixIs2DArray()
 {
   return detail::ArrayOrPointerDepth<MatrixT>::Value == 2;
 }
@@ -185,7 +185,7 @@ public:
  * pointer (`double**` for instance), false otherwise.
  */
 template <class MatrixT>
-static constexpr bool MatrixIsPointerToPointer()
+inline constexpr bool MatrixIsPointerToPointer()
 {
   typedef typename std::remove_pointer<MatrixT>::type Row;
   typedef typename std::remove_pointer<Row>::type Value;
@@ -199,7 +199,7 @@ static constexpr bool MatrixIsPointerToPointer()
  * i.e. elements can be accessed using the operator `[][]`. It returns false otherwise.
  */
 template <class MatrixT>
-static constexpr bool MatrixLayoutIs2D()
+inline constexpr bool MatrixLayoutIs2D()
 {
   return MatrixIs2DArray<MatrixT>();
 }

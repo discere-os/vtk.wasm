@@ -74,10 +74,31 @@ vtkOpenGLBatchedPolyDataMapper::vtkOpenGLBatchedPolyDataMapper()
 {
   // force static
   this->Static = true;
+
+  this->BlockTexturePrototype = vtkOpenGLTexture::New();
+  vtkNew<vtkImageData> imageData;
+  imageData->SetDimensions(1, 1, 1);
+  imageData->AllocateScalars(VTK_UNSIGNED_CHAR, 3);
+  vtkUnsignedCharArray* scalars =
+    vtkArrayDownCast<vtkUnsignedCharArray>(imageData->GetPointData()->GetScalars());
+  // Gives a magenta color to make sure we don't use this texture anywhere
+  // We must give at least one pixel of data here to give the information that the texture has 3
+  // components (see vtkOpenGLPolyDataMapper::ReplaceShaderTCoord).
+  scalars->FillComponent(0, 255);
+  scalars->FillComponent(1, 0);
+  scalars->FillComponent(2, 255);
+  this->BlockTexturePrototype->SetInputData(imageData);
+  this->BlockTexturePrototype->Update();
 }
 
 //------------------------------------------------------------------------------
-vtkOpenGLBatchedPolyDataMapper::~vtkOpenGLBatchedPolyDataMapper() = default;
+vtkOpenGLBatchedPolyDataMapper::~vtkOpenGLBatchedPolyDataMapper()
+{
+  if (this->BlockTexturePrototype)
+  {
+    this->BlockTexturePrototype->Delete();
+  }
+}
 
 //------------------------------------------------------------------------------
 void vtkOpenGLBatchedPolyDataMapper::PrintSelf(ostream& os, vtkIndent indent)
@@ -199,6 +220,27 @@ void vtkOpenGLBatchedPolyDataMapper::ClearUnmarkedBatchElements()
     else
     {
       ++iter;
+    }
+  }
+}
+
+//------------------------------------------------------------------------------
+void vtkOpenGLBatchedPolyDataMapper::RenderPieceStart(vtkRenderer* renderer, vtkActor* actor)
+{
+  this->Superclass::RenderPieceStart(renderer, actor);
+
+  if (!this->BlockTexturePrototype->GetTextureObject())
+  {
+    this->BlockTexturePrototype->Load(renderer);
+  }
+
+  for (auto& [polyData, element] : this->VTKPolyDataToGLBatchElement)
+  {
+    vtkOpenGLTexture* texture = vtkOpenGLTexture::SafeDownCast(element->Parent.Texture);
+    if (texture)
+    {
+      texture->Load(renderer);
+      texture->GetTextureObject()->Activate();
     }
   }
 }
@@ -858,6 +900,12 @@ void vtkOpenGLBatchedPolyDataMapper::SetShaderValues(
       prog->SetUniformi("OverridesColor", batchElement.OverridesColor);
     }
   }
+
+  // vtkTexture* blockTexture = batchElement.Texture;
+  if (batchElement.Texture)
+  {
+    prog->SetUniformi("blocktexture", batchElement.Texture->GetTextureUnit());
+  }
 }
 
 //------------------------------------------------------------------------------
@@ -1441,6 +1489,20 @@ int vtkOpenGLBatchedPolyDataMapper::CanUseTextureMapForColoring(vtkDataObject*)
   }
 
   return 1;
+}
+
+//------------------------------------------------------------------------------
+std::vector<vtkOpenGLPolyDataMapper::texinfo> vtkOpenGLBatchedPolyDataMapper::GetTextures(
+  vtkActor* actor)
+{
+  std::vector<texinfo> textures = this->Superclass::GetTextures(actor);
+
+  if (this->BlockTexturePrototype)
+  {
+    textures.emplace_back(this->BlockTexturePrototype, "blocktexture");
+  }
+
+  return textures;
 }
 
 vtkMTimeType vtkOpenGLBatchedPolyDataMapper::GetMTime()

@@ -8,7 +8,7 @@
 #include "vtkCompositeDataSet.h"
 #include "vtkInformation.h"
 #include "vtkInformationVector.h"
-#include "vtkMultiBlockDataSet.h"
+#include "vtkPartitionedDataSetCollection.h"
 #include "vtkMultiProcessController.h"
 #include "vtkObjectFactory.h"
 #include "vtkTable.h"
@@ -39,7 +39,7 @@ void vtkPDescriptiveStatistics::PrintSelf(ostream& os, vtkIndent indent)
 
 //------------------------------------------------------------------------------
 void vtkPDescriptiveStatistics::Learn(
-  vtkTable* inData, vtkTable* inParameters, vtkMultiBlockDataSet* outMeta)
+  vtkTable* inData, vtkTable* inParameters, vtkPartitionedDataSetCollection* outMeta)
 {
   if (!outMeta)
   {
@@ -49,7 +49,7 @@ void vtkPDescriptiveStatistics::Learn(
   // First calculate descriptive statistics on local data set
   this->Superclass::Learn(inData, inParameters, outMeta);
 
-  vtkTable* primaryTab = vtkTable::SafeDownCast(outMeta->GetBlock(0));
+  vtkTable* primaryTab = vtkTable::SafeDownCast(outMeta->GetPartitionAsDataObject(0, 0));
   if (!primaryTab)
   {
     return;

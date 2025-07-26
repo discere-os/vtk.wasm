@@ -30,7 +30,7 @@
 #include <vector> // STL Header
 
 VTK_ABI_NAMESPACE_BEGIN
-class vtkMultiBlockDataSet;
+class vtkPartitionedDataSetCollection;
 class vtkMultiProcessController;
 
 class VTKFILTERSPARALLELSTATISTICS_EXPORT vtkPContingencyStatistics
@@ -53,7 +53,7 @@ public:
   /**
    * Execute the parallel calculations required by the Learn option.
    */
-  void Learn(vtkTable*, vtkTable*, vtkMultiBlockDataSet*) override;
+  void Learn(vtkTable*, vtkTable*, vtkPartitionedDataSetCollection*) override;
 
 protected:
   vtkPContingencyStatistics();

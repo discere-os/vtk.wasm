@@ -9,7 +9,7 @@
 #include "vtkInformation.h"
 #include "vtkInformationVector.h"
 #include "vtkMath.h"
-#include "vtkMultiBlockDataSet.h"
+#include "vtkPartitionedDataSetCollection.h"
 #include "vtkMultiProcessController.h"
 #include "vtkObjectFactory.h"
 #include "vtkStringArray.h"
@@ -113,7 +113,7 @@ static void StringBufferToStringVector(const std::string& buffer, std::vector<st
 
 //------------------------------------------------------------------------------
 void vtkPOrderStatistics::Learn(
-  vtkTable* inData, vtkTable* inParameters, vtkMultiBlockDataSet* outMeta)
+  vtkTable* inData, vtkTable* inParameters, vtkPartitionedDataSetCollection* outMeta)
 {
   if (!outMeta)
   {
@@ -123,7 +123,7 @@ void vtkPOrderStatistics::Learn(
   // First calculate order statistics on local data set
   this->Superclass::Learn(inData, inParameters, outMeta);
 
-  if (!outMeta || outMeta->GetNumberOfBlocks() < 1)
+  if (!outMeta || outMeta->GetNumberOfPartitionedDataSets() < 1)
   {
     // No statistics were calculated.
     return;
@@ -150,11 +150,11 @@ void vtkPOrderStatistics::Learn(
   vtkIdType rProc = 0;
 
   // Iterate over primary tables
-  unsigned int nBlocks = outMeta->GetNumberOfBlocks();
-  for (unsigned int b = 0; b < nBlocks; ++b)
+  unsigned int nParts = outMeta->GetNumberOfPartitionedDataSets();
+  for (unsigned int b = 0; b < nParts; ++b)
   {
     // Fetch histogram table
-    vtkTable* histoTab = vtkTable::SafeDownCast(outMeta->GetBlock(b));
+    vtkTable* histoTab = vtkTable::SafeDownCast(outMeta->GetPartitionAsDataObject(b, 0));
     if (!histoTab)
     {
       continue;
@@ -334,12 +334,12 @@ void vtkPOrderStatistics::Learn(
     histoTab_g->AddColumn(card_g);
 
     // Replace local histogram table with globally reduced one
-    outMeta->SetBlock(b, histoTab_g);
+    outMeta->SetPartition(b, 0, histoTab_g);
 
     // Clean up
     card_g->Delete();
     histoTab_g->Delete();
-  } // for ( unsigned int b = 0; b < nBlocks; ++ b )
+  } // for ( unsigned int b = 0; b < nParts; ++ b )
 }
 
 //------------------------------------------------------------------------------

@@ -8,7 +8,7 @@
 #include "vtkCommunicator.h"
 #include "vtkInformation.h"
 #include "vtkInformationVector.h"
-#include "vtkMultiBlockDataSet.h"
+#include "vtkPartitionedDataSetCollection.h"
 #include "vtkMultiProcessController.h"
 #include "vtkNew.h"
 #include "vtkObjectFactory.h"
@@ -41,7 +41,7 @@ void vtkPPCAStatistics::PrintSelf(ostream& os, vtkIndent indent)
 
 //------------------------------------------------------------------------------
 void vtkPPCAStatistics::Learn(
-  vtkTable* inData, vtkTable* inParameters, vtkMultiBlockDataSet* outMeta)
+  vtkTable* inData, vtkTable* inParameters, vtkPartitionedDataSetCollection* outMeta)
 {
   if (!outMeta)
   {
@@ -52,7 +52,7 @@ void vtkPPCAStatistics::Learn(
   this->Superclass::Learn(inData, inParameters, outMeta);
 
   // Get a hold of the (sparse) covariance matrix
-  vtkTable* sparseCov = vtkTable::SafeDownCast(outMeta->GetBlock(0));
+  vtkTable* sparseCov = vtkTable::SafeDownCast(outMeta->GetPartitionAsDataObject(0, 0));
   if (!sparseCov)
   {
     return;
@@ -65,7 +65,7 @@ void vtkPPCAStatistics::Learn(
 }
 
 //------------------------------------------------------------------------------
-void vtkPPCAStatistics::Test(vtkTable* inData, vtkMultiBlockDataSet* inMeta, vtkTable* outMeta)
+void vtkPPCAStatistics::Test(vtkTable* inData, vtkPartitionedDataSetCollection* inMeta, vtkTable* outMeta)
 {
   if (this->Controller->GetNumberOfProcesses() > 1)
   {

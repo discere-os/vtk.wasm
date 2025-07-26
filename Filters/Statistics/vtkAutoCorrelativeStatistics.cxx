@@ -9,7 +9,7 @@
 #include "vtkIdTypeArray.h"
 #include "vtkInformation.h"
 #include "vtkMath.h"
-#include "vtkMultiBlockDataSet.h"
+#include "vtkPartitionedDataSetCollection.h"
 #include "vtkObjectFactory.h"
 #include "vtkPointData.h"
 #include "vtkStringArray.h"
@@ -45,7 +45,7 @@ void vtkAutoCorrelativeStatistics::PrintSelf(ostream& os, vtkIndent indent)
 
 //------------------------------------------------------------------------------
 void vtkAutoCorrelativeStatistics::Aggregate(
-  vtkDataObjectCollection* inMetaColl, vtkMultiBlockDataSet* outMeta)
+  vtkDataObjectCollection* inMetaColl, vtkPartitionedDataSetCollection* outMeta)
 {
   if (!outMeta)
   {
@@ -58,38 +58,39 @@ void vtkAutoCorrelativeStatistics::Aggregate(
     return;
   }
 
-  // Verify that the first input model is indeed contained in a multiblock data set
-  vtkMultiBlockDataSet* inMeta0 = vtkMultiBlockDataSet::SafeDownCast(inMetaDO0);
+  // Verify that the first input model is indeed contained in a partitioned dataset collection
+  vtkPartitionedDataSetCollection* inMeta0 = vtkPartitionedDataSetCollection::SafeDownCast(inMetaDO0);
   if (!inMeta0)
   {
     return;
   }
 
-  // Iterate over variable blocks
-  unsigned int nBlocks = inMeta0->GetNumberOfBlocks();
-  for (unsigned int b = 0; b < nBlocks; ++b)
+  // Iterate over variable partitions.
+  // Each model is a set of tables in the same order; one per variable.
+  unsigned int nParts = inMeta0->GetNumberOfPartitionedDataSets();
+  for (unsigned int b = 0; b < nParts; ++b)
   {
     // Get hold of the first model (data object) in the collection
     vtkCollectionSimpleIterator it;
     inMetaColl->InitTraversal(it);
     vtkDataObject* inMetaDO = inMetaColl->GetNextDataObject(it);
 
-    // Verify that the first input model is indeed contained in a multiblock data set
-    vtkMultiBlockDataSet* inMeta = vtkMultiBlockDataSet::SafeDownCast(inMetaDO);
+    // Verify that the first input model is indeed contained in a partitioned dataset collection
+    auto* inMeta = vtkPartitionedDataSetCollection::SafeDownCast(inMetaDO);
     if (!inMeta)
     {
       continue;
     }
 
     const char* varName = inMeta->GetMetaData(b)->Get(vtkCompositeDataSet::NAME());
-    // Skip FFT block if already present in the model
+    // Skip FFT partition if already present in the model
     if (!strcmp(varName, "Autocorrelation FFT"))
     {
       continue;
     }
 
     // Verify that the first model is indeed contained in a table
-    vtkTable* currentTab = vtkTable::SafeDownCast(inMeta->GetBlock(b));
+    auto* currentTab = vtkTable::SafeDownCast(inMeta->GetPartitionAsDataObject(b, 0));
     if (!currentTab)
     {
       continue;
@@ -103,35 +104,31 @@ void vtkAutoCorrelativeStatistics::Aggregate(
     }
 
     // Use this first model to initialize the aggregated one
-    vtkTable* aggregatedTab = vtkTable::New();
+    auto aggregatedTab = vtkSmartPointer<vtkTable>::New();
     aggregatedTab->DeepCopy(currentTab);
 
     // Now, loop over all remaining models and update aggregated each time
     while ((inMetaDO = inMetaColl->GetNextDataObject(it)))
     {
-      // Verify that the current model is indeed contained in a multiblock data set
-      inMeta = vtkMultiBlockDataSet::SafeDownCast(inMetaDO);
+      // Verify that the current model is indeed contained in a partitioned dataset collection
+      inMeta = vtkPartitionedDataSetCollection::SafeDownCast(inMetaDO);
       if (!inMeta)
       {
-        aggregatedTab->Delete();
-
         continue;
       }
 
       // Verify that the current model is indeed contained in a table
-      currentTab = vtkTable::SafeDownCast(inMeta->GetBlock(b));
+      currentTab = vtkTable::SafeDownCast(inMeta->GetPartitionAsDataObject(b, 0));
       if (!currentTab)
       {
-        aggregatedTab->Delete();
-
+        vtkWarningMacro("Model's first dataset is not a table. Skipping.");
         continue;
       }
 
       if (currentTab->GetNumberOfRows() != nRow)
       {
         // Models do not match
-        aggregatedTab->Delete();
-
+        vtkWarningMacro("Model has mismatched number of rows. Skipping.");
         continue;
       }
 
@@ -143,8 +140,7 @@ void vtkAutoCorrelativeStatistics::Aggregate(
           aggregatedTab->GetValueByName(r, "Variable"))
         {
           // Models do not match
-          aggregatedTab->Delete();
-
+          vtkErrorMacro("Model has mismatched variables. Skipping.");
           continue;
         }
 
@@ -200,16 +196,13 @@ void vtkAutoCorrelativeStatistics::Aggregate(
     // Replace initial meta with aggregated table for current variable
     //    const char* varName = inMeta->GetMetaData( b )->Get( vtkCompositeDataSet::NAME() );
     outMeta->GetMetaData(b)->Set(vtkCompositeDataSet::NAME(), varName);
-    outMeta->SetBlock(b, aggregatedTab);
-
-    // Clean up
-    aggregatedTab->Delete();
+    outMeta->SetPartition(b, 0, aggregatedTab);
   } // b
 }
 
 //------------------------------------------------------------------------------
 void vtkAutoCorrelativeStatistics::Learn(
-  vtkTable* inData, vtkTable* inPara, vtkMultiBlockDataSet* outMeta)
+  vtkTable* inData, vtkTable* inPara, vtkPartitionedDataSetCollection* outMeta)
 {
   if (!inData)
   {
@@ -358,10 +351,9 @@ void vtkAutoCorrelativeStatistics::Learn(
     } // p
 
     // Resize output meta and append model table for current variable
-    unsigned int nBlocks = outMeta->GetNumberOfBlocks();
-    outMeta->SetNumberOfBlocks(nBlocks + 1);
-    outMeta->GetMetaData(nBlocks)->Set(vtkCompositeDataSet::NAME(), varName);
-    outMeta->SetBlock(nBlocks, modelTab);
+    unsigned int nParts = outMeta->GetNumberOfPartitionedDataSets();
+    outMeta->GetMetaData(nParts)->Set(vtkCompositeDataSet::NAME(), varName);
+    outMeta->SetPartition(nParts, 0, modelTab);
 
     // Clean up
     modelTab->Delete();
@@ -372,9 +364,9 @@ void vtkAutoCorrelativeStatistics::Learn(
 }
 
 //------------------------------------------------------------------------------
-void vtkAutoCorrelativeStatistics::Derive(vtkMultiBlockDataSet* inMeta)
+void vtkAutoCorrelativeStatistics::Derive(vtkPartitionedDataSetCollection* inMeta)
 {
-  if (!inMeta || inMeta->GetNumberOfBlocks() < 1)
+  if (!inMeta || inMeta->GetNumberOfPartitionedDataSets() < 1)
   {
     return;
   }
@@ -382,12 +374,12 @@ void vtkAutoCorrelativeStatistics::Derive(vtkMultiBlockDataSet* inMeta)
   // Storage for time series table
   vtkTable* timeTable = vtkTable::New();
 
-  // Iterate over variable blocks
+  // Iterate over variable partitions
   vtkIdType nLags = 0;
-  unsigned int nBlocks = inMeta->GetNumberOfBlocks();
-  for (unsigned int b = 0; b < nBlocks; ++b)
+  unsigned int nParts = inMeta->GetNumberOfPartitionedDataSets();
+  for (unsigned int b = 0; b < nParts; ++b)
   {
-    vtkTable* modelTab = vtkTable::SafeDownCast(inMeta->GetBlock(b));
+    vtkTable* modelTab = vtkTable::SafeDownCast(inMeta->GetPartitionAsDataObject(b, 0));
     if (!modelTab)
     {
       continue;
@@ -522,7 +514,7 @@ void vtkAutoCorrelativeStatistics::Derive(vtkMultiBlockDataSet* inMeta)
     // Clean up
     delete[] derivedVals;
     timeArray->Delete();
-  } // for ( unsigned int b = 0; b < nBlocks; ++ b )
+  } // for ( unsigned int b = 0; b < nParts; ++ b )
 
   // Now calculate FFT of time series
   vtkTableFFT* fft = vtkTableFFT::New();
@@ -531,11 +523,11 @@ void vtkAutoCorrelativeStatistics::Derive(vtkMultiBlockDataSet* inMeta)
   fft->Update();
 
   // Resize output meta so FFT table can be appended
-  inMeta->SetNumberOfBlocks(nBlocks + 1);
+  inMeta->SetNumberOfPartitionedDataSets(nParts + 1);
 
-  // Append auto-correlation FFT table at block nBlocks
-  inMeta->GetMetaData(nBlocks)->Set(vtkCompositeDataSet::NAME(), "Autocorrelation FFT");
-  inMeta->SetBlock(nBlocks, outt);
+  // Append auto-correlation FFT table at partition nParts
+  inMeta->GetMetaData(nParts)->Set(vtkCompositeDataSet::NAME(), "Autocorrelation FFT");
+  inMeta->SetPartition(nParts, 0, outt);
 
   // Clean up
   fft->Delete();
@@ -565,19 +557,19 @@ void vtkAutoCorrelativeStatistics::SelectAssessFunctor(
   vtkTable* outData, vtkDataObject* inMetaDO, vtkStringArray* rowNames, AssessFunctor*& dfunc)
 {
   dfunc = nullptr;
-  vtkMultiBlockDataSet* inMeta = vtkMultiBlockDataSet::SafeDownCast(inMetaDO);
+  vtkPartitionedDataSetCollection* inMeta = vtkPartitionedDataSetCollection::SafeDownCast(inMetaDO);
   if (!inMeta)
   {
     return;
   }
 
-  vtkTable* modelTab = vtkTable::SafeDownCast(inMeta->GetBlock(0));
+  vtkTable* modelTab = vtkTable::SafeDownCast(inMeta->GetPartitionAsDataObject(0, 0));
   if (!modelTab)
   {
     return;
   }
 
-  vtkTable* derivedTab = vtkTable::SafeDownCast(inMeta->GetBlock(1));
+  vtkTable* derivedTab = vtkTable::SafeDownCast(inMeta->GetPartitionAsDataObject(1, 0));
   if (!derivedTab)
   {
     return;

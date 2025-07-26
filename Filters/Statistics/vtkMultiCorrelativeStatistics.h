@@ -67,7 +67,7 @@
 
 VTK_ABI_NAMESPACE_BEGIN
 class vtkDoubleArray;
-class vtkMultiBlockDataSet;
+class vtkPartitionedDataSetCollection;
 class vtkOrderStatistics;
 class vtkVariant;
 
@@ -81,7 +81,7 @@ public:
   /**
    * Given a collection of models, calculate aggregate model
    */
-  void Aggregate(vtkDataObjectCollection*, vtkMultiBlockDataSet*) override;
+  void Aggregate(vtkDataObjectCollection*, vtkPartitionedDataSetCollection*) override;
 
   ///@{
   /**
@@ -117,22 +117,22 @@ protected:
   /**
    * Execute the calculations required by the Learn option.
    */
-  void Learn(vtkTable*, vtkTable*, vtkMultiBlockDataSet*) override;
+  void Learn(vtkTable*, vtkTable*, vtkPartitionedDataSetCollection*) override;
 
   /**
    * Execute the calculations required by the Derive option.
    */
-  void Derive(vtkMultiBlockDataSet*) override;
+  void Derive(vtkPartitionedDataSetCollection*) override;
 
   /**
    * Execute the calculations required by the Assess option.
    */
-  void Assess(vtkTable*, vtkMultiBlockDataSet*, vtkTable*) override;
+  void Assess(vtkTable*, vtkPartitionedDataSetCollection*, vtkTable*) override;
 
   /**
    * Execute the calculations required by the Test option.
    */
-  void Test(vtkTable*, vtkMultiBlockDataSet*, vtkTable*) override {}
+  void Test(vtkTable*, vtkPartitionedDataSetCollection*, vtkTable*) override {}
 
   /**
    * Provide the appropriate assessment functor.

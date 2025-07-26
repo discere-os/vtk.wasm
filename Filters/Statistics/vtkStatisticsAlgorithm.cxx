@@ -9,7 +9,7 @@
 #include "vtkDoubleArray.h"
 #include "vtkInformation.h"
 #include "vtkInformationVector.h"
-#include "vtkMultiBlockDataSet.h"
+#include "vtkPartitionedDataSetCollection.h"
 #include "vtkObjectFactory.h"
 #include "vtkSmartPointer.h"
 #include "vtkStatisticsAlgorithmPrivate.h"
@@ -75,7 +75,7 @@ int vtkStatisticsAlgorithm::FillInputPortInformation(int port, vtkInformation* i
   else if (port == INPUT_MODEL)
   {
     info->Set(vtkAlgorithm::INPUT_IS_OPTIONAL(), 1);
-    info->Set(vtkAlgorithm::INPUT_REQUIRED_DATA_TYPE(), "vtkMultiBlockDataSet");
+    info->Set(vtkAlgorithm::INPUT_REQUIRED_DATA_TYPE(), "vtkPartitionedDataSetCollection");
     return 1;
   }
   else if (port == LEARN_PARAMETERS)
@@ -98,7 +98,7 @@ int vtkStatisticsAlgorithm::FillOutputPortInformation(int port, vtkInformation* 
   }
   else if (port == OUTPUT_MODEL)
   {
-    info->Set(vtkDataObject::DATA_TYPE_NAME(), "vtkMultiBlockDataSet");
+    info->Set(vtkDataObject::DATA_TYPE_NAME(), "vtkPartitionedDataSetCollection");
     return 1;
   }
   else if (port == OUTPUT_TEST)
@@ -194,12 +194,12 @@ int vtkStatisticsAlgorithm::RequestData(
 {
   // Extract inputs
   vtkTable* inData = vtkTable::GetData(inputVector[INPUT_DATA], 0);
-  vtkMultiBlockDataSet* inModel = vtkMultiBlockDataSet::GetData(inputVector[INPUT_MODEL], 0);
+  auto* inModel = vtkPartitionedDataSetCollection::GetData(inputVector[INPUT_MODEL], 0);
   vtkTable* inParameters = vtkTable::GetData(inputVector[LEARN_PARAMETERS], 0);
 
   // Extract outputs
   vtkTable* outData = vtkTable::GetData(outputVector, OUTPUT_DATA);
-  vtkMultiBlockDataSet* outModel = vtkMultiBlockDataSet::GetData(outputVector, OUTPUT_MODEL);
+  auto* outModel = vtkPartitionedDataSetCollection::GetData(outputVector, OUTPUT_MODEL);
   vtkTable* outTest = vtkTable::GetData(outputVector, OUTPUT_TEST);
 
   // If input data table is not null then shallow copy it to output
@@ -270,7 +270,7 @@ int vtkStatisticsAlgorithm::RequestData(
 
 //------------------------------------------------------------------------------
 void vtkStatisticsAlgorithm::Assess(
-  vtkTable* inData, vtkMultiBlockDataSet* inMeta, vtkTable* outData, int numVariables)
+  vtkTable* inData, vtkPartitionedDataSetCollection* inMeta, vtkTable* outData, int numVariables)
 {
   if (!inData)
   {

@@ -31,7 +31,7 @@
 #include "vtkStatisticsAlgorithm.h"
 
 VTK_ABI_NAMESPACE_BEGIN
-class vtkMultiBlockDataSet;
+class vtkPartitionedDataSetCollection;
 class vtkStringArray;
 class vtkTable;
 class vtkVariant;
@@ -102,7 +102,7 @@ public:
    * Given a collection of models, calculate aggregate model
    * NB: not implemented
    */
-  void Aggregate(vtkDataObjectCollection*, vtkMultiBlockDataSet*) override {}
+  void Aggregate(vtkDataObjectCollection*, vtkPartitionedDataSetCollection*) override {}
 
   ///@{
   /**
@@ -128,22 +128,22 @@ protected:
   /**
    * Execute the calculations required by the Learn option.
    */
-  void Learn(vtkTable*, vtkTable*, vtkMultiBlockDataSet*) override;
+  void Learn(vtkTable*, vtkTable*, vtkPartitionedDataSetCollection*) override;
 
   /**
    * Execute the calculations required by the Derive option.
    */
-  void Derive(vtkMultiBlockDataSet*) override;
+  void Derive(vtkPartitionedDataSetCollection*) override;
 
   /**
    * Execute the calculations required by the Test option.
    */
-  void Test(vtkTable*, vtkMultiBlockDataSet*, vtkTable*) override;
+  void Test(vtkTable*, vtkPartitionedDataSetCollection*, vtkTable*) override;
 
   /**
    * Execute the calculations required by the Assess option.
    */
-  void Assess(vtkTable* inData, vtkMultiBlockDataSet* inMeta, vtkTable* outData) override
+  void Assess(vtkTable* inData, vtkPartitionedDataSetCollection* inMeta, vtkTable* outData) override
   {
     this->Superclass::Assess(inData, inMeta, outData, 1);
   }

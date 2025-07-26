@@ -7,7 +7,7 @@
 #include "vtkDoubleArray.h"
 #include "vtkInformation.h"
 #include "vtkMath.h"
-#include "vtkMultiBlockDataSet.h"
+#include "vtkPartitionedDataSetCollection.h"
 #include "vtkNew.h"
 #include "vtkObjectFactory.h"
 #include "vtkStatisticsAlgorithmPrivate.h"
@@ -82,7 +82,7 @@ void vtkHighestDensityRegionsStatistics::SetSigma(double sigma)
 
 //------------------------------------------------------------------------------
 void vtkHighestDensityRegionsStatistics::Learn(
-  vtkTable* inData, vtkTable* vtkNotUsed(inParameters), vtkMultiBlockDataSet* outMeta)
+  vtkTable* inData, vtkTable* vtkNotUsed(inParameters), vtkPartitionedDataSetCollection* outMeta)
 {
   if (!inData || !outMeta)
   {
@@ -169,14 +169,14 @@ void vtkHighestDensityRegionsStatistics::Learn(
     this->NumberOfRequestedColumnsPair++;
   } // End requests iteration.
 
-  outMeta->SetNumberOfBlocks(1);
-  outMeta->SetBlock(0, outputColumns);
+  outMeta->SetNumberOfPartitionedDataSets(1);
+  outMeta->SetPartition(0, 0, outputColumns);
   vtkInformation* info = outMeta->GetMetaData(static_cast<unsigned int>(0));
   info->Set(vtkCompositeDataSet::NAME(), "Estimator of density Data");
 }
 
 //------------------------------------------------------------------------------
-void vtkHighestDensityRegionsStatistics::Derive(vtkMultiBlockDataSet*) {}
+void vtkHighestDensityRegionsStatistics::Derive(vtkPartitionedDataSetCollection*) {}
 
 //------------------------------------------------------------------------------
 double vtkHighestDensityRegionsStatistics::ComputeHDR(vtkDataArray* inObs, vtkDataArray* outDensity)

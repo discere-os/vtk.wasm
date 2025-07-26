@@ -11,7 +11,7 @@
 #include "vtkInformation.h"
 #include "vtkInformationVector.h"
 #include "vtkLongArray.h"
-#include "vtkMultiBlockDataSet.h"
+#include "vtkPartitionedDataSetCollection.h"
 #include "vtkObjectFactory.h"
 #include "vtkStringArray.h"
 #include "vtkTable.h"
@@ -307,11 +307,11 @@ public:
   }
 
   // ----------------------------------------------------------------------
-  void ComputePDFs(vtkMultiBlockDataSet* inMeta, vtkTable* contingencyTab)
+  void ComputePDFs(vtkPartitionedDataSetCollection* inMeta, vtkTable* contingencyTab)
   {
     // Resize output meta so marginal PDF tables can be appended
-    unsigned int nBlocks = inMeta->GetNumberOfBlocks();
-    inMeta->SetNumberOfBlocks(nBlocks + static_cast<unsigned int>(marginalCounts.size()));
+    unsigned int nParts = inMeta->GetNumberOfPartitionedDataSets();
+    inMeta->SetNumberOfPartitionedDataSets(nParts + static_cast<unsigned int>(marginalCounts.size()));
 
     // Rows of the marginal PDF tables contain:
     // 0: variable value
@@ -321,15 +321,15 @@ public:
     row->SetNumberOfValues(3);
     vtkType* array = vtkType::New();
 
-    // Add marginal PDF tables as new blocks to the meta output starting at block nBlock
-    // NB: block nBlock is kept for information entropy
+    // Add marginal PDF tables as new partitions to the meta output starting at partition nParts
+    // NB: partition nParts is kept for information entropy
     double n = contingencyTab->GetValueByName(0, "Cardinality").ToDouble();
     double inv_n = 1. / n;
 
     marginalPDFs.clear();
 
     for (typename std::map<std::string, Counts>::iterator sit = marginalCounts.begin();
-         sit != marginalCounts.end(); ++sit, ++nBlocks)
+         sit != marginalCounts.end(); ++sit, ++nParts)
     {
       vtkTable* marginalTab = vtkTable::New();
 
@@ -368,9 +368,9 @@ public:
         marginalTab->InsertNextRow(row);
       }
 
-      // Add marginal PDF block
-      inMeta->GetMetaData(nBlocks)->Set(vtkCompositeDataSet::NAME(), sit->first.c_str());
-      inMeta->SetBlock(nBlocks, marginalTab);
+      // Add marginal PDF partition
+      inMeta->GetMetaData(nParts)->Set(vtkCompositeDataSet::NAME(), sit->first.c_str());
+      inMeta->SetPartition(nParts, 0, marginalTab);
 
       // Clean up
       marginalTab->Delete();
@@ -676,11 +676,11 @@ public:
   }
 
   // ----------------------------------------------------------------------
-  void ComputePDFs(vtkMultiBlockDataSet* inMeta, vtkTable* contingencyTab)
+  void ComputePDFs(vtkPartitionedDataSetCollection* inMeta, vtkTable* contingencyTab)
   {
     // Resize output meta so marginal PDF tables can be appended
-    unsigned int nBlocks = inMeta->GetNumberOfBlocks();
-    inMeta->SetNumberOfBlocks(nBlocks + static_cast<unsigned int>(marginalCounts.size()));
+    unsigned int nParts = inMeta->GetNumberOfPartitionedDataSets();
+    inMeta->SetNumberOfPartitionedDataSets(nParts + static_cast<unsigned int>(marginalCounts.size()));
 
     // Rows of the marginal PDF tables contain:
     // 0: variable value
@@ -689,15 +689,15 @@ public:
     vtkVariantArray* row = vtkVariantArray::New();
     row->SetNumberOfValues(3);
 
-    // Add marginal PDF tables as new blocks to the meta output starting at block nBlock
-    // NB: block nBlock is kept for information entropy
+    // Add marginal PDF tables as new partitions to the meta output starting at partition nParts
+    // NB: partition nParts is kept for information entropy
     double n = contingencyTab->GetValueByName(0, "Cardinality").ToDouble();
     double inv_n = 1. / n;
 
     marginalPDFs.clear();
 
     for (std::map<vtkStdString, Counts>::iterator sit = marginalCounts.begin();
-         sit != marginalCounts.end(); ++sit, ++nBlocks)
+         sit != marginalCounts.end(); ++sit, ++nParts)
     {
       vtkTable* marginalTab = vtkTable::New();
 
@@ -730,9 +730,9 @@ public:
         marginalTab->InsertNextRow(row);
       }
 
-      // Add marginal PDF block
-      inMeta->GetMetaData(nBlocks)->Set(vtkCompositeDataSet::NAME(), sit->first.c_str());
-      inMeta->SetBlock(nBlocks, marginalTab);
+      // Add marginal PDF partition
+      inMeta->GetMetaData(nParts)->Set(vtkCompositeDataSet::NAME(), sit->first.c_str());
+      inMeta->SetPartition(nParts, 0, marginalTab);
 
       // Clean up
       marginalTab->Delete();
@@ -913,7 +913,7 @@ void vtkContingencyStatistics::PrintSelf(ostream& os, vtkIndent indent)
 
 //------------------------------------------------------------------------------
 void vtkContingencyStatistics::Learn(
-  vtkTable* inData, vtkTable* vtkNotUsed(inParameters), vtkMultiBlockDataSet* outMeta)
+  vtkTable* inData, vtkTable* vtkNotUsed(inParameters), vtkPartitionedDataSetCollection* outMeta)
 {
   if (!inData)
   {
@@ -1104,13 +1104,13 @@ void vtkContingencyStatistics::Learn(
     }
   }
 
-  // Finally set blocks of the output meta port
-  outMeta->SetNumberOfBlocks(2);
+  // Finally set partitions of the output meta port
+  outMeta->SetNumberOfPartitionedDataSets(2);
   outMeta->GetMetaData(static_cast<unsigned>(0))->Set(vtkCompositeDataSet::NAME(), "Summary");
-  outMeta->SetBlock(0, summaryTab);
+  outMeta->SetPartition(0, 0, summaryTab);
   outMeta->GetMetaData(static_cast<unsigned>(1))
     ->Set(vtkCompositeDataSet::NAME(), "Contingency Table");
-  outMeta->SetBlock(1, contingencyTab);
+  outMeta->SetPartition(1, 0, contingencyTab);
 
   // Clean up
   summaryTab->Delete();
@@ -1119,20 +1119,20 @@ void vtkContingencyStatistics::Learn(
 }
 
 //------------------------------------------------------------------------------
-void vtkContingencyStatistics::Derive(vtkMultiBlockDataSet* inMeta)
+void vtkContingencyStatistics::Derive(vtkPartitionedDataSetCollection* inMeta)
 {
-  if (!inMeta || inMeta->GetNumberOfBlocks() < 2)
+  if (!inMeta || inMeta->GetNumberOfPartitionedDataSets() < 2)
   {
     return;
   }
 
-  vtkTable* summaryTab = vtkTable::SafeDownCast(inMeta->GetBlock(0));
+  vtkTable* summaryTab = vtkTable::SafeDownCast(inMeta->GetPartitionAsDataObject(0, 0));
   if (!summaryTab)
   {
     return;
   }
 
-  vtkTable* contingencyTab = vtkTable::SafeDownCast(inMeta->GetBlock(1));
+  vtkTable* contingencyTab = vtkTable::SafeDownCast(inMeta->GetPartitionAsDataObject(1, 0));
   if (!contingencyTab)
   {
     return;
@@ -1250,7 +1250,7 @@ void vtkContingencyStatistics::Derive(vtkMultiBlockDataSet* inMeta)
 
 //------------------------------------------------------------------------------
 void vtkContingencyStatistics::Assess(
-  vtkTable* inData, vtkMultiBlockDataSet* inMeta, vtkTable* outData)
+  vtkTable* inData, vtkPartitionedDataSetCollection* inMeta, vtkTable* outData)
 {
   if (!inData)
   {
@@ -1262,7 +1262,7 @@ void vtkContingencyStatistics::Assess(
     return;
   }
 
-  vtkTable* summaryTab = vtkTable::SafeDownCast(inMeta->GetBlock(0));
+  vtkTable* summaryTab = vtkTable::SafeDownCast(inMeta->GetPartitionAsDataObject(0, 0));
   if (!summaryTab)
   {
     return;
@@ -1405,20 +1405,20 @@ void vtkContingencyStatistics::CalculatePValues(vtkTable* testTab)
 
 //------------------------------------------------------------------------------
 void vtkContingencyStatistics::Test(
-  vtkTable* inData, vtkMultiBlockDataSet* inMeta, vtkTable* outMeta)
+  vtkTable* inData, vtkPartitionedDataSetCollection* inMeta, vtkTable* outMeta)
 {
   if (!inMeta)
   {
     return;
   }
 
-  vtkTable* summaryTab = vtkTable::SafeDownCast(inMeta->GetBlock(0));
+  vtkTable* summaryTab = vtkTable::SafeDownCast(inMeta->GetPartitionAsDataObject(0, 0));
   if (!summaryTab)
   {
     return;
   }
 
-  vtkTable* contingencyTab = vtkTable::SafeDownCast(inMeta->GetBlock(1));
+  vtkTable* contingencyTab = vtkTable::SafeDownCast(inMeta->GetPartitionAsDataObject(1, 0));
   if (!contingencyTab)
   {
     return;
@@ -1548,7 +1548,7 @@ void vtkContingencyStatistics::Test(
     // Now search for relevant marginal counts
     StringCounts ek[2];
     int foundCount = 0;
-    for (unsigned int b = 2; b < inMeta->GetNumberOfBlocks() && foundCount < 2; ++b)
+    for (unsigned int b = 2; b < inMeta->GetNumberOfPartitionedDataSets() && foundCount < 2; ++b)
     {
       const char* name = inMeta->GetMetaData(b)->Get(vtkCompositeDataSet::NAME());
       int foundIndex = -1;
@@ -1568,7 +1568,7 @@ void vtkContingencyStatistics::Test(
       if (foundIndex > -1)
       {
         // One relevant PDF was found
-        vtkTable* marginalTab = vtkTable::SafeDownCast(inMeta->GetBlock(b));
+        vtkTable* marginalTab = vtkTable::SafeDownCast(inMeta->GetPartitionAsDataObject(b, 0));
 
         // Downcast columns to appropriate arrays for efficient data access
         vtkStringArray* vals = vtkArrayDownCast<vtkStringArray>(marginalTab->GetColumnByName(name));
@@ -1664,11 +1664,11 @@ void vtkContingencyStatistics::SelectAssessFunctor(vtkTable* vtkNotUsed(outData)
 }
 
 //------------------------------------------------------------------------------
-void vtkContingencyStatistics::SelectAssessFunctor(vtkTable* outData, vtkMultiBlockDataSet* inMeta,
+void vtkContingencyStatistics::SelectAssessFunctor(vtkTable* outData, vtkPartitionedDataSetCollection* inMeta,
   vtkIdType pairKey, vtkStringArray* rowNames, AssessFunctor*& dfunc)
 {
   dfunc = nullptr;
-  vtkTable* contingencyTab = vtkTable::SafeDownCast(inMeta->GetBlock(1));
+  vtkTable* contingencyTab = vtkTable::SafeDownCast(inMeta->GetPartitionAsDataObject(1, 0));
   if (!contingencyTab)
   {
     return;

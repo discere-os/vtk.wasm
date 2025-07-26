@@ -11,7 +11,7 @@
 #include "vtkIdTypeArray.h"
 #include "vtkInformation.h"
 #include "vtkIntArray.h"
-#include "vtkMultiBlockDataSet.h"
+#include "vtkPartitionedDataSetCollection.h"
 #include "vtkObjectFactory.h"
 #include "vtkSMPTools.h"
 #include "vtkStatisticsAlgorithmPrivate.h"
@@ -365,7 +365,7 @@ bool vtkKMeansStatistics::SetParameter(
 
 //------------------------------------------------------------------------------
 void vtkKMeansStatistics::Learn(
-  vtkTable* inData, vtkTable* inParameters, vtkMultiBlockDataSet* outMeta)
+  vtkTable* inData, vtkTable* inParameters, vtkPartitionedDataSetCollection* outMeta)
 {
   if (!outMeta)
   {
@@ -564,8 +564,8 @@ void vtkKMeansStatistics::Learn(
     outputTable->AddColumn(newClusterElements->GetColumn(i));
   }
 
-  outMeta->SetNumberOfBlocks(1);
-  outMeta->SetBlock(0, outputTable);
+  outMeta->SetNumberOfPartitionedDataSets(1);
+  outMeta->SetPartition(0, 0, outputTable);
   outMeta->GetMetaData(static_cast<unsigned>(0))
     ->Set(vtkCompositeDataSet::NAME(), "Updated Cluster Centers");
 
@@ -586,7 +586,7 @@ void vtkKMeansStatistics::Learn(
 }
 
 //------------------------------------------------------------------------------
-void vtkKMeansStatistics::Derive(vtkMultiBlockDataSet* outMeta)
+void vtkKMeansStatistics::Derive(vtkPartitionedDataSetCollection* outMeta)
 {
   vtkTable* outTable;
   vtkIdTypeArray* clusterRunIDs;
@@ -594,7 +594,7 @@ void vtkKMeansStatistics::Derive(vtkMultiBlockDataSet* outMeta)
   vtkIdTypeArray* numberOfClusters;
   vtkDoubleArray* error;
 
-  if (!outMeta || !(outTable = vtkTable::SafeDownCast(outMeta->GetBlock(0))) ||
+  if (!outMeta || !(outTable = vtkTable::SafeDownCast(outMeta->GetPartitionAsDataObject(0, 0))) ||
     !(clusterRunIDs = vtkArrayDownCast<vtkIdTypeArray>(outTable->GetColumn(0))) ||
     !(numberOfClusters = vtkArrayDownCast<vtkIdTypeArray>(outTable->GetColumn(1))) ||
     !(numIterations = vtkArrayDownCast<vtkIdTypeArray>(outTable->GetColumn(2))) ||
@@ -606,7 +606,7 @@ void vtkKMeansStatistics::Derive(vtkMultiBlockDataSet* outMeta)
   // Create an output table
   // outMeta and which is presumed to exist upon entry to Derive).
 
-  outMeta->SetNumberOfBlocks(2);
+  outMeta->SetNumberOfPartitionedDataSets(2);
 
   vtkIdTypeArray* totalClusterRunIDs = vtkIdTypeArray::New();
   vtkIdTypeArray* totalNumberOfClusters = vtkIdTypeArray::New();
@@ -665,7 +665,7 @@ void vtkKMeansStatistics::Derive(vtkMultiBlockDataSet* outMeta)
   }
 
   vtkTable* ranked = vtkTable::New();
-  outMeta->SetBlock(1, ranked);
+  outMeta->SetPartition(1, 0, ranked);
   outMeta->GetMetaData(static_cast<unsigned>(1))
     ->Set(vtkCompositeDataSet::NAME(), "Ranked Cluster Centers");
   ranked->Delete(); // outMeta now owns ranked
@@ -685,7 +685,7 @@ void vtkKMeansStatistics::Derive(vtkMultiBlockDataSet* outMeta)
 }
 
 //------------------------------------------------------------------------------
-void vtkKMeansStatistics::Assess(vtkTable* inData, vtkMultiBlockDataSet* inMeta, vtkTable* outData)
+void vtkKMeansStatistics::Assess(vtkTable* inData, vtkPartitionedDataSetCollection* inMeta, vtkTable* outData)
 {
   if (!inData)
   {
@@ -703,7 +703,7 @@ void vtkKMeansStatistics::Assess(vtkTable* inData, vtkMultiBlockDataSet* inMeta,
   // "A", "B", and "C" are the column names specified in the per-request metadata tables.
   AssessFunctor* dfunc = nullptr;
   // only one request allowed in when learning, so there will only be one
-  vtkTable* reqModel = vtkTable::SafeDownCast(inMeta->GetBlock(0));
+  vtkTable* reqModel = vtkTable::SafeDownCast(inMeta->GetPartitionAsDataObject(0, 0));
   if (!reqModel)
   {
     // silently skip invalid entries. Note we leave assessValues column in output data even when

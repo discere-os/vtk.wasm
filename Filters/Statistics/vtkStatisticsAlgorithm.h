@@ -24,7 +24,7 @@
  * * 3 optional input ports:
  *   * Data (vtkTable)
  *   * Parameters to the learn operation (vtkTable)
- *   * Input model (vtkMultiBlockDataSet)
+ *   * Input model (vtkPartitionedDataSetCollection)
  * * 3 output ports:
  *   * Data (input annotated with assessments when the Assess operation is ON).
  *   * Output model (identical to the input model when Learn operation is OFF).
@@ -45,7 +45,7 @@
 
 VTK_ABI_NAMESPACE_BEGIN
 class vtkDataObjectCollection;
-class vtkMultiBlockDataSet;
+class vtkPartitionedDataSetCollection;
 class vtkStdString;
 class vtkStringArray;
 class vtkVariant;
@@ -270,7 +270,7 @@ public:
   /**
    * Given a collection of models, calculate aggregate model
    */
-  virtual void Aggregate(vtkDataObjectCollection*, vtkMultiBlockDataSet*) = 0;
+  virtual void Aggregate(vtkDataObjectCollection*, vtkPartitionedDataSetCollection*) = 0;
 
 protected:
   vtkStatisticsAlgorithm();
@@ -284,27 +284,27 @@ protected:
   /**
    * Execute the calculations required by the Learn option, given some input Data
    */
-  virtual void Learn(vtkTable*, vtkTable*, vtkMultiBlockDataSet*) = 0;
+  virtual void Learn(vtkTable*, vtkTable*, vtkPartitionedDataSetCollection*) = 0;
 
   /**
    * Execute the calculations required by the Derive option.
    */
-  virtual void Derive(vtkMultiBlockDataSet*) = 0;
+  virtual void Derive(vtkPartitionedDataSetCollection*) = 0;
 
   /**
    * Execute the calculations required by the Assess option.
    */
-  virtual void Assess(vtkTable*, vtkMultiBlockDataSet*, vtkTable*) = 0;
+  virtual void Assess(vtkTable*, vtkPartitionedDataSetCollection*, vtkTable*) = 0;
 
   /**
    * A convenience implementation for generic assessment with variable number of variables.
    */
-  void Assess(vtkTable*, vtkMultiBlockDataSet*, vtkTable*, int);
+  void Assess(vtkTable*, vtkPartitionedDataSetCollection*, vtkTable*, int);
 
   /**
    * Execute the calculations required by the Test option.
    */
-  virtual void Test(vtkTable*, vtkMultiBlockDataSet*, vtkTable*) = 0;
+  virtual void Test(vtkTable*, vtkPartitionedDataSetCollection*, vtkTable*) = 0;
 
   /**
    * A pure virtual method to select the appropriate assessment functor.

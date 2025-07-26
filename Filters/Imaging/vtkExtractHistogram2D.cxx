@@ -11,7 +11,7 @@
 #include "vtkImageMedian3D.h"
 #include "vtkInformation.h"
 #include "vtkInformationVector.h"
-#include "vtkMultiBlockDataSet.h"
+#include "vtkPartitionedDataSetCollection.h"
 #include "vtkObjectFactory.h"
 #include "vtkPointData.h"
 #include "vtkStatisticsAlgorithmPrivate.h"
@@ -92,7 +92,7 @@ void vtkExtractHistogram2D::PrintSelf(ostream& os, vtkIndent indent)
 }
 //------------------------------------------------------------------------------
 void vtkExtractHistogram2D::Learn(
-  vtkTable* inData, vtkTable* vtkNotUsed(inParameters), vtkMultiBlockDataSet* outMeta)
+  vtkTable* inData, vtkTable* vtkNotUsed(inParameters), vtkPartitionedDataSetCollection* outMeta)
 {
   if (!outMeta || !inData)
   {
@@ -188,11 +188,11 @@ void vtkExtractHistogram2D::Learn(
   primaryTab->Initialize();
   primaryTab->AddColumn(histogram);
 
-  // Finally set first block of output meta port to primary statistics table
-  outMeta->SetNumberOfBlocks(1);
+  // Finally set first partition of output meta port to primary statistics table
+  outMeta->SetNumberOfPartitionedDataSets(1);
   outMeta->GetMetaData(static_cast<unsigned>(0))
     ->Set(vtkCompositeDataSet::NAME(), "Primary Statistics");
-  outMeta->SetBlock(0, primaryTab);
+  outMeta->SetPartition(0, 0, primaryTab);
 
   // Clean up
   primaryTab->Delete();

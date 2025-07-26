@@ -15,7 +15,7 @@
  *
  *  Note that there are two different outputs from this filter.  One is a
  *  table for which each column contains a flattened 2D histogram array.
- *  The other is a vtkMultiBlockDataSet for which each block is a
+ *  The other is a vtkPartitionedDataSetCollection for which each block is a
  *  vtkImageData representation of the 2D histogram.
  *
  * @sa
@@ -37,7 +37,7 @@ class vtkCollection;
 class vtkExtractHistogram2D;
 class vtkImageData;
 class vtkIdTypeArray;
-class vtkMultiBlockDataSet;
+class vtkPartitionedDataSetCollection;
 
 class VTKFILTERSIMAGING_EXPORT vtkPairwiseExtractHistogram2D : public vtkStatisticsAlgorithm
 {
@@ -138,7 +138,7 @@ public:
   /**
    * Given a collection of models, calculate aggregate model.  Not used
    */
-  void Aggregate(vtkDataObjectCollection*, vtkMultiBlockDataSet*) override {}
+  void Aggregate(vtkDataObjectCollection*, vtkPartitionedDataSetCollection*) override {}
 
 protected:
   vtkPairwiseExtractHistogram2D();
@@ -157,22 +157,22 @@ protected:
    * Execute the calculations required by the Learn option.
    * Does the actual histogram computation works.
    */
-  void Learn(vtkTable* inData, vtkTable* inParameters, vtkMultiBlockDataSet* outMeta) override;
+  void Learn(vtkTable* inData, vtkTable* inParameters, vtkPartitionedDataSetCollection* outMeta) override;
 
   /**
    * Execute the calculations required by the Derive option. Not used.
    */
-  void Derive(vtkMultiBlockDataSet*) override {}
+  void Derive(vtkPartitionedDataSetCollection*) override {}
 
   /**
    * Execute the assess option. Not implemented.
    */
-  void Assess(vtkTable*, vtkMultiBlockDataSet*, vtkTable*) override {}
+  void Assess(vtkTable*, vtkPartitionedDataSetCollection*, vtkTable*) override {}
 
   /**
    * Execute the calculations required by the Test option.
    */
-  void Test(vtkTable*, vtkMultiBlockDataSet*, vtkTable*) override {}
+  void Test(vtkTable*, vtkPartitionedDataSetCollection*, vtkTable*) override {}
 
   /**
    * Provide the appropriate assessment functor.

@@ -10,8 +10,8 @@ vtkStandardNewMacro(vtkCollectionIterator);
 //------------------------------------------------------------------------------
 vtkCollectionIterator::vtkCollectionIterator()
 {
-  this->Element = nullptr;
   this->Collection = nullptr;
+  this->CurrentIndex = 0;
 }
 
 //------------------------------------------------------------------------------
@@ -44,37 +44,31 @@ void vtkCollectionIterator::SetCollection(vtkCollection* collection)
 //------------------------------------------------------------------------------
 void vtkCollectionIterator::GoToFirstItem()
 {
-  if (this->Collection)
-  {
-    this->Element = this->Collection->Top;
-  }
-  else
-  {
-    this->Element = nullptr;
-  }
+  this->CurrentIndex = 0;
 }
 
 //------------------------------------------------------------------------------
 void vtkCollectionIterator::GoToNextItem()
 {
-  if (this->Element)
+  if(!this->IsDoneWithTraversal())
   {
-    this->Element = this->Element->Next;
+    this->CurrentIndex++;
   }
 }
 
 //------------------------------------------------------------------------------
 int vtkCollectionIterator::IsDoneWithTraversal()
 {
-  return (this->Element ? 0 : 1);
+  return (!this->Collection ||
+    this->CurrentIndex >= this->Collection->collectionElements.size()) ? 1 : 0;
 }
 
 //------------------------------------------------------------------------------
 vtkObject* vtkCollectionIterator::GetCurrentObject()
 {
-  if (this->Element)
+  if (!this->IsDoneWithTraversal())
   {
-    return this->Element->Item;
+    return this->Collection->collectionElements[this->CurrentIndex]->Item;
   }
   return nullptr;
 }

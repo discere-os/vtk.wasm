@@ -13,7 +13,7 @@
 #include "vtkIntArray.h"
 #include "vtkMPIController.h"
 #include "vtkMath.h"
-#include "vtkMultiBlockDataSet.h"
+#include "vtkPartitionedDataSetCollection.h"
 #include "vtkStringArray.h"
 #include "vtkTable.h"
 #include "vtkTimerLog.h"
@@ -206,7 +206,7 @@ void RandomOrderStatistics(vtkMultiProcessController* controller, void* arg)
   // Instantiate a parallel order statistics engine and set its ports
   vtkPOrderStatistics* pos = vtkPOrderStatistics::New();
   pos->SetInputData(vtkStatisticsAlgorithm::INPUT_DATA, inputData);
-  vtkMultiBlockDataSet* outputModelDS = vtkMultiBlockDataSet::SafeDownCast(
+  auto* outputModelDS = vtkPartitionedDataSetCollection::SafeDownCast(
     pos->GetOutputDataObject(vtkStatisticsAlgorithm::OUTPUT_MODEL));
 
   // Select columns of interest depending on command line choices
@@ -249,7 +249,7 @@ void RandomOrderStatistics(vtkMultiProcessController* controller, void* arg)
   }
 
   // Now perform verifications
-  vtkTable* outputCard = vtkTable::SafeDownCast(outputModelDS->GetBlock(nVariables));
+  vtkTable* outputCard = vtkTable::SafeDownCast(outputModelDS->GetPartitionAsDataObject(nVariables, 0));
 
   // Verify that all processes have the same grand total and histograms size
   if (myRank == args->ioRank)
@@ -274,7 +274,7 @@ void RandomOrderStatistics(vtkMultiProcessController* controller, void* arg)
       cout << "   " << columnNames[i] << ":\n";
     } // if ( myRank == args->ioRank )
 
-    vtkTable* outputHistogram = vtkTable::SafeDownCast(outputModelDS->GetBlock(i));
+    vtkTable* outputHistogram = vtkTable::SafeDownCast(outputModelDS->GetPartitionAsDataObject(i, 0));
     // Print out and verify all cardinalities
     if (myRank == args->ioRank)
     {
@@ -294,7 +294,7 @@ void RandomOrderStatistics(vtkMultiProcessController* controller, void* arg)
   }     // i
 
   // Print out and verify global extrema
-  vtkTable* outputQuantiles = vtkTable::SafeDownCast(outputModelDS->GetBlock(nVariables + 1));
+  vtkTable* outputQuantiles = vtkTable::SafeDownCast(outputModelDS->GetPartitionAsDataObject(nVariables + 1, 0));
   if (myRank == args->ioRank)
   {
     cout << "\n## Verifying that calculated global ranges are correct:\n";

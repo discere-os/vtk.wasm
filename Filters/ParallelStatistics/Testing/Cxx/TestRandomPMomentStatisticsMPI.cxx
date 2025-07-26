@@ -22,7 +22,7 @@
 #include "vtkInformation.h"
 #include "vtkMPIController.h"
 #include "vtkMath.h"
-#include "vtkMultiBlockDataSet.h"
+#include "vtkPartitionedDataSetCollection.h"
 #include "vtkTable.h"
 #include "vtkTimerLog.h"
 #include "vtkVariantArray.h"
@@ -147,9 +147,9 @@ void RandomSampleStatistics(vtkMultiProcessController* controller, void* arg)
     ds->Update();
 
     // Get output data and meta tables
-    vtkMultiBlockDataSet* outputMetaDS = vtkMultiBlockDataSet::SafeDownCast(
+    auto* outputMetaDS = vtkPartitionedDataSetCollection::SafeDownCast(
       ds->GetOutputDataObject(vtkStatisticsAlgorithm::OUTPUT_MODEL));
-    vtkTable* outputPrimary = vtkTable::SafeDownCast(outputMetaDS->GetBlock(0));
+    vtkTable* outputPrimary = vtkTable::SafeDownCast(outputMetaDS->GetPartitionAsDataObject(0, 0));
 
     // Collect and aggregate serial cardinalities, extrema, and means
     int nRows = outputPrimary->GetNumberOfRows();
@@ -276,10 +276,10 @@ void RandomSampleStatistics(vtkMultiProcessController* controller, void* arg)
     timer->StopTimer();
 
     // Get output data and meta tables
-    vtkMultiBlockDataSet* outputMetaDS = vtkMultiBlockDataSet::SafeDownCast(
+    auto* outputMetaDS = vtkPartitionedDataSetCollection::SafeDownCast(
       pds->GetOutputDataObject(vtkStatisticsAlgorithm::OUTPUT_MODEL));
-    vtkTable* outputPrimary = vtkTable::SafeDownCast(outputMetaDS->GetBlock(0));
-    vtkTable* outputDerived = vtkTable::SafeDownCast(outputMetaDS->GetBlock(1));
+    vtkTable* outputPrimary = vtkTable::SafeDownCast(outputMetaDS->GetPartitionAsDataObject(0, 0));
+    vtkTable* outputDerived = vtkTable::SafeDownCast(outputMetaDS->GetPartitionAsDataObject(1, 0));
     vtkTable* outputData = pds->GetOutput(vtkStatisticsAlgorithm::OUTPUT_DATA);
 
     if (myRank == args->ioRank)
@@ -506,7 +506,7 @@ void RandomSampleStatistics(vtkMultiProcessController* controller, void* arg)
     pas->Update();
 
     // Get output data and meta tables
-    vtkMultiBlockDataSet* outputMetaDS = vtkMultiBlockDataSet::SafeDownCast(
+    auto* outputMetaDS = vtkPartitionedDataSetCollection::SafeDownCast(
       pas->GetOutputDataObject(vtkStatisticsAlgorithm::OUTPUT_MODEL));
 
     // Synchronize and stop clock
@@ -518,19 +518,19 @@ void RandomSampleStatistics(vtkMultiProcessController* controller, void* arg)
       cout << "\n## Completed parallel calculation of auto-correlative statistics (without "
               "assessment):\n"
            << "   Total sample size: "
-           << vtkTable::SafeDownCast(outputMetaDS->GetBlock(0))
+           << vtkTable::SafeDownCast(outputMetaDS->GetPartitionAsDataObject(0, 0))
                 ->GetValueByName(0, "Cardinality")
                 .ToInt()
            << " \n"
            << "   Wall time: " << timer->GetElapsedTime() << " sec.\n";
 
       cout << "   Calculated the following statistics:\n";
-      unsigned int nbm1 = outputMetaDS->GetNumberOfBlocks() - 1;
+      unsigned int nbm1 = outputMetaDS->GetNumberOfPartitionedDataSets() - 1;
       for (unsigned int b = 0; b < nbm1; ++b)
       {
         const char* tabName = outputMetaDS->GetMetaData(b)->Get(vtkCompositeDataSet::NAME());
         cerr << "   " << tabName << "\n";
-        vtkTable* outputMeta = vtkTable::SafeDownCast(outputMetaDS->GetBlock(b));
+        vtkTable* outputMeta = vtkTable::SafeDownCast(outputMetaDS->GetPartitionAsDataObject(b, 0));
         for (vtkIdType r = 0; r < outputMeta->GetNumberOfRows(); ++r)
         {
           cout << "   ";
@@ -544,7 +544,7 @@ void RandomSampleStatistics(vtkMultiProcessController* controller, void* arg)
       }
       const char* tabName = outputMetaDS->GetMetaData(nbm1)->Get(vtkCompositeDataSet::NAME());
       cerr << "   " << tabName << "\n";
-      vtkTable* outputMeta = vtkTable::SafeDownCast(outputMetaDS->GetBlock(nbm1));
+      vtkTable* outputMeta = vtkTable::SafeDownCast(outputMetaDS->GetPartitionAsDataObject(nbm1, 0));
       outputMeta->Dump();
     }
 
@@ -581,10 +581,10 @@ void RandomSampleStatistics(vtkMultiProcessController* controller, void* arg)
     pcs->Update();
 
     // Get output data and meta tables
-    vtkMultiBlockDataSet* outputMetaDS = vtkMultiBlockDataSet::SafeDownCast(
+    auto* outputMetaDS = vtkPartitionedDataSetCollection::SafeDownCast(
       pcs->GetOutputDataObject(vtkStatisticsAlgorithm::OUTPUT_MODEL));
-    vtkTable* outputPrimary = vtkTable::SafeDownCast(outputMetaDS->GetBlock(0));
-    vtkTable* outputDerived = vtkTable::SafeDownCast(outputMetaDS->GetBlock(1));
+    vtkTable* outputPrimary = vtkTable::SafeDownCast(outputMetaDS->GetPartitionAsDataObject(0, 0));
+    vtkTable* outputDerived = vtkTable::SafeDownCast(outputMetaDS->GetPartitionAsDataObject(1, 0));
 
     // Synchronize and stop clock
     com->Barrier();
@@ -669,7 +669,7 @@ void RandomSampleStatistics(vtkMultiProcessController* controller, void* arg)
     pmcs->Update();
 
     // Get output meta tables
-    vtkMultiBlockDataSet* outputMetaDS = vtkMultiBlockDataSet::SafeDownCast(
+    auto* outputMetaDS = vtkPartitionedDataSetCollection::SafeDownCast(
       pmcs->GetOutputDataObject(vtkStatisticsAlgorithm::OUTPUT_MODEL));
 
     // Synchronize and stop clock
@@ -682,14 +682,14 @@ void RandomSampleStatistics(vtkMultiProcessController* controller, void* arg)
         << "\n## Completed parallel calculation of multi-correlative statistics (with "
            "assessment):\n"
         << "   Total sample size: "
-        << vtkTable::SafeDownCast(outputMetaDS->GetBlock(0))->GetValueByName(0, "Entries").ToInt()
+        << vtkTable::SafeDownCast(outputMetaDS->GetPartitionAsDataObject(0, 0))->GetValueByName(0, "Entries").ToInt()
         << " \n"
         << "   Wall time: " << timer->GetElapsedTime() << " sec.\n";
 
       vtkTable* outputMeta;
-      for (unsigned int b = 1; b < outputMetaDS->GetNumberOfBlocks(); ++b)
+      for (unsigned int b = 1; b < outputMetaDS->GetNumberOfPartitionedDataSets(); ++b)
       {
-        outputMeta = vtkTable::SafeDownCast(outputMetaDS->GetBlock(b));
+        outputMeta = vtkTable::SafeDownCast(outputMetaDS->GetPartitionAsDataObject(b, 0));
         outputMeta->Dump();
       }
     }
@@ -740,7 +740,7 @@ void RandomSampleStatistics(vtkMultiProcessController* controller, void* arg)
     pcas->Update();
 
     // Get output meta tables
-    vtkMultiBlockDataSet* outputMetaDS = vtkMultiBlockDataSet::SafeDownCast(
+    auto* outputMetaDS = vtkPartitionedDataSetCollection::SafeDownCast(
       pcas->GetOutputDataObject(vtkStatisticsAlgorithm::OUTPUT_MODEL));
 
     // Synchronize and stop clock
@@ -752,14 +752,14 @@ void RandomSampleStatistics(vtkMultiProcessController* controller, void* arg)
       cout
         << "\n## Completed parallel calculation of pca statistics (with assessment):\n"
         << "   Total sample size: "
-        << vtkTable::SafeDownCast(outputMetaDS->GetBlock(0))->GetValueByName(0, "Entries").ToInt()
+        << vtkTable::SafeDownCast(outputMetaDS->GetPartitionAsDataObject(0, 0))->GetValueByName(0, "Entries").ToInt()
         << " \n"
         << "   Wall time: " << timer->GetElapsedTime() << " sec.\n";
 
       vtkTable* outputMeta;
-      for (unsigned int b = 1; b < outputMetaDS->GetNumberOfBlocks(); ++b)
+      for (unsigned int b = 1; b < outputMetaDS->GetNumberOfPartitionedDataSets(); ++b)
       {
-        outputMeta = vtkTable::SafeDownCast(outputMetaDS->GetBlock(b));
+        outputMeta = vtkTable::SafeDownCast(outputMetaDS->GetPartitionAsDataObject(b, 0));
         outputMeta->Dump();
       }
     }

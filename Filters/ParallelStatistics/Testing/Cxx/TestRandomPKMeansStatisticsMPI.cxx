@@ -13,7 +13,7 @@
 #include "vtkIdTypeArray.h"
 #include "vtkMPIController.h"
 #include "vtkMath.h"
-#include "vtkMultiBlockDataSet.h"
+#include "vtkPartitionedDataSetCollection.h"
 #include "vtkTable.h"
 #include "vtkTimerLog.h"
 #include "vtkVariantArray.h"
@@ -179,14 +179,14 @@ void RandomSampleStatistics(vtkMultiProcessController* controller, void* arg)
 
   if (myRank == args->ioRank)
   {
-    vtkMultiBlockDataSet* outputMetaDS = vtkMultiBlockDataSet::SafeDownCast(
+    auto* outputMetaDS = vtkPartitionedDataSetCollection::SafeDownCast(
       pks->GetOutputDataObject(vtkStatisticsAlgorithm::OUTPUT_MODEL));
 
     cout << "\n## Completed parallel calculation of kmeans statistics (with assessment):\n"
          << "   Wall time: " << timer->GetElapsedTime() << " sec.\n";
-    for (unsigned int b = 0; b < outputMetaDS->GetNumberOfBlocks(); ++b)
+    for (unsigned int b = 0; b < outputMetaDS->GetNumberOfPartitionedDataSets(); ++b)
     {
-      vtkTable* outputMeta = vtkTable::SafeDownCast(outputMetaDS->GetBlock(b));
+      vtkTable* outputMeta = vtkTable::SafeDownCast(outputMetaDS->GetPartitionAsDataObject(b, 0));
       if (!b)
       {
         vtkIdType testIntValue = 0;

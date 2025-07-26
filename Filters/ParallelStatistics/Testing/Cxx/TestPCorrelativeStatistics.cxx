@@ -10,7 +10,7 @@
 #include "vtkLogger.h"
 #include "vtkMPIController.h"
 #include "vtkMathUtilities.h"
-#include "vtkMultiBlockDataSet.h"
+#include "vtkPartitionedDataSetCollection.h"
 #include "vtkNew.h"
 #include "vtkSmartPointer.h"
 #include "vtkTable.h"
@@ -122,15 +122,15 @@ int TestPCorrelativeStatistics(int argc, char* argv[])
   refStats->Update();
 
   auto outData = vtkTable::SafeDownCast(stats->GetOutputDataObject(0));
-  auto outModel = vtkMultiBlockDataSet::SafeDownCast(stats->GetOutputDataObject(1));
+  auto outModel = vtkPartitionedDataSetCollection::SafeDownCast(stats->GetOutputDataObject(1));
   auto outTests = vtkTable::SafeDownCast(stats->GetOutputDataObject(2));
 
   auto outRefData = vtkTable::SafeDownCast(refStats->GetOutputDataObject(0));
-  auto outRefModel = vtkMultiBlockDataSet::SafeDownCast(refStats->GetOutputDataObject(1));
+  auto outRefModel = vtkPartitionedDataSetCollection::SafeDownCast(refStats->GetOutputDataObject(1));
   auto outRefTests = vtkTable::SafeDownCast(refStats->GetOutputDataObject(2));
 
-  auto outPrimaryTable = vtkTable::SafeDownCast(outModel->GetBlock(0));
-  auto outRefPrimaryTable = vtkTable::SafeDownCast(outRefModel->GetBlock(0));
+  auto outPrimaryTable = vtkTable::SafeDownCast(outModel->GetPartitionAsDataObject(0, 0));
+  auto outRefPrimaryTable = vtkTable::SafeDownCast(outRefModel->GetPartitionAsDataObject(0, 0));
 
   if (!TablesAreSame(outPrimaryTable, outRefPrimaryTable))
   {

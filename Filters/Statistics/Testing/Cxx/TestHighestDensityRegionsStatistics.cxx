@@ -4,7 +4,7 @@
 #include "vtkDoubleArray.h"
 #include "vtkHighestDensityRegionsStatistics.h"
 #include "vtkIntArray.h"
-#include "vtkMultiBlockDataSet.h"
+#include "vtkPartitionedDataSetCollection.h"
 #include "vtkNew.h"
 #include "vtkSmartPointer.h"
 #include "vtkTable.h"
@@ -84,10 +84,10 @@ int TestHighestDensityRegionsStatistics(int, char*[])
   hdrs->Update();
 
   cout << "\n## Result:\n";
-  vtkMultiBlockDataSet* outputMetaDS = vtkMultiBlockDataSet::SafeDownCast(
+  auto* outputMetaDS = vtkPartitionedDataSetCollection::SafeDownCast(
     hdrs->GetOutputDataObject(vtkStatisticsAlgorithm::OUTPUT_MODEL));
 
-  vtkTable* outputMetaLearn = vtkTable::SafeDownCast(outputMetaDS->GetBlock(0));
+  vtkTable* outputMetaLearn = vtkTable::SafeDownCast(outputMetaDS->GetPartitionAsDataObject(0, 0));
   outputMetaLearn->Dump();
 
   std::stringstream ss;

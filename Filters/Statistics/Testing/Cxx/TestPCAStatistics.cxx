@@ -8,7 +8,7 @@
 
 #include "vtkDoubleArray.h"
 #include "vtkMathUtilities.h"
-#include "vtkMultiBlockDataSet.h"
+#include "vtkPartitionedDataSetCollection.h"
 #include "vtkNew.h"
 #include "vtkOrderStatistics.h"
 #include "vtkPCAStatistics.h"
@@ -246,14 +246,14 @@ int TestPCAPart(int argc, char* argv[], bool robustPCA)
   pcas->SetAssessOption(false);
   pcas->Update();
 
-  vtkMultiBlockDataSet* outputMetaDS = vtkMultiBlockDataSet::SafeDownCast(
+  vtkPartitionedDataSetCollection* outputMetaDS = vtkPartitionedDataSetCollection::SafeDownCast(
     pcas->GetOutputDataObject(vtkStatisticsAlgorithm::OUTPUT_MODEL));
   vtkTable* outputTest = pcas->GetOutput(vtkStatisticsAlgorithm::OUTPUT_TEST);
 
   cout << "## Calculated the following statistics for data set:\n";
-  for (unsigned int b = 0; b < outputMetaDS->GetNumberOfBlocks(); ++b)
+  for (unsigned int b = 0; b < outputMetaDS->GetNumberOfPartitionedDataSets(); ++b)
   {
-    vtkTable* outputMeta = vtkTable::SafeDownCast(outputMetaDS->GetBlock(b));
+    vtkTable* outputMeta = vtkTable::SafeDownCast(outputMetaDS->GetPartitionAsDataObject(b, 0));
 
     if (b == 0)
     {
@@ -317,7 +317,7 @@ int TestPCAPart(int argc, char* argv[], bool robustPCA)
 #endif // USE_GNU_R
 
   // Test Assess option
-  vtkMultiBlockDataSet* paramsTables = vtkMultiBlockDataSet::New();
+  vtkPartitionedDataSetCollection* paramsTables = vtkPartitionedDataSetCollection::New();
   paramsTables->ShallowCopy(outputMetaDS);
 
   pcas->SetInputData(vtkStatisticsAlgorithm::INPUT_MODEL, paramsTables);
@@ -383,10 +383,11 @@ int TestEigen()
 
   pcaStatistics->Update();
 
-  vtkSmartPointer<vtkMultiBlockDataSet> outputMetaDS = vtkMultiBlockDataSet::SafeDownCast(
-    pcaStatistics->GetOutputDataObject(vtkStatisticsAlgorithm::OUTPUT_MODEL));
+  vtkSmartPointer<vtkPartitionedDataSetCollection> outputMetaDS =
+    vtkPartitionedDataSetCollection::SafeDownCast(
+      pcaStatistics->GetOutputDataObject(vtkStatisticsAlgorithm::OUTPUT_MODEL));
 
-  vtkSmartPointer<vtkTable> outputMeta = vtkTable::SafeDownCast(outputMetaDS->GetBlock(1));
+  vtkSmartPointer<vtkTable> outputMeta = vtkTable::SafeDownCast(outputMetaDS->GetPartitionAsDataObject(1, 0));
 
   outputMeta->Dump();
 

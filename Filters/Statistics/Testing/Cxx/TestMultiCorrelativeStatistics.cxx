@@ -7,7 +7,7 @@
 
 #include "vtkDataSetAttributes.h"
 #include "vtkDoubleArray.h"
-#include "vtkMultiBlockDataSet.h"
+#include "vtkPartitionedDataSetCollection.h"
 #include "vtkMultiCorrelativeStatistics.h"
 #include "vtkNew.h"
 #include "vtkStringArray.h"
@@ -168,13 +168,13 @@ int TestMultiCorrelativeStatistics(int, char*[])
   mcs->SetAssessOption(false);
 
   mcs->Update();
-  vtkMultiBlockDataSet* outputMetaDS = vtkMultiBlockDataSet::SafeDownCast(
+  auto* outputMetaDS = vtkPartitionedDataSetCollection::SafeDownCast(
     mcs->GetOutputDataObject(vtkStatisticsAlgorithm::OUTPUT_MODEL));
 
   cout << "## Calculated the following statistics for data set:\n";
-  for (unsigned int b = 0; b < outputMetaDS->GetNumberOfBlocks(); ++b)
+  for (unsigned int b = 0; b < outputMetaDS->GetNumberOfPartitionedDataSets(); ++b)
   {
-    vtkTable* outputMeta = vtkTable::SafeDownCast(outputMetaDS->GetBlock(b));
+    vtkTable* outputMeta = vtkTable::SafeDownCast(outputMetaDS->GetPartitionAsDataObject(b, 0));
 
     if (b == 0)
     {
@@ -189,7 +189,7 @@ int TestMultiCorrelativeStatistics(int, char*[])
   }
 
   // Test Assess Mode
-  vtkMultiBlockDataSet* paramsTables = vtkMultiBlockDataSet::New();
+  auto* paramsTables = vtkPartitionedDataSetCollection::New();
   paramsTables->ShallowCopy(outputMetaDS);
 
   mcs->SetInputData(vtkStatisticsAlgorithm::INPUT_MODEL, paramsTables);

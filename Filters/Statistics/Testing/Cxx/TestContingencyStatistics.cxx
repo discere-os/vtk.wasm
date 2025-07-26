@@ -6,7 +6,7 @@
 // for implementing this test.
 
 #include "vtkContingencyStatistics.h"
-#include "vtkMultiBlockDataSet.h"
+#include "vtkPartitionedDataSetCollection.h"
 #include "vtkStringArray.h"
 #include "vtkTable.h"
 #include "vtkVariantArray.h"
@@ -119,10 +119,10 @@ int TestContingencyStatistics(int, char*[])
   cs->SetTestOption(true);
   cs->Update();
 
-  vtkMultiBlockDataSet* outputModelDS = vtkMultiBlockDataSet::SafeDownCast(
+  auto* outputModelDS = vtkPartitionedDataSetCollection::SafeDownCast(
     cs->GetOutputDataObject(vtkStatisticsAlgorithm::OUTPUT_MODEL));
-  vtkTable* outputSummary = vtkTable::SafeDownCast(outputModelDS->GetBlock(0));
-  vtkTable* outputContingency = vtkTable::SafeDownCast(outputModelDS->GetBlock(1));
+  vtkTable* outputSummary = vtkTable::SafeDownCast(outputModelDS->GetPartitionAsDataObject(0, 0));
+  vtkTable* outputContingency = vtkTable::SafeDownCast(outputModelDS->GetPartitionAsDataObject(1, 0));
   vtkTable* outputTest =
     vtkTable::SafeDownCast(cs->GetOutputDataObject(vtkStatisticsAlgorithm::OUTPUT_TEST));
 
@@ -211,9 +211,9 @@ int TestContingencyStatistics(int, char*[])
   cout << "## Calculated the following marginal probabilities:\n";
   testIntValue = 0;
 
-  for (unsigned int b = 2; b < outputModelDS->GetNumberOfBlocks(); ++b)
+  for (unsigned int b = 2; b < outputModelDS->GetNumberOfPartitionedDataSets(); ++b)
   {
-    outputContingency = vtkTable::SafeDownCast(outputModelDS->GetBlock(b));
+    outputContingency = vtkTable::SafeDownCast(outputModelDS->GetPartitionAsDataObject(b, 0));
 
     for (vtkIdType r = 0; r < outputContingency->GetNumberOfRows(); ++r)
     {

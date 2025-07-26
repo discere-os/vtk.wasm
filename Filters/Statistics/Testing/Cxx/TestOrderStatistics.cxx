@@ -9,7 +9,7 @@
 #include "vtkDoubleArray.h"
 #include "vtkInformation.h"
 #include "vtkMath.h"
-#include "vtkMultiBlockDataSet.h"
+#include "vtkPartitionedDataSetCollection.h"
 #include "vtkOrderStatistics.h"
 #include "vtkStringArray.h"
 #include "vtkTable.h"
@@ -217,11 +217,11 @@ int TestOrderStatistics(int, char*[])
 
   // Get output data and meta tables
   vtkTable* outputData = os->GetOutput(vtkStatisticsAlgorithm::OUTPUT_DATA);
-  vtkMultiBlockDataSet* outputModelDS = vtkMultiBlockDataSet::SafeDownCast(
+  auto* outputModelDS = vtkPartitionedDataSetCollection::SafeDownCast(
     os->GetOutputDataObject(vtkStatisticsAlgorithm::OUTPUT_MODEL));
-  unsigned nbq = outputModelDS->GetNumberOfBlocks() - 1;
-  vtkTable* outputQuantiles = vtkTable::SafeDownCast(outputModelDS->GetBlock(nbq));
-  vtkTable* outputCard = vtkTable::SafeDownCast(outputModelDS->GetBlock(nbq - 1));
+  unsigned nbq = outputModelDS->GetNumberOfPartitionedDataSets() - 1;
+  vtkTable* outputQuantiles = vtkTable::SafeDownCast(outputModelDS->GetPartitionAsDataObject(nbq, 0));
+  vtkTable* outputCard = vtkTable::SafeDownCast(outputModelDS->GetPartitionAsDataObject(nbq - 1, 0));
   vtkTable* outputTest = os->GetOutput(vtkStatisticsAlgorithm::OUTPUT_TEST);
 
   cout
@@ -292,12 +292,12 @@ int TestOrderStatistics(int, char*[])
   }
 
   cout << "## Calculated the following histograms:\n";
-  for (unsigned b = 0; b < outputModelDS->GetNumberOfBlocks() - 2; ++b)
+  for (unsigned b = 0; b < outputModelDS->GetNumberOfPartitionedDataSets() - 2; ++b)
   {
     std::string varName = outputModelDS->GetMetaData(b)->Get(vtkCompositeDataSet::NAME());
     cout << "   Variable=" << varName << "\n";
 
-    vtkTable* histoTab = vtkTable::SafeDownCast(outputModelDS->GetBlock(b));
+    vtkTable* histoTab = vtkTable::SafeDownCast(outputModelDS->GetPartitionAsDataObject(b, 0));
     histoTab->Dump();
   }
 
@@ -359,10 +359,10 @@ int TestOrderStatistics(int, char*[])
   };
 
   // Get calculated model
-  outputModelDS = vtkMultiBlockDataSet::SafeDownCast(
+  outputModelDS = vtkPartitionedDataSetCollection::SafeDownCast(
     os->GetOutputDataObject(vtkStatisticsAlgorithm::OUTPUT_MODEL));
-  nbq = outputModelDS->GetNumberOfBlocks() - 1;
-  outputQuantiles = vtkTable::SafeDownCast(outputModelDS->GetBlock(nbq));
+  nbq = outputModelDS->GetNumberOfPartitionedDataSets() - 1;
+  outputQuantiles = vtkTable::SafeDownCast(outputModelDS->GetPartitionAsDataObject(nbq, 0));
 
   cout << "\n## Calculated the following quartiles with InverseCDFAveragedSteps quantile "
           "definition:\n";
@@ -404,10 +404,10 @@ int TestOrderStatistics(int, char*[])
   os->Update();
 
   // Get calculated model
-  outputModelDS = vtkMultiBlockDataSet::SafeDownCast(
+  outputModelDS = vtkPartitionedDataSetCollection::SafeDownCast(
     os->GetOutputDataObject(vtkStatisticsAlgorithm::OUTPUT_MODEL));
-  nbq = outputModelDS->GetNumberOfBlocks() - 1;
-  outputQuantiles = vtkTable::SafeDownCast(outputModelDS->GetBlock(nbq));
+  nbq = outputModelDS->GetNumberOfPartitionedDataSets() - 1;
+  outputQuantiles = vtkTable::SafeDownCast(outputModelDS->GetPartitionAsDataObject(nbq, 0));
 
   cout << "\n## Calculated the following deciles with InverseCDF quantile definition:\n";
   outputQuantiles->Dump();
@@ -469,21 +469,21 @@ int TestOrderStatistics(int, char*[])
 
   // Get output data and meta tables
   vtkTable* outputData2 = os2->GetOutput(vtkStatisticsAlgorithm::OUTPUT_DATA);
-  vtkMultiBlockDataSet* outputModelDS2 = vtkMultiBlockDataSet::SafeDownCast(
+  auto* outputModelDS2 = vtkPartitionedDataSetCollection::SafeDownCast(
     os2->GetOutputDataObject(vtkStatisticsAlgorithm::OUTPUT_MODEL));
-  nbq = outputModelDS2->GetNumberOfBlocks() - 1;
-  vtkTable* outputCard2 = vtkTable::SafeDownCast(outputModelDS2->GetBlock(nbq - 1));
-  vtkTable* outputQuantiles2 = vtkTable::SafeDownCast(outputModelDS2->GetBlock(nbq));
+  nbq = outputModelDS2->GetNumberOfPartitionedDataSets() - 1;
+  vtkTable* outputCard2 = vtkTable::SafeDownCast(outputModelDS2->GetPartitionAsDataObject(nbq - 1, 0));
+  vtkTable* outputQuantiles2 = vtkTable::SafeDownCast(outputModelDS2->GetPartitionAsDataObject(nbq, 0));
 
   cout << "\n## Input text (punctuation omitted):\n   " << text << "\n";
 
   cout << "\n## Calculated the following histogram:\n";
-  for (unsigned b = 0; b < outputModelDS2->GetNumberOfBlocks() - 2; ++b)
+  for (unsigned b = 0; b < outputModelDS2->GetNumberOfPartitionedDataSets() - 2; ++b)
   {
     std::string varName = outputModelDS2->GetMetaData(b)->Get(vtkCompositeDataSet::NAME());
     cout << "   Variable=" << varName << "\n";
 
-    vtkTable* histoTab = vtkTable::SafeDownCast(outputModelDS2->GetBlock(b));
+    vtkTable* histoTab = vtkTable::SafeDownCast(outputModelDS2->GetPartitionAsDataObject(b, 0));
     histoTab->Dump();
 
     // Check whether total cardinality is correct
@@ -553,10 +553,10 @@ int TestOrderStatistics(int, char*[])
   os2->Update();
 
   // Get calculated model
-  outputModelDS2 = vtkMultiBlockDataSet::SafeDownCast(
+  outputModelDS2 = vtkPartitionedDataSetCollection::SafeDownCast(
     os2->GetOutputDataObject(vtkStatisticsAlgorithm::OUTPUT_MODEL));
-  nbq = outputModelDS2->GetNumberOfBlocks() - 1;
-  outputQuantiles2 = vtkTable::SafeDownCast(outputModelDS2->GetBlock(nbq));
+  nbq = outputModelDS2->GetNumberOfPartitionedDataSets() - 1;
+  outputQuantiles2 = vtkTable::SafeDownCast(outputModelDS2->GetPartitionAsDataObject(nbq, 0));
 
   cout << "\n## Input text (punctuation omitted):\n   " << text << "\n";
 

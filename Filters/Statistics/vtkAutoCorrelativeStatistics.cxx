@@ -352,6 +352,7 @@ void vtkAutoCorrelativeStatistics::Learn(
 
     // Resize output meta and append model table for current variable
     unsigned int nParts = outMeta->GetNumberOfPartitionedDataSets();
+    outMeta->SetNumberOfPartitionedDataSets(nParts + 1);
     outMeta->GetMetaData(nParts)->Set(vtkCompositeDataSet::NAME(), varName);
     outMeta->SetPartition(nParts, 0, modelTab);
 

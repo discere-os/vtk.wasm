@@ -9,7 +9,7 @@
 #include "vtkIdTypeArray.h"
 #include "vtkInformation.h"
 #include "vtkMath.h"
-#include "vtkMultiBlockDataSet.h"
+#include "vtkPartitionedDataSetCollection.h"
 #include "vtkStringArray.h"
 #include "vtkTable.h"
 #include "vtkTimerLog.h"
@@ -167,15 +167,15 @@ int TestAutoCorrelativeStatistics(int, char*[])
   as1->Update();
 
   // Get output model tables
-  vtkMultiBlockDataSet* outputModelAS1 = vtkMultiBlockDataSet::SafeDownCast(
+  auto* outputModelAS1 = vtkPartitionedDataSetCollection::SafeDownCast(
     as1->GetOutputDataObject(vtkStatisticsAlgorithm::OUTPUT_MODEL));
 
   cout << "\n## Calculated the following statistics for first data set:\n";
-  for (unsigned b = 0; b < outputModelAS1->GetNumberOfBlocks(); ++b)
+  for (unsigned b = 0; b < outputModelAS1->GetNumberOfPartitionedDataSets(); ++b)
   {
     std::string varName = outputModelAS1->GetMetaData(b)->Get(vtkCompositeDataSet::NAME());
 
-    vtkTable* modelTab = vtkTable::SafeDownCast(outputModelAS1->GetBlock(b));
+    vtkTable* modelTab = vtkTable::SafeDownCast(outputModelAS1->GetPartitionAsDataObject(b, 0));
     if (varName == "Autocorrelation FFT")
     {
       if (modelTab->GetNumberOfRows())
@@ -264,15 +264,15 @@ int TestAutoCorrelativeStatistics(int, char*[])
   as2->Update();
 
   // Get output meta tables
-  vtkMultiBlockDataSet* outputModelAS2 = vtkMultiBlockDataSet::SafeDownCast(
+  auto* outputModelAS2 = vtkPartitionedDataSetCollection::SafeDownCast(
     as2->GetOutputDataObject(vtkStatisticsAlgorithm::OUTPUT_MODEL));
 
   cout << "\n## Calculated the following statistics for second data set:\n";
-  for (unsigned b = 0; b < outputModelAS2->GetNumberOfBlocks(); ++b)
+  for (unsigned b = 0; b < outputModelAS2->GetNumberOfPartitionedDataSets(); ++b)
   {
     std::string varName = outputModelAS2->GetMetaData(b)->Get(vtkCompositeDataSet::NAME());
 
-    vtkTable* modelTab = vtkTable::SafeDownCast(outputModelAS2->GetBlock(b));
+    vtkTable* modelTab = vtkTable::SafeDownCast(outputModelAS2->GetPartitionAsDataObject(b, 0));
     if (varName == "Autocorrelation FFT")
     {
       if (modelTab->GetNumberOfRows())
@@ -296,7 +296,7 @@ int TestAutoCorrelativeStatistics(int, char*[])
 
   // Test model aggregation by adding new data to engine which already has a model
   as1->SetInputData(vtkStatisticsAlgorithm::INPUT_DATA, datasetTable2);
-  vtkMultiBlockDataSet* model = vtkMultiBlockDataSet::New();
+  auto* model = vtkPartitionedDataSetCollection::New();
   model->ShallowCopy(outputModelAS1);
   as1->SetInputData(vtkStatisticsAlgorithm::INPUT_MODEL, model);
 
@@ -318,15 +318,15 @@ int TestAutoCorrelativeStatistics(int, char*[])
   double varsXs0[] = { 6.1418651, 7.548397 * 62. / 63. };
 
   // Get output meta tables
-  outputModelAS1 = vtkMultiBlockDataSet::SafeDownCast(
+  outputModelAS1 = vtkPartitionedDataSetCollection::SafeDownCast(
     as1->GetOutputDataObject(vtkStatisticsAlgorithm::OUTPUT_MODEL));
 
   cout << "\n## Calculated the following statistics for aggregated (first + second) data set:\n";
-  for (unsigned b = 0; b < outputModelAS1->GetNumberOfBlocks(); ++b)
+  for (unsigned b = 0; b < outputModelAS1->GetNumberOfPartitionedDataSets(); ++b)
   {
     std::string varName = outputModelAS1->GetMetaData(b)->Get(vtkCompositeDataSet::NAME());
 
-    vtkTable* modelTab = vtkTable::SafeDownCast(outputModelAS1->GetBlock(b));
+    vtkTable* modelTab = vtkTable::SafeDownCast(outputModelAS1->GetPartitionAsDataObject(b, 0));
     if (varName == "Autocorrelation FFT")
     {
       if (modelTab->GetNumberOfRows())
@@ -459,15 +459,15 @@ int TestAutoCorrelativeStatistics(int, char*[])
   as3->Update();
 
   // Get output data and meta tables
-  vtkMultiBlockDataSet* outputModelAS3 = vtkMultiBlockDataSet::SafeDownCast(
+  auto* outputModelAS3 = vtkPartitionedDataSetCollection::SafeDownCast(
     as3->GetOutputDataObject(vtkStatisticsAlgorithm::OUTPUT_MODEL));
 
   cout << "\n## Calculated the following statistics for third data set:\n";
-  for (unsigned b = 0; b < outputModelAS3->GetNumberOfBlocks(); ++b)
+  for (unsigned b = 0; b < outputModelAS3->GetNumberOfPartitionedDataSets(); ++b)
   {
     std::string varName = outputModelAS3->GetMetaData(b)->Get(vtkCompositeDataSet::NAME());
 
-    vtkTable* modelTab = vtkTable::SafeDownCast(outputModelAS3->GetBlock(b));
+    vtkTable* modelTab = vtkTable::SafeDownCast(outputModelAS3->GetPartitionAsDataObject(b, 0));
     if (varName == "Autocorrelation FFT")
     {
       if (modelTab->GetNumberOfRows())

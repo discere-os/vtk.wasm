@@ -19,9 +19,17 @@ dnf install -y --setopt=install_weak_deps=False \
 dnf install -y --setopt=install_weak_deps=False \
     openmpi-devel mpich-devel
 
-# Qt5 dependencies
+# External repository support
 dnf install -y --setopt=install_weak_deps=False \
-    qt5-qtbase-devel qt5-qttools-devel qt5-qtquickcontrols2-devel
+    dnf-plugins-core
+
+# RPMFusion (for ffmpeg)
+dnf install -y --setopt=install_weak_deps=False \
+    https://mirrors.rpmfusion.org/free/fedora/rpmfusion-free-release-42.noarch.rpm
+
+# RPMFusion external dependencies
+dnf install -y --setopt=install_weak_deps=False \
+    ffmpeg-devel
 
 # Qt6 dependencies
 dnf install -y --setopt=install_weak_deps=False \
@@ -63,18 +71,6 @@ dnf install -y --setopt=install_weak_deps=False \
 # Java dependencies
 dnf install --releasever=41 -y --setopt=install_weak_deps=False \
     java-11-openjdk-devel xmlstarlet
-
-# RPMFusion (for ffmpeg)
-dnf install -y --setopt=install_weak_deps=False \
-    https://mirrors.rpmfusion.org/free/fedora/rpmfusion-free-release-42.noarch.rpm
-
-# RPMFusion external dependencies
-dnf install -y --setopt=install_weak_deps=False \
-    ffmpeg-devel
-
-# External repository support
-dnf install -y --setopt=install_weak_deps=False \
-    dnf-plugins-core
 
 if [ "$( uname -m )" = "x86_64" ]; then
     # Openturns dependencies

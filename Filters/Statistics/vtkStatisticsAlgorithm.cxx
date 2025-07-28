@@ -4,6 +4,7 @@
 
 #include "vtkStatisticsAlgorithm.h"
 
+#include "vtkDataAssembly.h"
 #include "vtkDataObjectCollection.h"
 #include "vtkDataSetAttributes.h"
 #include "vtkDoubleArray.h"
@@ -186,6 +187,51 @@ bool vtkStatisticsAlgorithm::SetParameter(
   const char* vtkNotUsed(parameter), int vtkNotUsed(index), vtkVariant vtkNotUsed(value))
 {
   return false;
+}
+
+//------------------------------------------------------------------------------
+bool vtkStatisticsAlgorithm::InsertOrReplaceModelTable(
+  vtkPartitionedDataSetCollection* model,
+  const std::string& modelPath, const std::string& tableName, int tableIndex)
+{
+  if (!model)
+  {
+    return false;
+  }
+  auto* modelAssy = model->GetDataAssembly();
+  if (!modelAssy)
+  {
+    modelAssy = vtkDataAssembly::New();
+    model->SetDataAssembly(modelAssy);
+    modelAssy->FastDelete();
+  }
+  auto parentNode = modelAssy->GetFirstNodeByPath(modelPath.c_str());
+  if (parentNode < 0)
+  {
+    auto parentNodes = vtksys::SystemTools::SplitString(modelPath);
+    parentNode = 0;
+    for (const auto& node : parentNodes)
+    {
+      parentNode = modelAssy->AddNode(node.c_str(), parentNode);
+    }
+  }
+  int node = -1;
+  for (int ii = 0; ii < modelAssy->GetNumberOfChildren(parentNode); ++ii)
+  {
+    if (tableName == modelAssy->GetNodeName(ii))
+    {
+      // Replace this node's data indices with the given one.
+      node = ii;
+      modelAssy->RemoveAllDataSetIndices(ii, false);
+      break;
+    }
+  }
+  if (node < 0)
+  {
+    node = modelAssy->AddNode(tableName.c_str(), parentNode);
+  }
+  modelAssy->AddDataSetIndex(node, tableIndex);
+  return true;
 }
 
 //------------------------------------------------------------------------------

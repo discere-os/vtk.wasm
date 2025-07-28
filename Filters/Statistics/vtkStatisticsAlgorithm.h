@@ -272,6 +272,18 @@ public:
    */
   virtual void Aggregate(vtkDataObjectCollection*, vtkPartitionedDataSetCollection*) = 0;
 
+  ///@{
+  /// A utility to insert a model table into the data assembly of a statistical model.
+  ///
+  /// The \a modelPath is the path of the parent entry to create in the model's
+  /// vtkDataAssembly if it does not already exist.
+  /// The \a tableName is the name of the node which should reference the table,
+  /// and \a tableIndex is the index of the PartitionedDataSet (in the collection)
+  /// where the model table has been inserted.
+  virtual bool InsertOrReplaceModelTable(
+    vtkPartitionedDataSetCollection* model,
+    const std::string& modelPath, const std::string& tableName, int tableIndex);
+  ///@}
 protected:
   vtkStatisticsAlgorithm();
   ~vtkStatisticsAlgorithm() override;

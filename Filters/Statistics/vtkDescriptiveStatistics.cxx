@@ -5,7 +5,6 @@
 #include "vtkDescriptiveStatistics.h"
 #include "vtkStatisticsAlgorithmPrivate.h"
 
-#include "vtkDataAssembly.h"
 #include "vtkDataObjectCollection.h"
 #include "vtkDataSetAttributes.h"
 #include "vtkDoubleArray.h"
@@ -217,20 +216,12 @@ void vtkDescriptiveStatistics::Aggregate(
     }
   }
 
-  // Finally append the primary statistics table to the output tree.
-  auto primaryTableIndex = outMeta->GetNumberOfPartitionedDataSets();
+  // Finally set primary statistics table to the output tree.
+  const int primaryTableIndex = 0; // outMeta->GetNumberOfPartitionedDataSets(); to append
   outMeta->SetPartition(primaryTableIndex, 0, aggregatedTab);
   outMeta->GetMetaData(static_cast<unsigned>(primaryTableIndex))
     ->Set(vtkCompositeDataSet::NAME(), "Primary Statistics");
-  vtkSmartPointer<vtkDataAssembly> modelAssy = outMeta->GetDataAssembly();
-  if (!modelAssy)
-  {
-    modelAssy = vtkSmartPointer<vtkDataAssembly>::New();
-    outMeta->SetDataAssembly(modelAssy);
-  }
-  // For now, always add the model to the root of the tree.
-  auto node = modelAssy->AddNode("learned", 0);
-  modelAssy->AddDataSetIndex(node, primaryTableIndex);
+  this->InsertOrReplaceModelTable(outMeta, "statistics", "learned", primaryTableIndex);
 
   // Clean up
   aggregatedTab->Delete();
@@ -396,19 +387,11 @@ void vtkDescriptiveStatistics::Learn(
   } // rit
 
   // Finally set first partition of output meta port to primary statistics table
-  auto primaryTableIndex = outMeta->GetNumberOfPartitionedDataSets();
+  const int primaryTableIndex = 0; // outMeta->GetNumberOfPartitionedDataSets(); to append
   outMeta->SetPartition(primaryTableIndex, 0, primaryTab);
   outMeta->GetMetaData(static_cast<unsigned>(primaryTableIndex))
     ->Set(vtkCompositeDataSet::NAME(), "Primary Statistics");
-  vtkSmartPointer<vtkDataAssembly> modelAssy = outMeta->GetDataAssembly();
-  if (!modelAssy)
-  {
-    modelAssy = vtkSmartPointer<vtkDataAssembly>::New();
-    outMeta->SetDataAssembly(modelAssy);
-  }
-  // For now, always add the model to the root of the tree.
-  auto node = modelAssy->AddNode("learned", 0);
-  modelAssy->AddDataSetIndex(node, primaryTableIndex);
+  this->InsertOrReplaceModelTable(outMeta, "statistics", "learned", primaryTableIndex);
 
   // Clean up
   primaryTab->Delete();
@@ -560,19 +543,11 @@ void vtkDescriptiveStatistics::Derive(vtkPartitionedDataSetCollection* modelData
   }
 
   // Finally append the derived statistics table to the partitioned dataset and data assembly.
-  auto derivedTableIndex = modelData->GetNumberOfPartitionedDataSets();
+  int derivedTableIndex = 1; // modelData->GetNumberOfPartitionedDataSets(); to append
   modelData->SetPartition(derivedTableIndex, 0, derivedTab);
   modelData->GetMetaData(static_cast<unsigned>(derivedTableIndex))
     ->Set(vtkCompositeDataSet::NAME(), "Derived Statistics");
-  vtkSmartPointer<vtkDataAssembly> modelAssy = modelData->GetDataAssembly();
-  if (!modelAssy)
-  {
-    modelAssy = vtkSmartPointer<vtkDataAssembly>::New();
-    modelData->SetDataAssembly(modelAssy);
-  }
-  // For now, always add the model to the root of the tree.
-  auto node = modelAssy->AddNode("derived", 0);
-  modelAssy->AddDataSetIndex(node, derivedTableIndex);
+  this->InsertOrReplaceModelTable(modelData, "statistics", "derived", derivedTableIndex);
 
   // Clean up
   derivedTab->Delete();

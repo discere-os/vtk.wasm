@@ -38,7 +38,7 @@ dnf install -y --setopt=install_weak_deps=False \
 
 # Mesa dependencies
 dnf install -y --setopt=install_weak_deps=False \
-    mesa-libOSMesa-devel mesa-libOSMesa mesa-dri-drivers mesa-libGL* glx-utils
+    mesa-compat-libOSMesa-devel mesa-compat-libOSMesa mesa-dri-drivers mesa-libGL* mesa-vulkan-drivers glx-utils
 
 # External dependencies
 dnf install -y --setopt=install_weak_deps=False \
@@ -51,7 +51,7 @@ dnf install -y --setopt=install_weak_deps=False \
     mariadb-devel libiodbc-devel PDAL-devel liblas-devel openslide-devel \
     libarchive-devel freeglut-devel sqlite-devel PEGTL-devel cgnslib-devel \
     proj-devel wkhtmltopdf cli11-devel fmt-devel openvdb-devel json-devel \
-    openxr openxr-devel libscn-devel
+    openxr openxr-devel libscn-devel libatomic
 
 # Python dependencies
 dnf install -y --setopt=install_weak_deps=False \
@@ -76,10 +76,6 @@ if [ "$( uname -m )" = "x86_64" ]; then
     dnf install -y --setopt=install_weak_deps=False \
         openturns-libs openturns-devel
 fi
-
-# Vulkan backend dependencies
-dnf install -y --setopt=install_weak_deps=False \
-    mesa-vulkan-drivers
 
 # Emscripten SDK dependencies
 dnf install -y --setopt=install_weak_deps=False \

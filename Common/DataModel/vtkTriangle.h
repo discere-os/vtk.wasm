@@ -71,6 +71,15 @@ public:
 
   static void InterpolationFunctions(const double pcoords[3], double sf[3]);
   static void InterpolationDerivs(const double pcoords[3], double derivs[6]);
+
+  /**
+   * Help function to project a point represented in cell coordinates to the closest point
+   * in the boundary of the triangle, if outside the triangle.
+   * The projected cell coordinates are given overwriting the input ones: rho1 and rho2.
+   */
+  static void ProjectPCoordsToTriangleBoundary(
+    double& rho1, double& rho2, double g11, double g22, double g12);
+
   ///@{
   /**
    * Compute the interpolation functions/derivatives

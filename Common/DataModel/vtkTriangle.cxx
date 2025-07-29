@@ -100,20 +100,12 @@ double vtkTriangle::ComputeArea()
 }
 
 //------------------------------------------------------------------------------
-// Create a new cell and copy this triangle's information into the cell.
-// Returns a pointer to the new cell created.
+// The finding of the closest point is an implementation of the method sketched in
+// [Ericson, C. (2004). Real-time collision detection. CRC Press] in pages 137--138,
+// using barycentric coordinates.
 int vtkTriangle::EvaluatePosition(const double x[3], double closestPoint[3], int& subId,
   double pcoords[3], double& dist2, double weights[])
 {
-  int i, j;
-  const double *pt1, *pt2, *pt3, *closest;
-  double n[3], fabsn;
-  double rhs[2], c1[2], c2[2];
-  double det;
-  int idx = 0, indices[2];
-  double dist2Point, dist2Line1, dist2Line2;
-  double closestPoint1[3], closestPoint2[3], cp[3];
-
   subId = 0;
   pcoords[2] = 0.0;
 
@@ -125,188 +117,80 @@ int vtkTriangle::EvaluatePosition(const double x[3], double closestPoint[3], int
     return 0;
   }
   const double* pts = pointsArray->GetPointer(0);
+  const double* pt0 = pts;
+  const double* pt1 = pts + 3;
+  const double* pt2 = pts + 6;
 
-  // Get normal for triangle, only the normal direction is needed, i.e. the
-  // normal need not be normalized (unit length)
-  //
-  pt1 = pts + 3;
-  pt2 = pts + 6;
-  pt3 = pts;
-
-  vtkTriangle::ComputeNormalDirection(pt1, pt2, pt3, n);
-
-  // Project point to plane
-  //
-  vtkPlane::GeneralizedProjectPoint(x, pt1, n, cp);
-
-  // Construct matrices.  Since we have over determined system, need to find
-  // which 2 out of 3 equations to use to develop equations. (Any 2 should
-  // work since we've projected point to plane.)
-  //
-  double maxComponent = 0.0;
-  for (i = 0; i < 3; i++)
+  double c1[3], c2[3], p[3];
+  for (unsigned int i = 0; i < 3; ++i)
   {
-    // trying to avoid an expensive call to fabs()
-    if (n[i] < 0)
-    {
-      fabsn = -n[i];
-    }
-    else
-    {
-      fabsn = n[i];
-    }
-    if (fabsn > maxComponent)
-    {
-      maxComponent = fabsn;
-      idx = i;
-    }
+    c1[i] = pt1[i] - pt0[i];
+    c2[i] = pt2[i] - pt0[i];
+    p[i] = x[i] - pt0[i];
   }
-  for (j = 0, i = 0; i < 3; i++)
-  {
-    if (i != idx)
-    {
-      indices[j++] = i;
-    }
-  }
-
-  for (i = 0; i < 2; i++)
-  {
-    rhs[i] = cp[indices[i]] - pt3[indices[i]];
-    c1[i] = pt1[indices[i]] - pt3[indices[i]];
-    c2[i] = pt2[indices[i]] - pt3[indices[i]];
-  }
-
-  if ((det = vtkMath::Determinant2x2(c1, c2)) == 0.0)
+  double g11 = vtkMath::Dot(c1, c1);
+  double g12 = vtkMath::Dot(c1, c2);
+  double g22 = vtkMath::Dot(c2, c2);
+  double p1 = vtkMath::Dot(p, c1);
+  double p2 = vtkMath::Dot(p, c2);
+  double area2 = g11 * g22 - g12 * g12;
+  if (area2 == 0.0)
   {
     pcoords[0] = pcoords[1] = 0.0;
     return -1;
   }
 
-  pcoords[0] = vtkMath::Determinant2x2(rhs, c2) / det;
-  pcoords[1] = vtkMath::Determinant2x2(c1, rhs) / det;
+  pcoords[0] = (g22 * p1 - g12 * p2) / area2;
+  pcoords[1] = (g11 * p2 - g12 * p1) / area2;
 
-  // Okay, now find closest point to element
+  bool inside = (pcoords[0] >= 0.0 && pcoords[1] >= 0.0 && pcoords[0] + pcoords[1] <= 1.0);
+
+  // If requested, we find the closest point on the element
   //
+  if (closestPoint)
+  {
+    double rho1 = pcoords[0];
+    double rho2 = pcoords[1];
+    if (!inside)
+    {
+      vtkTriangle::ProjectPCoordsToTriangleBoundary(rho1, rho2, g11, g22, g12);
+    }
+    for (unsigned int i = 0; i < 3; ++i)
+    {
+      closestPoint[i] = pt0[i] + rho1 * c1[i] + rho2 * c2[i];
+    }
+    dist2 = vtkMath::Distance2BetweenPoints(closestPoint, x);
+  }
+
   weights[0] = 1.0 - (pcoords[0] + pcoords[1]);
   weights[1] = pcoords[0];
   weights[2] = pcoords[1];
 
-  if (weights[0] >= 0.0 && weights[0] <= 1.0 && weights[1] >= 0.0 && weights[1] <= 1.0 &&
-    weights[2] >= 0.0 && weights[2] <= 1.0)
+  return static_cast<int>(inside);
+}
+
+void vtkTriangle::ProjectPCoordsToTriangleBoundary(
+  double& rho1, double& rho2, double g11, double g22, double g12)
+{
+  double p1 = g11 * rho1 + g12 * rho2;
+  double p2 = g12 * rho1 + g22 * rho2;
+  if (rho1 < 0 && (rho2 >= 0 || p1 <= 0) && (rho1 + rho2 <= 1 || p2 - p1 >= g22 - g12))
   {
-    // projection distance
-    if (closestPoint)
-    {
-      dist2 = vtkMath::Distance2BetweenPoints(cp, x);
-      closestPoint[0] = cp[0];
-      closestPoint[1] = cp[1];
-      closestPoint[2] = cp[2];
-    }
-    return 1;
+    double t = p2 / g22;
+    rho1 = 0;
+    rho2 = vtkMath::ClampValue(t, 0., 1.);
   }
-  else
+  else if (rho2 < 0 && (rho1 + rho2 <= 1 || p1 - p2 >= g11 - g12))
   {
-    double t;
-    if (closestPoint)
-    {
-      if (weights[1] < 0.0 && weights[2] < 0.0)
-      {
-        dist2Point = vtkMath::Distance2BetweenPoints(x, pt3);
-        dist2Line1 = vtkLine::DistanceToLine(x, pt1, pt3, t, closestPoint1);
-        dist2Line2 = vtkLine::DistanceToLine(x, pt3, pt2, t, closestPoint2);
-        if (dist2Point < dist2Line1)
-        {
-          dist2 = dist2Point;
-          closest = pt3;
-        }
-        else
-        {
-          dist2 = dist2Line1;
-          closest = closestPoint1;
-        }
-        if (dist2Line2 < dist2)
-        {
-          dist2 = dist2Line2;
-          closest = closestPoint2;
-        }
-        for (i = 0; i < 3; i++)
-        {
-          closestPoint[i] = closest[i];
-        }
-      }
-      else if (weights[2] < 0.0 && weights[0] < 0.0)
-      {
-        dist2Point = vtkMath::Distance2BetweenPoints(x, pt1);
-        dist2Line1 = vtkLine::DistanceToLine(x, pt1, pt3, t, closestPoint1);
-        dist2Line2 = vtkLine::DistanceToLine(x, pt1, pt2, t, closestPoint2);
-        if (dist2Point < dist2Line1)
-        {
-          dist2 = dist2Point;
-          closest = pt1;
-        }
-        else
-        {
-          dist2 = dist2Line1;
-          closest = closestPoint1;
-        }
-        if (dist2Line2 < dist2)
-        {
-          dist2 = dist2Line2;
-          closest = closestPoint2;
-        }
-        for (i = 0; i < 3; i++)
-        {
-          closestPoint[i] = closest[i];
-        }
-      }
-      else if (weights[1] < 0.0 && weights[0] < 0.0)
-      {
-        dist2Point = vtkMath::Distance2BetweenPoints(x, pt2);
-        dist2Line1 = vtkLine::DistanceToLine(x, pt2, pt3, t, closestPoint1);
-        dist2Line2 = vtkLine::DistanceToLine(x, pt1, pt2, t, closestPoint2);
-        if (dist2Point < dist2Line1)
-        {
-          dist2 = dist2Point;
-          closest = pt2;
-        }
-        else
-        {
-          dist2 = dist2Line1;
-          closest = closestPoint1;
-        }
-        if (dist2Line2 < dist2)
-        {
-          dist2 = dist2Line2;
-          closest = closestPoint2;
-        }
-        for (i = 0; i < 3; i++)
-        {
-          closestPoint[i] = closest[i];
-        }
-      }
-      else if (weights[0] < 0.0)
-      {
-        dist2 = vtkLine::DistanceToLine(x, pt1, pt2, t, closestPoint);
-      }
-      else if (weights[1] < 0.0)
-      {
-        dist2 = vtkLine::DistanceToLine(x, pt2, pt3, t, closestPoint);
-      }
-      else if (weights[2] < 0.0)
-      {
-        dist2 = vtkLine::DistanceToLine(x, pt1, pt3, t, closestPoint);
-      }
-      else
-      {
-        // This branch seems to be dead code, but just in case, set closestPoint
-        // so that it is always set to something.
-        closestPoint[0] = 0.0;
-        closestPoint[1] = 0.0;
-        closestPoint[2] = 0.0;
-        assert(0 && "Arrived in a branch thought to be dead!");
-      }
-    }
-    return 0;
+    double t = p1 / g11;
+    rho1 = vtkMath::ClampValue(t, 0., 1.);
+    rho2 = 0;
+  }
+  else if (rho1 + rho2 > 1.0)
+  {
+    double t = ((g11 - g12) + p2 - p1) / (g11 + g22 - 2 * g12);
+    rho2 = vtkMath::ClampValue(t, 0., 1.);
+    rho1 = 1 - rho2;
   }
 }
 

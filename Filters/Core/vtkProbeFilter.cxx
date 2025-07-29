@@ -528,7 +528,7 @@ public:
           // Use cache cell only if point is inside
           inside = currentCell->EvaluatePosition(
             x, lastClosestPoint, lastSubId, lastPCoords, dist2, weights);
-          if (inside == 1)
+          if (inside == 1 && dist2 <= this->Tol2)
           {
             foundInCache = true;
           }
@@ -542,8 +542,8 @@ public:
           if (cellLocatorStrategy)
           {
             // this location strategy uses a cell locator
-            lastCellId = cellLocatorStrategy->FindCell(x, nullptr, currentCell, -1,
-              this->Tol2 /*not used*/, lastSubId, lastPCoords, weights);
+            lastCellId = cellLocatorStrategy->FindCell(
+              x, nullptr, currentCell, -1, this->Tol2, lastSubId, lastPCoords, weights);
             // this strategy once it finds a cell where the given point is inside it stops
             // immediately, so currentCell contains the cell we want
           }
@@ -687,7 +687,7 @@ void vtkProbeFilter::ProbeEmptyPoints(
         sLength2 = cLength2;
       }
     }
-    // use 1% of the diagonal (1% has to be squared)
+    // use 0.1% of the diagonal (CELL_TOLERANCE_FACTOR_SQR = 1e-6, since 0.1% has to be squared)
     tol2 = sLength2 * CELL_TOLERANCE_FACTOR_SQR;
   }
   else

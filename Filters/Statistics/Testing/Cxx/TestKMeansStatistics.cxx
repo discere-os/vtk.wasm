@@ -5,6 +5,7 @@
 // Thanks to Janine Bennett, Philippe Pebay, and David Thompson from Sandia National Laboratories
 // for implementing this test.
 
+#include "vtkDataAssembly.h"
 #include "vtkDataSetAttributes.h"
 #include "vtkDoubleArray.h"
 #include "vtkIdTypeArray.h"
@@ -137,6 +138,8 @@ int TestKMeansStatistics(int, char*[])
   // Get output data and meta tables
   auto* outputMetaDS = vtkPartitionedDataSetCollection::SafeDownCast(
     haruspex->GetOutputDataObject(vtkStatisticsAlgorithm::OUTPUT_MODEL));
+  vtkIndent indent(2);
+  std::cout << "Model structure\n" << outputMetaDS->GetDataAssembly()->SerializeToXML(indent) << "\n";
   for (unsigned int b = 0; b < outputMetaDS->GetNumberOfPartitionedDataSets(); ++b)
   {
     vtkTable* outputMeta = vtkTable::SafeDownCast(outputMetaDS->GetPartitionAsDataObject(b, 0));

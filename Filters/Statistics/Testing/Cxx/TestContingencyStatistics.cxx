@@ -6,6 +6,7 @@
 // for implementing this test.
 
 #include "vtkContingencyStatistics.h"
+#include "vtkDataAssembly.h"
 #include "vtkPartitionedDataSetCollection.h"
 #include "vtkStringArray.h"
 #include "vtkTable.h"
@@ -125,6 +126,9 @@ int TestContingencyStatistics(int, char*[])
   vtkTable* outputContingency = vtkTable::SafeDownCast(outputModelDS->GetPartitionAsDataObject(1, 0));
   vtkTable* outputTest =
     vtkTable::SafeDownCast(cs->GetOutputDataObject(vtkStatisticsAlgorithm::OUTPUT_TEST));
+
+  vtkIndent indent(2);
+  std::cout << "Model structure\n" << outputModelDS->GetDataAssembly()->SerializeToXML(indent) << "\n";
 
   int testIntValue = 0;
   double testDoubleValue = 0;

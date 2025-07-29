@@ -5,6 +5,7 @@
 // Thanks to Philippe Pebay and David Thompson from Sandia National Laboratories
 // for implementing this test.
 
+#include "vtkDataAssembly.h"
 #include "vtkDataObjectCollection.h"
 #include "vtkDataSetAttributes.h"
 #include "vtkDescriptiveStatistics.h"
@@ -168,6 +169,9 @@ int TestDescriptiveStatistics(int, char*[])
   vtkTable* outputPrimary1 = vtkTable::SafeDownCast(outputMetaDS1->GetPartitionAsDataObject(0, 0));
   vtkTable* outputDerived1 = vtkTable::SafeDownCast(outputMetaDS1->GetPartitionAsDataObject(1, 0));
   vtkTable* outputTest1 = ds1->GetOutput(vtkStatisticsAlgorithm::OUTPUT_TEST);
+
+  vtkIndent indent(2);
+  std::cout << "Model structure:\n" << outputMetaDS1->GetDataAssembly()->SerializeToXML(indent) << "\n";
 
   cout << "\n## Calculated the following primary statistics for first data set:\n";
   for (vtkIdType r = 0; r < outputPrimary1->GetNumberOfRows(); ++r)

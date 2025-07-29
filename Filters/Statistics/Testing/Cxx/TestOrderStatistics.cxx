@@ -5,6 +5,7 @@
 // Thanks to Philippe Pebay from Sandia National Laboratories
 // for implementing this test.
 
+#include "vtkDataAssembly.h"
 #include "vtkDataSetAttributes.h"
 #include "vtkDoubleArray.h"
 #include "vtkInformation.h"
@@ -557,6 +558,9 @@ int TestOrderStatistics(int, char*[])
     os2->GetOutputDataObject(vtkStatisticsAlgorithm::OUTPUT_MODEL));
   nbq = outputModelDS2->GetNumberOfPartitionedDataSets() - 1;
   outputQuantiles2 = vtkTable::SafeDownCast(outputModelDS2->GetPartitionAsDataObject(nbq, 0));
+
+  vtkIndent indent(2);
+  std::cout << "Model structure\n" << outputModelDS2->GetDataAssembly()->SerializeToXML(indent) << "\n";
 
   cout << "\n## Input text (punctuation omitted):\n   " << text << "\n";
 

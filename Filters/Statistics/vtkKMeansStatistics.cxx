@@ -568,6 +568,7 @@ void vtkKMeansStatistics::Learn(
   outMeta->SetPartition(0, 0, outputTable);
   outMeta->GetMetaData(static_cast<unsigned>(0))
     ->Set(vtkCompositeDataSet::NAME(), "Updated Cluster Centers");
+  this->InsertOrReplaceModelTable(outMeta, "statistics", "kmeans", "learned", 0);
 
   clusterRunIDs->Delete();
   numberOfClusters->Delete();
@@ -668,6 +669,7 @@ void vtkKMeansStatistics::Derive(vtkPartitionedDataSetCollection* outMeta)
   outMeta->SetPartition(1, 0, ranked);
   outMeta->GetMetaData(static_cast<unsigned>(1))
     ->Set(vtkCompositeDataSet::NAME(), "Ranked Cluster Centers");
+  this->InsertOrReplaceModelTable(outMeta, "statistics", "kmeans", "derived", 1);
   ranked->Delete(); // outMeta now owns ranked
   ranked->AddColumn(totalClusterRunIDs);
   ranked->AddColumn(totalNumberOfClusters);

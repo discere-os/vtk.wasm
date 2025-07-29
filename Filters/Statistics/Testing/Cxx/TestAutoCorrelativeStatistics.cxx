@@ -4,6 +4,7 @@
 // This test was implemented by Philippe Pebay, Kitware SAS 2012
 
 #include "vtkAutoCorrelativeStatistics.h"
+#include "vtkDataAssembly.h"
 #include "vtkDataObjectCollection.h"
 #include "vtkDoubleArray.h"
 #include "vtkIdTypeArray.h"
@@ -170,6 +171,9 @@ int TestAutoCorrelativeStatistics(int, char*[])
   auto* outputModelAS1 = vtkPartitionedDataSetCollection::SafeDownCast(
     as1->GetOutputDataObject(vtkStatisticsAlgorithm::OUTPUT_MODEL));
 
+  auto* modelAssy = outputModelAS1->GetDataAssembly();
+  vtkIndent indent(2);
+  std::cout << "Model structure:\n" << modelAssy->SerializeToXML(indent) << "\n";
   cout << "\n## Calculated the following statistics for first data set:\n";
   for (unsigned b = 0; b < outputModelAS1->GetNumberOfPartitionedDataSets(); ++b)
   {

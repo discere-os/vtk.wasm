@@ -6,6 +6,7 @@
 // for implementing this test.
 // Test added for Robust PCA by Tristan Coulange, Kitware SAS 2013
 
+#include "vtkDataAssembly.h"
 #include "vtkDoubleArray.h"
 #include "vtkMathUtilities.h"
 #include "vtkPartitionedDataSetCollection.h"
@@ -249,6 +250,9 @@ int TestPCAPart(int argc, char* argv[], bool robustPCA)
   vtkPartitionedDataSetCollection* outputMetaDS = vtkPartitionedDataSetCollection::SafeDownCast(
     pcas->GetOutputDataObject(vtkStatisticsAlgorithm::OUTPUT_MODEL));
   vtkTable* outputTest = pcas->GetOutput(vtkStatisticsAlgorithm::OUTPUT_TEST);
+
+  vtkIndent indent(2);
+  std::cout << "Model structure\n" << outputMetaDS->GetDataAssembly()->SerializeToXML(indent) << "\n";
 
   cout << "## Calculated the following statistics for data set:\n";
   for (unsigned int b = 0; b < outputMetaDS->GetNumberOfPartitionedDataSets(); ++b)

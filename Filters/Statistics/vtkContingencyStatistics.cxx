@@ -307,7 +307,8 @@ public:
   }
 
   // ----------------------------------------------------------------------
-  void ComputePDFs(vtkPartitionedDataSetCollection* inMeta, vtkTable* contingencyTab)
+  void ComputePDFs(vtkPartitionedDataSetCollection* inMeta, vtkTable* contingencyTab,
+    vtkContingencyStatistics* self)
   {
     // Resize output meta so marginal PDF tables can be appended
     unsigned int nParts = inMeta->GetNumberOfPartitionedDataSets();
@@ -371,6 +372,8 @@ public:
       // Add marginal PDF partition
       inMeta->GetMetaData(nParts)->Set(vtkCompositeDataSet::NAME(), sit->first.c_str());
       inMeta->SetPartition(nParts, 0, marginalTab);
+      self->InsertOrReplaceModelTable(inMeta, "statistics", "contingency", "learned", nParts,
+        {{ "type", "marginal"}, { "variable", sit->first }});
 
       // Clean up
       marginalTab->Delete();
@@ -676,7 +679,8 @@ public:
   }
 
   // ----------------------------------------------------------------------
-  void ComputePDFs(vtkPartitionedDataSetCollection* inMeta, vtkTable* contingencyTab)
+  void ComputePDFs(vtkPartitionedDataSetCollection* inMeta, vtkTable* contingencyTab,
+    vtkContingencyStatistics* self)
   {
     // Resize output meta so marginal PDF tables can be appended
     unsigned int nParts = inMeta->GetNumberOfPartitionedDataSets();
@@ -733,6 +737,8 @@ public:
       // Add marginal PDF partition
       inMeta->GetMetaData(nParts)->Set(vtkCompositeDataSet::NAME(), sit->first.c_str());
       inMeta->SetPartition(nParts, 0, marginalTab);
+      self->InsertOrReplaceModelTable(inMeta, "statistics", "contingency", "learned", nParts,
+        {{ "type", "marginal"}, { "variable", sit->first }});
 
       // Clean up
       marginalTab->Delete();
@@ -1108,9 +1114,13 @@ void vtkContingencyStatistics::Learn(
   outMeta->SetNumberOfPartitionedDataSets(2);
   outMeta->GetMetaData(static_cast<unsigned>(0))->Set(vtkCompositeDataSet::NAME(), "Summary");
   outMeta->SetPartition(0, 0, summaryTab);
+  this->InsertOrReplaceModelTable(
+    outMeta, "statistics", "contingency", "learned", 0, {{ "type", "summary" }});
   outMeta->GetMetaData(static_cast<unsigned>(1))
     ->Set(vtkCompositeDataSet::NAME(), "Contingency Table");
   outMeta->SetPartition(1, 0, contingencyTab);
+  this->InsertOrReplaceModelTable(
+    outMeta, "statistics", "contingency", "learned", 1, {{ "type", "contingency_table" }});
 
   // Clean up
   summaryTab->Delete();
@@ -1216,7 +1226,7 @@ void vtkContingencyStatistics::Derive(vtkPartitionedDataSetCollection* inMeta)
   {
     ContingencyImpl<vtkStdString, vtkStringArray> impl;
     impl.ComputeMarginals(keys, varX, varY, valsX, valsY, card, contingencyTab);
-    impl.ComputePDFs(inMeta, contingencyTab);
+    impl.ComputePDFs(inMeta, contingencyTab, this);
     impl.ComputeDerivedValues(keys, varX, varY, valsX, valsY, card, contingencyTab,
       derivedCols.data(), nDerivedVals, entropies.data(), nEntropy);
   }
@@ -1224,7 +1234,7 @@ void vtkContingencyStatistics::Derive(vtkPartitionedDataSetCollection* inMeta)
   {
     ContingencyImpl<double, vtkDoubleArray> impl;
     impl.ComputeMarginals(keys, varX, varY, valsX, valsY, card, contingencyTab);
-    impl.ComputePDFs(inMeta, contingencyTab);
+    impl.ComputePDFs(inMeta, contingencyTab, this);
     impl.ComputeDerivedValues(keys, varX, varY, valsX, valsY, card, contingencyTab,
       derivedCols.data(), nDerivedVals, entropies.data(), nEntropy);
   }
@@ -1232,7 +1242,7 @@ void vtkContingencyStatistics::Derive(vtkPartitionedDataSetCollection* inMeta)
   {
     ContingencyImpl<long, vtkLongArray> impl;
     impl.ComputeMarginals(keys, varX, varY, valsX, valsY, card, contingencyTab);
-    impl.ComputePDFs(inMeta, contingencyTab);
+    impl.ComputePDFs(inMeta, contingencyTab, this);
     impl.ComputeDerivedValues(keys, varX, varY, valsX, valsY, card, contingencyTab,
       derivedCols.data(), nDerivedVals, entropies.data(), nEntropy);
   }

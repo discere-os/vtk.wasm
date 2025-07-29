@@ -179,6 +179,7 @@ void vtkCorrelativeStatistics::Aggregate(
   outMeta->GetMetaData(static_cast<unsigned>(0))
     ->Set(vtkCompositeDataSet::NAME(), "Primary Statistics");
   outMeta->SetPartition(0, 0, aggregatedTab);
+  this->InsertOrReplaceModelTable(outMeta, "statistics", "correlative", "learned", 0);
 
   // Clean up
   aggregatedTab->Delete();
@@ -312,6 +313,7 @@ void vtkCorrelativeStatistics::Learn(
   outMeta->GetMetaData(static_cast<unsigned>(0))
     ->Set(vtkCompositeDataSet::NAME(), "Primary Statistics");
   outMeta->SetPartition(0, 0, primaryTab);
+  this->InsertOrReplaceModelTable(outMeta, "statistics", "correlative", "learned", 0);
 
   // Clean up
   primaryTab->Delete();
@@ -434,6 +436,7 @@ void vtkCorrelativeStatistics::Derive(vtkPartitionedDataSetCollection* inMeta)
   inMeta->GetMetaData(static_cast<unsigned>(0))
     ->Set(vtkCompositeDataSet::NAME(), "Derived Statistics");
   inMeta->SetPartition(1, 0, derivedTab);
+  this->InsertOrReplaceModelTable(inMeta, "statistics", "correlative", "derived", 1);
 
   // Clean up
   derivedTab->Delete();

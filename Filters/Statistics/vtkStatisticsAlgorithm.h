@@ -277,12 +277,28 @@ public:
   ///
   /// The \a modelPath is the path of the parent entry to create in the model's
   /// vtkDataAssembly if it does not already exist.
+  /// The \a modelTypeAttribute is a string holding the type of model the table
+  /// at the given \a tableIndex holds (e.g., "descriptive", "order", etc.);
+  /// this is added to the leaf node in \a modelPath as the "type" attribute.
   /// The \a tableName is the name of the node which should reference the table,
   /// and \a tableIndex is the index of the PartitionedDataSet (in the collection)
   /// where the model table has been inserted.
-  virtual bool InsertOrReplaceModelTable(
+  ///
+  /// If \a modelRoot is provided, the \a modelPath is assumed to be a path
+  /// relative to the \a modelRoot node-id.
+  ///
+  /// If \a tableName already exists in the assembly at the given \a modelPath,
+  /// then all existing dataset indices are removed from that node and \a tableIndex
+  /// is added (thus replacing pre-existing tables with \a tableIndex).
+  ///
+  /// This method will return -1 on failure and the ID of the node to which
+  /// \a tableIndex was added otherwise.
+  virtual int InsertOrReplaceModelTable(
     vtkPartitionedDataSetCollection* model,
-    const std::string& modelPath, const std::string& tableName, int tableIndex);
+    const std::string& modelPath, const std::string& modelTypeAttribute,
+    const std::string& tableName, int tableIndex,
+    const std::vector<std::pair<std::string, std::string>>& tableAttributes = {},
+    int modelRoot = 0);
   ///@}
 protected:
   vtkStatisticsAlgorithm();

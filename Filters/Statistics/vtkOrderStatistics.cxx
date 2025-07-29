@@ -351,9 +351,10 @@ void vtkOrderStatistics::Learn(
 
     // Resize output meta so histogram table can be appended
     unsigned int nParts = outMeta->GetNumberOfPartitionedDataSets();
-    outMeta->SetNumberOfPartitionedDataSets(nParts + 1);
-    outMeta->GetMetaData(nParts)->Set(vtkCompositeDataSet::NAME(), col);
     outMeta->SetPartition(nParts, 0, histogramTab);
+    outMeta->GetMetaData(nParts)->Set(vtkCompositeDataSet::NAME(), col);
+    this->InsertOrReplaceModelTable(outMeta, "statistics", "order", "learned", nParts,
+      {{ "request", col }});
 
     // Clean up
     histogramTab->Delete();
@@ -689,11 +690,15 @@ void vtkOrderStatistics::Derive(vtkPartitionedDataSetCollection* inMeta)
   // Append cardinality table at partition nParts
   inMeta->GetMetaData(nParts)->Set(vtkCompositeDataSet::NAME(), "Cardinalities");
   inMeta->SetPartition(nParts, 0, cardinalityTab);
+  this->InsertOrReplaceModelTable(inMeta, "statistics", "order", "derived", nParts,
+    {{ "type", "cardinalities" }});
 
   // Increment number of partitions and append quantile table at the end
   ++nParts;
   inMeta->GetMetaData(nParts)->Set(vtkCompositeDataSet::NAME(), "Quantiles");
   inMeta->SetPartition(nParts, 0, quantileTab);
+  this->InsertOrReplaceModelTable(inMeta, "statistics", "order", "derived", nParts,
+    {{ "type", "quantiles" }});
 
   // Clean up
   row->Delete();

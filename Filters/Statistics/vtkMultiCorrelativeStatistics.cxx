@@ -21,6 +21,8 @@
 #include "vtkUnsignedCharArray.h"
 #include "vtkVariantArray.h"
 
+#include "vtksys/SystemTools.hxx"
+
 #include <map>
 #include <sstream>
 #include <vector>
@@ -70,6 +72,19 @@ struct GhostsCounter
   vtkIdType GlobalNumberOfGhosts;
   vtkSMPThreadLocal<vtkIdType> NumberOfGhosts;
 };
+
+// Since vtkPCAStatistics inherits vtkMultiCorrelativeStatistics, we
+// compute the "statistics" model type from the class name by
+// removing "vtk" from the start of the string and "Statistics" from
+// the end, then downcasing the result.
+std::string modelTypeForClass(const std::string& className)
+{
+  std::string modelType = className;
+  vtksys::SystemTools::ReplaceString(modelType, "vtk", "");
+  vtksys::SystemTools::ReplaceString(modelType, "Statistics", "");
+  modelType = vtksys::SystemTools::LowerCase(modelType);
+  return modelType;
+}
 } // anonymous namespace
 
 //------------------------------------------------------------------------------
@@ -563,6 +578,8 @@ void vtkMultiCorrelativeStatistics::Learn(
   outMeta->SetPartition(0, 0, sparseCov);
   outMeta->GetMetaData(static_cast<unsigned>(0))
     ->Set(vtkCompositeDataSet::NAME(), "Raw Sparse Covariance Data");
+  std::string modelType = modelTypeForClass(this->GetClassName());
+  this->InsertOrReplaceModelTable(outMeta, "statistics", modelType, "learned", 0);
   sparseCov->Delete();
 }
 
@@ -650,6 +667,7 @@ void vtkMultiCorrelativeStatistics::Derive(vtkPartitionedDataSetCollection* outM
   // Keep track of last current partition
   unsigned int b = 1;
 
+  std::string modelType = modelTypeForClass(this->GetClassName());
   // Loop over requests
   double scale = 1. / (n - 1); // n -1 for unbiased variance estimators
   for (reqIt = this->Internals->Requests.begin(); reqIt != this->Internals->Requests.end();
@@ -705,6 +723,8 @@ void vtkMultiCorrelativeStatistics::Derive(vtkPartitionedDataSetCollection* outM
     covariance->AddColumn(colAvgs);
     outMeta->GetMetaData(b)->Set(vtkCompositeDataSet::NAME(), reqNameStr.str().c_str());
     outMeta->SetPartition(b, 0, covariance);
+    this->InsertOrReplaceModelTable(outMeta, "statistics", modelType, "derived", b,
+      {{ "request", reqNameStr.str() }});
 
     // Clean up
     covariance->Delete();

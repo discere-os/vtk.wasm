@@ -24,6 +24,29 @@
 VTK_ABI_NAMESPACE_BEGIN
 vtkCxxSetObjectMacro(vtkStatisticsAlgorithm, AssessNames, vtkStringArray);
 
+namespace
+{
+
+bool tableAttributesMatch(vtkDataAssembly* modelAssy, int node,
+  const std::vector<std::pair<std::string, std::string>>& tableAttributes)
+{
+  for (const auto& attributeEntry : tableAttributes)
+  {
+    const char* value;
+    if (!modelAssy->GetAttribute(node, attributeEntry.first.c_str(), value))
+    {
+      return false;
+    }
+    if (!value || attributeEntry.second != value)
+    {
+      return false;
+    }
+  }
+  return true;
+}
+
+} // anonymous namespace
+
 //------------------------------------------------------------------------------
 vtkStatisticsAlgorithm::vtkStatisticsAlgorithm()
 {
@@ -190,13 +213,16 @@ bool vtkStatisticsAlgorithm::SetParameter(
 }
 
 //------------------------------------------------------------------------------
-bool vtkStatisticsAlgorithm::InsertOrReplaceModelTable(
+int vtkStatisticsAlgorithm::InsertOrReplaceModelTable(
   vtkPartitionedDataSetCollection* model,
-  const std::string& modelPath, const std::string& tableName, int tableIndex)
+  const std::string& modelPath, const std::string& modelTypeAttribute,
+  const std::string& tableName, int tableIndex,
+  const std::vector<std::pair<std::string, std::string>>& tableAttributes,
+  int modelRoot)
 {
   if (!model)
   {
-    return false;
+    return -1;
   }
   auto* modelAssy = model->GetDataAssembly();
   if (!modelAssy)
@@ -215,11 +241,18 @@ bool vtkStatisticsAlgorithm::InsertOrReplaceModelTable(
       parentNode = modelAssy->AddNode(node.c_str(), parentNode);
     }
   }
+  modelAssy->SetAttribute(parentNode, "type", modelTypeAttribute.c_str());
   int node = -1;
   for (int ii = 0; ii < modelAssy->GetNumberOfChildren(parentNode); ++ii)
   {
     if (tableName == modelAssy->GetNodeName(ii))
     {
+      if (!tableAttributesMatch(modelAssy, ii, tableAttributes))
+      {
+        // There may be multiple assembly nodes with the same name but different attributes.
+        // This node matches the name but not the attributes.
+        continue;
+      }
       // Replace this node's data indices with the given one.
       node = ii;
       modelAssy->RemoveAllDataSetIndices(ii, false);
@@ -229,9 +262,13 @@ bool vtkStatisticsAlgorithm::InsertOrReplaceModelTable(
   if (node < 0)
   {
     node = modelAssy->AddNode(tableName.c_str(), parentNode);
+    for (const auto& attPair : tableAttributes)
+    {
+      modelAssy->SetAttribute(node, attPair.first.c_str(), attPair.second.c_str());
+    }
   }
   modelAssy->AddDataSetIndex(node, tableIndex);
-  return true;
+  return node;
 }
 
 //------------------------------------------------------------------------------

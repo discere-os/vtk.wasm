@@ -173,6 +173,7 @@ void vtkHighestDensityRegionsStatistics::Learn(
   outMeta->SetPartition(0, 0, outputColumns);
   vtkInformation* info = outMeta->GetMetaData(static_cast<unsigned int>(0));
   info->Set(vtkCompositeDataSet::NAME(), "Estimator of density Data");
+  this->InsertOrReplaceModelTable(outMeta, "statistics", "density_estimator", "learned", 0);
 }
 
 //------------------------------------------------------------------------------

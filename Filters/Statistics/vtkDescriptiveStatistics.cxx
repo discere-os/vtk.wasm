@@ -5,6 +5,7 @@
 #include "vtkDescriptiveStatistics.h"
 #include "vtkStatisticsAlgorithmPrivate.h"
 
+#include "vtkDataAssembly.h"
 #include "vtkDataObjectCollection.h"
 #include "vtkDataSetAttributes.h"
 #include "vtkDoubleArray.h"
@@ -221,7 +222,7 @@ void vtkDescriptiveStatistics::Aggregate(
   outMeta->SetPartition(primaryTableIndex, 0, aggregatedTab);
   outMeta->GetMetaData(static_cast<unsigned>(primaryTableIndex))
     ->Set(vtkCompositeDataSet::NAME(), "Primary Statistics");
-  this->InsertOrReplaceModelTable(outMeta, "statistics", "learned", primaryTableIndex);
+  this->InsertOrReplaceModelTable(outMeta, "statistics", "descriptive", "learned", primaryTableIndex);
 
   // Clean up
   aggregatedTab->Delete();
@@ -391,7 +392,7 @@ void vtkDescriptiveStatistics::Learn(
   outMeta->SetPartition(primaryTableIndex, 0, primaryTab);
   outMeta->GetMetaData(static_cast<unsigned>(primaryTableIndex))
     ->Set(vtkCompositeDataSet::NAME(), "Primary Statistics");
-  this->InsertOrReplaceModelTable(outMeta, "statistics", "learned", primaryTableIndex);
+  this->InsertOrReplaceModelTable(outMeta, "statistics", "descriptive", "learned", primaryTableIndex);
 
   // Clean up
   primaryTab->Delete();
@@ -547,7 +548,7 @@ void vtkDescriptiveStatistics::Derive(vtkPartitionedDataSetCollection* modelData
   modelData->SetPartition(derivedTableIndex, 0, derivedTab);
   modelData->GetMetaData(static_cast<unsigned>(derivedTableIndex))
     ->Set(vtkCompositeDataSet::NAME(), "Derived Statistics");
-  this->InsertOrReplaceModelTable(modelData, "statistics", "derived", derivedTableIndex);
+  this->InsertOrReplaceModelTable(modelData, "statistics", "descriptive", "derived", derivedTableIndex);
 
   // Clean up
   derivedTab->Delete();

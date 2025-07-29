@@ -197,6 +197,8 @@ void vtkAutoCorrelativeStatistics::Aggregate(
     //    const char* varName = inMeta->GetMetaData( b )->Get( vtkCompositeDataSet::NAME() );
     outMeta->GetMetaData(b)->Set(vtkCompositeDataSet::NAME(), varName);
     outMeta->SetPartition(b, 0, aggregatedTab);
+    this->InsertOrReplaceModelTable(
+      outMeta, "statistics", "autocorrelative", "learned", nParts, {{ "variable", varName }});
   } // b
 }
 
@@ -352,9 +354,10 @@ void vtkAutoCorrelativeStatistics::Learn(
 
     // Resize output meta and append model table for current variable
     unsigned int nParts = outMeta->GetNumberOfPartitionedDataSets();
-    outMeta->SetNumberOfPartitionedDataSets(nParts + 1);
-    outMeta->GetMetaData(nParts)->Set(vtkCompositeDataSet::NAME(), varName);
     outMeta->SetPartition(nParts, 0, modelTab);
+    outMeta->GetMetaData(nParts)->Set(vtkCompositeDataSet::NAME(), varName);
+    this->InsertOrReplaceModelTable(
+      outMeta, "statistics", "autocorrelative", "learned", nParts, {{ "variable", varName }});
 
     // Clean up
     modelTab->Delete();
@@ -529,6 +532,7 @@ void vtkAutoCorrelativeStatistics::Derive(vtkPartitionedDataSetCollection* inMet
   // Append auto-correlation FFT table at partition nParts
   inMeta->GetMetaData(nParts)->Set(vtkCompositeDataSet::NAME(), "Autocorrelation FFT");
   inMeta->SetPartition(nParts, 0, outt);
+  this->InsertOrReplaceModelTable(inMeta, "statistics", "autocorrelative", "derived", nParts);
 
   // Clean up
   fft->Delete();

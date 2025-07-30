@@ -1,4 +1,5 @@
 set(classes
+  vtkModelData
   vtkPAutoCorrelativeStatistics
   vtkPBivariateLinearTableThreshold
   vtkPComputeQuantiles

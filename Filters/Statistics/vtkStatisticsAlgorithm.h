@@ -121,6 +121,7 @@ public:
    */
   vtkSetMacro(LearnOption, bool);
   vtkGetMacro(LearnOption, bool);
+  vtkBooleanMacro(LearnOption, bool);
   ///@}
 
   ///@{
@@ -129,6 +130,7 @@ public:
    */
   vtkSetMacro(DeriveOption, bool);
   vtkGetMacro(DeriveOption, bool);
+  vtkBooleanMacro(DeriveOption, bool);
   ///@}
 
   ///@{
@@ -137,6 +139,7 @@ public:
    */
   vtkSetMacro(AssessOption, bool);
   vtkGetMacro(AssessOption, bool);
+  vtkBooleanMacro(AssessOption, bool);
   ///@}
 
   ///@{
@@ -145,6 +148,7 @@ public:
    */
   vtkSetMacro(TestOption, bool);
   vtkGetMacro(TestOption, bool);
+  vtkBooleanMacro(TestOption, bool);
   ///@}
 
   ///@{

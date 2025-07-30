@@ -160,6 +160,11 @@ public:
   }
   ///@}
 
+  ///@{
+  /// Return true if \a arrName is in the buffer of field names to add to a request.
+  bool Has(std::string arrName) { return this->Buffer.find(arrName) != this->Buffer.end(); }
+  ///@}
+
   std::set<std::set<vtkStdString>> Requests;
   std::set<vtkStdString> Buffer;
 };

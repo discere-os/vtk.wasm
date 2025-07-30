@@ -112,7 +112,7 @@ public:
    * variance, the population standard deviation, the population skewness and the population
    * kurtosis are estimated instead.
    *
-   * In short, if the input data is a full description of the population being studied,
+   * Put another way, if the input data is a full description of the population being studied,
    * `SampleEstimate` should be turned off. If the input data is a sample of the population being
    * studied, then `SampleEstimate` should be turned on. By default, `SampleEstimate` is turned
    * on, as it is the most likely case.
@@ -120,7 +120,7 @@ public:
    * Please see class description for a full description of the formulas.
    *
    * @note For large data, the difference between the population estimate and the sample
-   * estimate becomes thin, so this parameter becomes of less worry.
+   * estimate becomes small, so this parameter becomes of less worry.
    */
   vtkSetMacro(SampleEstimate, bool);
   vtkGetMacro(SampleEstimate, bool);
@@ -157,6 +157,23 @@ public:
    * Given a collection of models, calculate aggregate model
    */
   void Aggregate(vtkDataObjectCollection*, vtkPartitionedDataSetCollection*) override;
+
+  ///@{
+  /**
+   * Return the mean, variance, standard deviation, skewness, and kurtosis for the given variable.
+   *
+   * This is a helper function that may be called **after** you have Update()'ed this filter with
+   * both LearnOption and DerivedOption enabled; it uses the output model tables to fetch results
+   * into a form more easily used for scripts that wish to use the model.
+   *
+   * This method returns false if a variable named \a fieldName is unavailable. In that
+   * case, the other parameters (passed by reference) will be untouched. If true is returned,
+   * then their values will be updated for the given \a fieldName.
+   */
+  bool GetDistributionForField(
+    const std::string& fieldName,
+    double& mean, double& variance, double& stdev, double& skewness, double& kurtosis);
+  ///@}
 
 protected:
   vtkDescriptiveStatistics();

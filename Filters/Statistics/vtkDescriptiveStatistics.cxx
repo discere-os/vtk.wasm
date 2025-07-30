@@ -832,4 +832,36 @@ void vtkDescriptiveStatistics::SelectAssessFunctor(
 
   // If arrived here it means that the variable of interest was not found in the parameter table
 }
+
+bool vtkDescriptiveStatistics::GetDistributionForField(
+  const std::string& fieldName,
+  double& mean, double& variance, double& stdev, double& skewness, double& kurtosis)
+{
+  auto* model =
+    vtkPartitionedDataSetCollection::SafeDownCast(this->GetOutputDataObject(OUTPUT_MODEL));
+  if (!model)
+  {
+    return false;
+  }
+  auto* primary = vtkTable::SafeDownCast(model->GetPartitionAsDataObject(0, 0));
+  auto* derived = vtkTable::SafeDownCast(model->GetPartitionAsDataObject(1, 0));
+  if (!primary || !derived)
+  {
+    return false;
+  }
+  for (vtkIdType ii = 0; ii < primary->GetNumberOfRows(); ++ii)
+  {
+    if (fieldName == primary->GetValueByName(ii, "Variable").ToString())
+    {
+      mean = primary->GetValueByName(ii, "Mean").ToDouble();
+      variance = derived->GetValueByName(ii, "Variance").ToDouble();
+      stdev = derived->GetValueByName(ii, "Standard Deviation").ToDouble();
+      skewness = derived->GetValueByName(ii, "Skewness").ToDouble();
+      kurtosis = derived->GetValueByName(ii, "Kurtosis").ToDouble();
+      return true;
+    }
+  }
+  return false;
+}
+
 VTK_ABI_NAMESPACE_END

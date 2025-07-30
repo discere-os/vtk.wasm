@@ -141,7 +141,7 @@ public:
   ///@{
   /**
    * If there is a ghost array in the input, then ghosts matching `GhostsToSkip` mask
-   * will be skipped. It is set to 0xff by default (every ghosts types are skipped).
+   * will be skipped. It is set to 0xff by default (every ghost type is skipped).
    *
    * @sa
    * vtkDataSetAttributes

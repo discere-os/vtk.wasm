@@ -40,6 +40,7 @@
 #include <cstring>
 #include <memory>
 #include <mutex>
+#include <set>
 
 VTK_ABI_NAMESPACE_BEGIN
 vtkStandardNewMacro(vtkGeometryFilter);
@@ -675,12 +676,28 @@ public:
     }
     else if (this->PointGhost)
     {
+      std::set<unsigned char> colors;
+      TGivenIds duplicates = 0;
+      TGivenIds locals = 0;
       for (TGivenIds i = 0; i < npts; ++i)
       {
         if (this->PointGhost[pts[i]] & MASKED_POINT_VALUE)
         {
           return;
         }
+        colors.insert(this->PointGhost[pts[i]] & 0xfc);
+        if (this->PointGhost[pts[i]] & vtkDataSetAttributes::DUPLICATEPOINT)
+        {
+          ++duplicates;
+        }
+        if (this->PointGhost[pts[i]] & vtkDataSetAttributes::LOCALLYOWNED)
+        {
+          ++locals;
+        }
+      }
+      if (duplicates == npts && locals == 0 && colors.size() < 2)
+      {
+        return;
       }
     }
 

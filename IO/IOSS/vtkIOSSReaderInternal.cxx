@@ -41,6 +41,7 @@
 #include <vtk_ioss.h>
 // clang-format off
 #include VTK_IOSS(Ioss_TransformFactory.h)
+#include VTK_IOSS(Ioss_CommSet.h)
 // clang-format on
 
 #include <algorithm>
@@ -1953,6 +1954,7 @@ bool vtkIOSSReaderInternal::GetFields(vtkDataSetAttributes* dsa, vtkDataArraySel
   int timestep, bool read_ioss_ids, vtkIdTypeArray* ids_to_extract /*=nullptr*/,
   const std::string& cache_key_suffix /*= std::string()*/)
 {
+  vtkSmartPointer<vtkDataArray> globalIdArray;
   std::vector<std::string> fieldnames;
   std::string globalIdsFieldName;
   if (read_ioss_ids)
@@ -2008,7 +2010,8 @@ bool vtkIOSSReaderInternal::GetFields(vtkDataSetAttributes* dsa, vtkDataArraySel
     {
       if (fieldname == globalIdsFieldName)
       {
-        dsa->SetGlobalIds(vtkDataArray::SafeDownCast(array));
+        globalIdArray = vtkDataArray::SafeDownCast(array);
+        dsa->SetGlobalIds(globalIdArray);
       }
       else if (fieldname == vtkDataSetAttributes::GhostArrayName())
       {
@@ -2026,6 +2029,115 @@ bool vtkIOSSReaderInternal::GetFields(vtkDataSetAttributes* dsa, vtkDataArraySel
         dsa->AddArray(array);
       }
     }
+  }
+
+  // auto commsets = region->get_commsets();
+  // if (!commsets.empty()) {
+  if (this->IOSSReader->GetIncludeGhostNodes() && group_entity->type() == Ioss::EntityType::NODEBLOCK)
+  {
+    // If we haven't already saved global IDs, fetch them as they are needed to
+    // decode the list of remotely-owned nodes.
+    if (!globalIdArray)
+    {
+      auto idArray = this->GetField(
+        "ids", region, group_entity, handle, timestep, ids_to_extract, cache_key_suffix);
+      globalIdArray = vtkDataArray::SafeDownCast(idArray);
+    }
+    vtkIdType numValues = dsa->GetNumberOfTuples();
+    if (numValues > 0 && globalIdArray)
+    {
+      // Build a map from global node ID to local node ID:
+      std::unordered_map<vtkIdType, vtkIdType> globalsToLocalsThisBlock;
+      for (vtkIdType ii = 0; ii < numValues; ++ii)
+      {
+        vtkTypeUInt64 gg;
+        globalIdArray->GetUnsignedTuple(ii, &gg);
+        globalsToLocalsThisBlock[static_cast<vtkIdType>(gg)] = ii;
+      }
+      // Now fetch the list of global node IDs that are remote to this region/piece:
+      std::vector<int> entity_processor;
+      Ioss::CommSet* css = region->get_commset("commset_node");
+      Ioss::Utils::check_non_null(css, "communication map", "commset_node", __func__);
+      css->get_field_data("entity_processor", entity_processor);
+      auto rank = handle.second; // region->get_database()->parallel_rank();
+      std::cout << "  rank " << rank << "\n";
+      if (!entity_processor.empty())
+      {
+        vtkNew<vtkUnsignedCharArray> ghostNodes;
+        ghostNodes->SetName(vtkFieldData::GhostArrayName());
+        ghostNodes->SetNumberOfTuples(numValues);
+        std::cout << "num values " << numValues << " globalIds " << globalIdArray << "\n";
+        double rr[2];
+        if (globalIdArray)
+        {
+          globalIdArray->GetRange(rr, 0);
+          std::cout << "  gid range " << rr[0] << " " << rr[1] << "\n";
+        }
+        ghostNodes->FillComponent(0, 0);
+        // Now mark global IDs that are in our local map.
+        // The entity_processor vector holds tuples of (global-node-id, owning-rank),
+        // but we only care about the global node IDs.
+        for (std::size_t ii = 0; ii < entity_processor.size(); ii += 2)
+        {
+          auto dd = entity_processor[ii];
+          auto owner = entity_processor[ii + 1];
+          // if (owner <= rank)
+          // { // Skip nodes owned by this piece
+          //   continue;
+          // }
+          auto it = globalsToLocalsThisBlock.find(dd);
+          if (it != globalsToLocalsThisBlock.end() && it->second < numValues)
+          {
+            ghostNodes->SetValue(it->second,
+              // Old vtkGeometryFilter logic skipped all cells/sides with any HIDDENPOINT
+              // and ignored DUPLICATEPOINT altogether:
+              // vtkDataSetAttributes::DUPLICATEPOINT | vtkDataSetAttributes::HIDDENPOINT);
+              //
+              // New vtkGeometryFilter also skips cells/sides with ALL points marked
+              // as DUPLICATEPOINT:
+              vtkDataSetAttributes::DUPLICATEPOINT);
+              //
+              // Even newer vtkGeometryFilter will skip cells/sides only when BOTH
+              // 1. all points are marked with DUPLICATEPOINT and
+              // 2. no points are marked LOCALLYOWNED.
+              // This fixes issues where a cell/side was omitted because its boundary
+              // points area all shared, but with multiple different ranks. Consider
+              // 9 hexahedral cells below (extending into your screen):
+              // a---b---c---d   Each cell is marked with its owning rank (0, 1, 2, or 3).
+              // | 0 | 0 | 1 |   The middle cell's shown face (rank: 3, nodes: f, g, j, k)
+              // e---f---g---h   would normally be omitted because all 4 nodes are duplicated
+              // | 2 | 3 | 1 |   on other ranks. But we should not omit it because the cell
+              // i---j---k---l   appears on no other rank. We should omit several faces (those
+              // | 3 | 3 | 3 |   going into the plane) but not f-j-k-g.
+              // m---n---o---p
+              // vtkDataSetAttributes::DUPLICATEPOINT | (owner <= rank ? vtkDataSetAttributes::LOCALLYOWNED : 0));
+              //
+              // Do not mark points owned by the current rank:
+              // (owner == rank ? 0 : vtkDataSetAttributes::DUPLICATEPOINT));
+              //
+              // Add "color" bits and hope that's enough.
+              // Note that we only set Du
+              // (owner > rank ? vtkDataSetAttributes::DUPLICATEPOINT : 0) | static_cast<unsigned char>((((owner > rank ? owner : rank) + 1) << 2) & 0xff));
+          }
+        }
+        dsa->AddArray(ghostNodes);
+        vtkNew<vtkUnsignedCharArray> foobar;
+        foobar->SetNumberOfTuples(numValues);
+        foobar->DeepCopy(ghostNodes);
+        foobar->SetName("foobar");
+        dsa->AddArray(foobar);
+        vtkNew<vtkUnsignedCharArray> xyzzy;
+        xyzzy->SetNumberOfTuples(numValues);
+        xyzzy->FillComponent(0, rank);
+        xyzzy->SetName("xyzzy");
+        dsa->AddArray(xyzzy);
+      }
+    }
+
+    // ghostArray->SetName(vtkDataSetAttributes::GhostArrayName());
+    // ghostArray->SetNumberOfComponents(1);
+    // ghostArray->SetNumberOfTuples(array->GetNumberOfTuples());
+    // dsa->AddArray(ghostArray);
   }
 
   return true;

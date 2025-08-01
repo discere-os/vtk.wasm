@@ -16,12 +16,20 @@
 #ifndef vtkOpenXRManagerConnection_h
 #define vtkOpenXRManagerConnection_h
 
+#include "vtkDeprecation.h" // For VTK_DEPRECATED_IN_9_6_0
 #include "vtkObject.h"
 #include "vtkRenderingOpenXRModule.h" // For export macro
 
 #include "vtkOpenXR.h" // For XrEventDataBuffer
-VTK_ABI_NAMESPACE_BEGIN
 
+namespace vtk::detail
+{
+VTK_ABI_NAMESPACE_BEGIN
+class vtkOpenXRManager;
+VTK_ABI_NAMESPACE_END
+}
+
+VTK_ABI_NAMESPACE_BEGIN
 class VTKRENDERINGOPENXR_EXPORT vtkOpenXRManagerConnection : public vtkObject
 {
 public:
@@ -38,6 +46,7 @@ public:
    */
   virtual bool EndInitialize() { return true; }
 
+  VTK_DEPRECATED_IN_9_6_0("vtkOpenXRManagerConnection::ConnectToRemote is deprecated")
   virtual bool ConnectToRemote(XrInstance vtkNotUsed(instance), XrSystemId vtkNotUsed(id))
   {
     return true;
@@ -51,6 +60,7 @@ public:
   /**
    * Handle Xr events specific to this connection strategy
    */
+  VTK_DEPRECATED_IN_9_6_0("vtkOpenXRManagerRemoteConnection::HandleXrEvent is deprecated")
   virtual bool HandleXrEvent(const XrEventDataBuffer& vtkNotUsed(eventData)) { return false; }
 
   ///@{
@@ -67,6 +77,10 @@ protected:
 
   // IP Address to connect to
   std::string IPAddress;
+
+  virtual bool ConnectToRemote(vtk::detail::vtkOpenXRManager& vtkNotUsed(manager)) { return true; }
+
+  friend class vtk::detail::vtkOpenXRManager; // for vtkOpenXRManager::Initialize
 
 private:
   vtkOpenXRManagerConnection(const vtkOpenXRManagerConnection&) = delete;

@@ -12,6 +12,7 @@
 #ifndef vtkOpenXRManagerRemoteConnection_h
 #define vtkOpenXRManagerRemoteConnection_h
 
+#include "vtkDeprecation.h"
 #include "vtkOpenXRManagerConnection.h"
 #include "vtkRenderingOpenXRRemotingModule.h" // For export macro
 
@@ -27,6 +28,7 @@ public:
 
   bool Initialize() override;
   bool EndInitialize() override;
+  VTK_DEPRECATED_IN_9_6_0("vtkOpenXRManagerConnection::ConnectToRemote is deprecated")
   bool ConnectToRemote(XrInstance instance, XrSystemId id) override;
 
   ///@{
@@ -49,11 +51,14 @@ public:
   /**
    * Handle connection/deconnection events
    */
+  VTK_DEPRECATED_IN_9_6_0("vtkOpenXRManagerRemoteConnection::HandleXrEvent is deprecated")
   bool HandleXrEvent(const XrEventDataBuffer& eventData) override;
 
 protected:
   vtkOpenXRManagerRemoteConnection() = default;
   ~vtkOpenXRManagerRemoteConnection() = default;
+
+  bool ConnectToRemote(vtk::detail::vtkOpenXRManager& manager) override;
 
 private:
   vtkOpenXRManagerRemoteConnection(const vtkOpenXRManagerRemoteConnection&) = delete;

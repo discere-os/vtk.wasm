@@ -35,7 +35,8 @@
 
 #include "vtkEventData.h" // for method sig
 
-#include <array>  // array
+#include <array> // array
+#include <cstdint>
 #include <memory> // unique_ptr
 #include <string> // string
 
@@ -43,6 +44,7 @@ VTK_ABI_NAMESPACE_BEGIN
 
 class vtkMatrix4x4;
 class vtkOpenXRSceneObserver;
+class vtkOpenXRManagerConnection;
 
 class VTKRENDERINGOPENXR_EXPORT vtkOpenXRRenderWindow : public vtkVRRenderWindow
 {
@@ -205,6 +207,23 @@ public:
    * \sa SetEnableSceneUnderstanding
    */
   vtkOpenXRSceneObserver* GetSceneObserver();
+
+  /**
+   * Structure representing OpenXR instance version
+   */
+  struct VTKRENDERINGOPENXR_EXPORT InstanceVersion
+  {
+    std::uint16_t Major{};
+    std::uint16_t Minor{};
+    std::uint32_t Patch{};
+  };
+
+  /**
+   * Utility function to get XrInstance runtime version for the given ConnectionStrategy.
+   * This function creates a XrInstance, which may have a significant runtime overhead.
+   * This function cannot be called after a vtkOpenXRRenderWindow has been initialized.
+   */
+  static InstanceVersion QueryInstanceVersion(vtkOpenXRManagerConnection* cs);
 
 protected:
   vtkOpenXRRenderWindow();

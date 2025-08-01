@@ -13,13 +13,19 @@
 #ifndef vtkOpenXRManager_h
 #define vtkOpenXRManager_h
 
+#include "vtkABINamespace.h"
+#include "vtkDeprecation.h"
+#include "vtkOpenXRRenderWindow.h"
 #include "vtkRenderingOpenXRModule.h" // needed for exports
 
+#include "vtkDeprecation.h"
 #include "vtkNew.h"
 #include "vtkOpenXR.h"
 #include "vtkOpenXRManagerConnection.h"
 #include "vtkOpenXRManagerGraphics.h"
+#include "vtkOpenXRRenderWindow.h"
 #include "vtkSmartPointer.h"
+#include "vtkTransform.h"
 
 #include <array>
 #include <cstdint>
@@ -29,9 +35,12 @@
 
 VTK_ABI_NAMESPACE_BEGIN
 class vtkOpenGLRenderWindow;
-class vtkOpenXRRenderWindow;
 class vtkOpenXRSceneObserver;
+VTK_ABI_NAMESPACE_END
 
+namespace vtk::detail
+{
+VTK_ABI_NAMESPACE_BEGIN
 class VTKRENDERINGOPENXR_EXPORT vtkOpenXRManager
 {
 public:
@@ -64,18 +73,18 @@ public:
   /**
    * Structure representing OpenXR instance version
    */
-  struct VTKRENDERINGOPENXR_EXPORT InstanceVersion
-  {
-    std::uint16_t Major{};
-    std::uint16_t Minor{};
-    std::uint32_t Patch{};
-  };
+  using InstanceVersion VTK_DEPRECATED_IN_9_6_0(
+    "vtkOpenXRManager::InstanceVersion has been replaced by "
+    "vtkOpenXRRenderWindow::InstanceVersion") = vtkOpenXRRenderWindow::InstanceVersion;
 
   /**
    * Utility function to get XrInstance runtime version for given ConnectionStrategy
    * This function creates a XrInstance, which may have a significant runtime overhead.
    */
-  static InstanceVersion QueryInstanceVersion(vtkOpenXRManagerConnection* cs);
+  VTK_DEPRECATED_IN_9_6_0("vtkOpenXRManager::QueryInstanceVersion has been replaced by "
+                          "vtkOpenXRRenderWindow::QueryInstanceVersion")
+  static vtkOpenXRRenderWindow::InstanceVersion QueryInstanceVersion(
+    vtkOpenXRManagerConnection* cs);
 
   ///@{
   /**
@@ -658,6 +667,13 @@ private:
   vtkOpenXRManager(const vtkOpenXRManager&) = delete;
   void operator=(const vtkOpenXRManager&) = delete;
 };
+VTK_ABI_NAMESPACE_END
+} // namespace vtk::detail
+
+VTK_ABI_NAMESPACE_BEGIN
+// This alias ensures retrocompatibility and enable deprecating only external accesses
+using vtkOpenXRManager VTK_DEPRECATED_IN_9_6_0(
+  "vtkOpenXRManager is a private class") = vtk::detail::vtkOpenXRManager;
 
 VTK_ABI_NAMESPACE_END
 #endif

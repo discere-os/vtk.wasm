@@ -25,6 +25,7 @@ TEST_DEPENDS
   VTK::FiltersExtraction
   VTK::FiltersGeneral
   VTK::FiltersSources
+  VTK::RenderingOpenGL2
   VTK::RenderingUI
   VTK::InteractionStyle
   VTK::InteractionWidgets

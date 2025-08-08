@@ -27,6 +27,7 @@
 
 VTK_ABI_NAMESPACE_BEGIN
 class vtkFXAAOptions;
+class vtkIndependentViewerCollection;
 class vtkRenderer;
 class vtkMultiProcessController;
 class vtkMultiProcessStream;
@@ -49,6 +50,19 @@ public:
    */
   virtual void SetRenderer(vtkRenderer*);
   virtual vtkRenderer* GetRenderer();
+  ///@}
+
+  ///@{
+  /**
+   * Set the independent viewer collection to be synchronized by this instance.
+   * In conjunction with setting "viewerId" attributes in a pvx file, the
+   * independent viewer collection is used to override the EyeTransformMatrix
+   * on a display by display basis. This is optional, and if unused, the only
+   * extra communication done is to send a 0 for the number of independent
+   * viewers. In that case, the EyeTransformMatrix contained in the renderers
+   * camera is used, as usual.
+   */
+  virtual void SetIndependentViewers(vtkIndependentViewerCollection* viewers);
   ///@}
 
   ///@{
@@ -269,6 +283,7 @@ protected:
 
   vtkMultiProcessController* ParallelController;
   vtkOpenGLRenderer* Renderer;
+  vtkIndependentViewerCollection* IndependentViewers;
 
   /**
    * Can be used in HandleEndRender(), MasterEndRender() or SlaveEndRender()

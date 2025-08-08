@@ -9,6 +9,7 @@
 #include "vtkFXAAOptions.h"
 #include "vtkHardwareSelector.h"
 #include "vtkImageData.h"
+#include "vtkIndependentViewerCollection.h"
 #include "vtkLogger.h"
 #include "vtkMatrix4x4.h"
 #include "vtkMultiProcessController.h"
@@ -123,6 +124,61 @@ public:
     }
   }
 
+  void SaveIndependentViewers(
+    vtkMultiProcessStream& stream, vtkIndependentViewerCollection* viewers)
+  {
+    unsigned int numberOfViews = 0;
+    if (viewers != nullptr)
+    {
+      numberOfViews = static_cast<unsigned int>(viewers->GetNumberOfIndependentViews());
+    }
+
+    stream << numberOfViews;
+    std::vector<double> viewerVals;
+
+    for (unsigned int i = 0; i < numberOfViews; ++i)
+    {
+      viewers->GetIndependentView(static_cast<int>(i), viewerVals);
+      for (size_t j = 0; j < 16; ++j)
+      {
+        stream << viewerVals[j];
+      }
+    }
+  }
+
+  void RestoreIndependentViewers(
+    vtkMultiProcessStream& stream, vtkIndependentViewerCollection* viewers)
+  {
+    unsigned int numberOfViews = 0;
+
+    stream >> numberOfViews;
+
+    if (numberOfViews <= 0)
+    {
+      return;
+    }
+
+    if (viewers != nullptr)
+    {
+      viewers->SetNumberOfIndependentViews(static_cast<int>(numberOfViews));
+    }
+
+    std::vector<double> values;
+    values.resize(16);
+
+    for (unsigned int i = 0; i < numberOfViews; ++i)
+    {
+      for (size_t j = 0; j < 16; ++j)
+      {
+        stream >> values[j];
+      }
+      if (viewers != nullptr)
+      {
+        viewers->SetIndependentView(static_cast<int>(i), values);
+      }
+    }
+  }
+
   std::vector<vtkSmartPointer<vtkSynchronizableActors>> SynchronizedActors;
   bool SynchronizableActorsEnabled;
 };
@@ -137,6 +193,7 @@ vtkSynchronizedRenderers::vtkSynchronizedRenderers()
   , LastTexturedBackground(false)
   , LastGradientBackground(false)
   , FixBackground(false)
+  , IndependentViewers(nullptr)
   , Internal(new vtkSynchronizedRenderers::vtkInternals())
 {
   this->Observer = vtkSynchronizedRenderers::vtkObserver::New();
@@ -241,6 +298,12 @@ void vtkSynchronizedRenderers::SetRenderer(vtkRenderer* renderer)
 }
 
 //------------------------------------------------------------------------------
+void vtkSynchronizedRenderers::SetIndependentViewers(vtkIndependentViewerCollection* viewers)
+{
+  this->IndependentViewers = viewers;
+}
+
+//------------------------------------------------------------------------------
 void vtkSynchronizedRenderers::HandleStartRender()
 {
   if (!this->Renderer || !this->ParallelRendering || !this->ParallelController)
@@ -306,6 +369,7 @@ void vtkSynchronizedRenderers::MasterStartRender()
   renInfo.Save(stream);
 
   this->Internal->Save(stream, this->Renderer);
+  this->Internal->SaveIndependentViewers(stream, this->IndependentViewers);
 
   this->ParallelController->Broadcast(stream, this->RootProcessId);
 }
@@ -321,6 +385,7 @@ void vtkSynchronizedRenderers::SlaveStartRender()
   renInfo.CopyTo(this->Renderer);
 
   this->Internal->Restore(stream, this->Renderer);
+  this->Internal->RestoreIndependentViewers(stream, this->IndependentViewers);
 
   this->SetImageReductionFactor(renInfo.ImageReductionFactor);
 }

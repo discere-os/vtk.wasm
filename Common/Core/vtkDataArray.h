@@ -726,6 +726,7 @@ inline vtkDataArray* vtkDataArray::FastDownCast(vtkAbstractArray* source)
       case TypedDataArray:
       case DataArray:
       case MappedDataArray:
+      case StridedDataArrayTemplate:
         return static_cast<vtkDataArray*>(source);
       default:
         break;

@@ -7,6 +7,7 @@
 #include "vtkCellIterator.h"
 #include "vtkCompositeDataIterator.h"
 #include "vtkConduitSource.h"
+#include "vtkDataArrayRange.h"
 #include "vtkImageData.h"
 #include "vtkLogger.h"
 #include "vtkMultiProcessController.h"
@@ -114,6 +115,19 @@ bool ValidateMeshTypeUniform()
 
   return true;
 }
+//----------------------------------------------------------------------------
+void Generate3ArraysValues(unsigned int npts, std::vector<double>& values)
+{
+  // values[ptIdx * nbArrays + arrayIdx] = <ptIdx+arrayIdx/10> ??
+  values.resize(npts*3);
+  for (unsigned int ptIdx = 0; ptIdx < npts; ptIdx++)
+  {
+    values[ptIdx * 3] = ptIdx;
+    values[ptIdx * 3 + 1] = ptIdx + 0.1;
+    values[ptIdx * 3 + 2] = ptIdx + 0.2;
+  }
+}
+  
 
 //----------------------------------------------------------------------------
 void GenerateValues(unsigned int nptsX, unsigned int nptsY, unsigned int nptsZ,
@@ -154,6 +168,70 @@ void GenerateValues(unsigned int nptsX, unsigned int nptsY, unsigned int nptsZ,
     }
   }
 }
+
+//----------------------------------------------------------------------------
+bool CheckArray(vtkPointData* pd, const char* name, int size, double first, double second)
+{
+  VERIFY(pd->HasArray(name), "array %s not found.", name);
+  auto array = pd->GetArray(name);
+  VERIFY(array->GetNumberOfTuples() == size, "Wrong size for %s expected %d, got %lld", name, size,
+    array->GetNumberOfTuples());
+
+  auto range = vtk::DataArrayValueRange(array);
+  VERIFY(range[0] == first, "Wrong first value");
+  VERIFY(range[1] == second, "Wrong second value");
+  
+  return true;
+}
+
+//----------------------------------------------------------------------------
+bool ValidateInterlacedArrays()
+{
+  conduit_cpp::Node mesh;
+  const int dim = 3;
+  const int nbPts = dim*dim*dim;
+  CreateUniformMesh(dim, dim, dim, mesh);
+
+  std::vector<double> values;
+  Generate3ArraysValues(nbPts, values);
+
+  auto fields = mesh["fields"];
+  fields["array0/association"].set("vertex");
+  fields["array0/topology"].set("mesh");
+  fields["array0/volume_dependent"].set("false");
+  fields["array0/values"].set_external(
+    values.data(), nbPts, /*offset=*/0, /*stride*/ 3 * sizeof(double));
+
+  fields["array1/association"].set("vertex");
+  fields["array1/topology"].set("mesh");
+  fields["array1/volume_dependent"].set("false");
+  fields["array1/values"].set_external(
+    values.data(), nbPts, /*offset=*/sizeof(double), /*stride*/ 3 * sizeof(double));
+
+  fields["array2/association"].set("vertex");
+  fields["array2/topology"].set("mesh");
+  fields["array2/volume_dependent"].set("false");
+  fields["array2/values"].set_external(
+    values.data(), nbPts, /*offset=*/2 * sizeof(double), /*stride*/ 3 * sizeof(double));
+  
+  auto data = Convert(mesh);
+  VERIFY(vtkPartitionedDataSet::SafeDownCast(data) != nullptr,
+    "incorrect data type, expected vtkPartitionedDataSet, got %s", vtkLogIdentifier(data));
+  auto pds = vtkPartitionedDataSet::SafeDownCast(data);
+  VERIFY(pds->GetNumberOfPartitions() == 1, "incorrect number of partitions, expected 1, got %d",
+    pds->GetNumberOfPartitions());
+  auto img = vtkImageData::SafeDownCast(pds->GetPartition(0));
+  VERIFY(img != nullptr, "missing partition 0");
+
+  auto pd = img->GetPointData();
+ 
+  CheckArray(pd, "array0", nbPts, values[0], values[3]);
+  CheckArray(pd, "array1", nbPts, values[1], values[4]);
+  CheckArray(pd, "array2", nbPts, values[2], values[5]);
+
+  return true;
+}
+
 
 //----------------------------------------------------------------------------
 void CreateRectilinearMesh(
@@ -1501,8 +1579,7 @@ int TestConduitSource(int argc, char** argv)
       ValidateRectilinearGridWithDifferentDimensions() && Validate1DRectilinearGrid() &&
       ValidateMeshTypeMixed() && ValidateMeshTypeMixed2D() && ValidateMeshTypeAMR(amrFile) &&
       ValidateAscentGhostCellData() && ValidateAscentGhostPointData() && ValidateMeshTypePoints() &&
-      ValidateDistributedAMR() && ValidatePolyhedra()
-
+      ValidateDistributedAMR() && ValidatePolyhedra() && ValidateInterlacedArrays()
     ? EXIT_SUCCESS
     : EXIT_FAILURE;
 

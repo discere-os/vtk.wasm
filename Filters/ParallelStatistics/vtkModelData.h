@@ -47,6 +47,8 @@
 #include "vtkFiltersStatisticsModule.h" //needed for exports
 #include "vtkPartitionedDataSetCollectionAlgorithm.h"
 
+VTK_ABI_NAMESPACE_BEGIN
+
 class vtkCompositeDataSet;
 class vtkDataObjectToTable;
 class vtkFieldData;
@@ -56,6 +58,7 @@ class vtkPartitionedDataSet;
 class vtkCellGrid;
 class vtkTable;
 class vtkMultiProcessController;
+class vtkStatisticsAccumulator;
 class vtkStatisticsAlgorithm;
 class vtkStatisticsAlgorithmPrivate;
 
@@ -161,10 +164,29 @@ protected:
   int RequestData(
     vtkInformation* request, vtkInformationVector** input, vtkInformationVector* output) override;
 
+  /// Translate requests from field names to "field_component" names for vector/tensor fields.
+  ///
+  /// For example, if a field named "velocity" has 3 components, this->P will
+  /// contain "velocity" as a request but columnRequests should contain "velocity_0",
+  /// "velocity_1", and "velocity_2".
+  ///
+  /// The user requests are held in this->P; this method updates this->StatisticsAlgorithm
+  /// to hold the table-column requests.
+  void TranslateRequests(vtkDataObject* data);
+
+  /// Determine the type of \a dataObject and call the matching variant below.
+  int RequestDataDispatch(vtkDataObject* dataObject, vtkPartitionedDataSetCollection* model);
+
+  /// Populate \a model with the statistics of a uniform-grid AMR dataset, \a amr.
   int RequestDataAMR(vtkUniformGridAMR* amr, vtkPartitionedDataSetCollection* model);
+  /// Populate \a model with the statistics of a partitioned dataset, \ a pd.
   int RequestDataPD(vtkPartitionedDataSet* pd, vtkPartitionedDataSetCollection* model);
+  /// Populate \a model with the statistics of a partitioned dataset collection, \ a pdc.
   int RequestDataPDC(vtkPartitionedDataSetCollection* pdc, vtkPartitionedDataSetCollection* model);
+  /// Populate \a model with the statistics of a cell-grid, \a cellGrid.
   int RequestDataCellGrid(vtkCellGrid* cellGrid, vtkPartitionedDataSetCollection* model);
+  /// Populate \a model with the statistics of a "plain" data object, \a dataObject.
+  /// This handles vtkDataSet, vtkGraph, vtkTable, and other data held only in vtkDataSetAttributes.
   int RequestDataPlain(vtkDataObject* dataObject, vtkPartitionedDataSetCollection* model);
 
   virtual int PrepareFullDataTable(vtkTable* table, vtkFieldData* dataAttrIn);
@@ -196,9 +218,12 @@ protected:
   vtkMultiProcessController* Controller;
   vtkStatisticsAlgorithm* StatisticsAlgorithm;
 
+  friend class vtkStatisticsAccumulator;
 private:
   vtkModelData(const vtkModelData&) = delete;
   void operator=(const vtkModelData&) = delete;
 };
+
+VTK_ABI_NAMESPACE_END
 
 #endif // vtkModelData_h

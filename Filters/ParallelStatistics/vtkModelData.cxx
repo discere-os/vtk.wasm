@@ -7,8 +7,11 @@
 #include "vtkCellGrid.h"
 #include "vtkCompositeDataSet.h"
 #include "vtkDataArray.h"
+#include "vtkDataAssembly.h"
+#include "vtkDataAssemblyVisitor.h"
 #include "vtkDataObject.h"
-#include "vtkDataObjectTreeIterator.h"
+#include "vtkDataObjectCollection.h"
+// #include "vtkDataObjectTreeIterator.h"
 #include "vtkDataSetAttributes.h"
 #include "vtkDemandDrivenPipeline.h"
 #include "vtkInformation.h"
@@ -33,6 +36,48 @@
 #include <set>
 #include <sstream>
 
+VTK_ABI_NAMESPACE_BEGIN
+
+class vtkStatisticsAccumulator : public vtkDataAssemblyVisitor
+{
+public:
+  static vtkStatisticsAccumulator* New();
+  vtkTypeMacro(vtkStatisticsAccumulator, vtkDataAssemblyVisitor);
+
+  vtkModelData* Self{ nullptr };
+  vtkPartitionedDataSetCollection* Data{ nullptr };
+  vtkPartitionedDataSetCollection* Model{ nullptr };
+  vtkNew<vtkPartitionedDataSetCollection> LocalModel;
+
+  void Visit(int nodeId) override
+  {
+    if (!this->Self || !this->Model)
+    {
+      return;
+    }
+    auto partitionIndices = this->GetAssembly()->GetDataSetIndices(nodeId, /* traverse_subtree */false);
+    vtkNew<vtkDataObjectCollection> models;
+    for (const auto& partitionIndex : partitionIndices)
+    {
+      auto* pds = this->Data->GetPartitionedDataSet(partitionIndex);
+      if (!pds) { continue; }
+      for (unsigned int ii = 0; ii < pds->GetNumberOfPartitions(); ++ii)
+      {
+        this->LocalModel->Initialize();
+        if (this->Self->RequestDataDispatch(pds->GetPartitionAsDataObject(ii), this->LocalModel) == 1)
+        {
+          // Aggregate into the global model (or, when we support it (TODO), copy into
+          // a subtree of the global model that matches the visitor's current location in the input).
+          models->RemoveAllItems();
+          models->AddItem(this->LocalModel);
+          this->Self->GetStatisticsAlgorithm()->Aggregate(models, this->Model);
+        }
+      }
+    }
+  }
+};
+
+vtkStandardNewMacro(vtkStatisticsAccumulator);
 vtkStandardNewMacro(vtkModelData);
 vtkCxxSetObjectMacro(vtkModelData, Controller, vtkMultiProcessController);
 vtkCxxSetObjectMacro(vtkModelData, StatisticsAlgorithm, vtkStatisticsAlgorithm);
@@ -266,9 +311,30 @@ int vtkModelData::RequestData(
     return 1;
   }
 
+  // Copy requests for variables into the child statistics algorithm.
+  this->StatisticsAlgorithm->CopyRequests(this->P);
+
+  // TODO: Perform a "pre-run" stage to compute total number of samples across
+  //       all blocks in all partitions on all ranks? If so, We should then
+  //       have a target sample size on a per-leaf basis. This stage is only
+  //       needed if users are allowed to specify a fixed sample size rather
+  //       than a training fraction.
+
+  int stat = this->RequestDataDispatch(dataObjIn, modelObjOu);
+
+  // TODO: The RequestDataDispatch() above should require no communication and do
+  //       all the local model aggregation possible. The remaining global model(s)
+  //       then need to be collectively aggregated (in pairs with at most one rank
+  //       not participating). The final model(s) should then be broadcast from
+  //       rank 0 to all ranks so model assessment can occur in parallel for
+  //       downstream filters.
+  return stat;
+}
+
+int vtkModelData::RequestDataDispatch(vtkDataObject* dataObject, vtkPartitionedDataSetCollection* model)
+{
   // Either we have a composite input dataset or a single data object of interest.
-  int stat = 1;
-  vtkCompositeDataSet* compDataObjIn = vtkCompositeDataSet::SafeDownCast(dataObjIn);
+  vtkCompositeDataSet* compDataObjIn = vtkCompositeDataSet::SafeDownCast(dataObject);
   if (compDataObjIn)
   {
     // We handle two cases for now: vtkPartitionedDataSetCollection and vtkPartitionedData.
@@ -278,14 +344,14 @@ int vtkModelData::RequestData(
     // or a model per entry of the vtkDataAssembly/vtkAMRMetaData tree.
     if (auto* amr = vtkUniformGridAMR::SafeDownCast(compDataObjIn))
     {
-      return this->RequestDataAMR(amr, modelObjOu);
+      return this->RequestDataAMR(amr, model);
     }
     else if (auto* pd = vtkPartitionedDataSet::SafeDownCast(compDataObjIn))
     {
-      return this->RequestDataPD(pd, modelObjOu);
+      return this->RequestDataPD(pd, model);
     }
     // If given a multi-block dataset, this will error out:
-    return this->RequestDataPDC(vtkPartitionedDataSetCollection::SafeDownCast(compDataObjIn), modelObjOu);
+    return this->RequestDataPDC(vtkPartitionedDataSetCollection::SafeDownCast(compDataObjIn), model);
   }
   else
   {
@@ -293,31 +359,50 @@ int vtkModelData::RequestData(
     // However, these are all handled with two code paths: one for vtkCellGrid and
     // one for the remaining (as each can just fetch vtkDataSetAttributes via
     // vtkDataObject::GetAttributes()).
-    if (auto* cg = vtkCellGrid::SafeDownCast(dataObjIn))
+    if (auto* cg = vtkCellGrid::SafeDownCast(dataObject))
     {
-      return this->RequestDataCellGrid(cg, modelObjOu);
+      return this->RequestDataCellGrid(cg, model);
     }
   }
-  return this->RequestDataPlain(dataObjIn, modelObjOu);
+  return this->RequestDataPlain(dataObject, model);
 }
 
 int vtkModelData::RequestDataAMR(vtkUniformGridAMR* amr, vtkPartitionedDataSetCollection* model)
 {
+  std::cerr << "TODO: Model uniform-grid AMR data.\n";
   return 1;
 }
 
 int vtkModelData::RequestDataPD(vtkPartitionedDataSet* pd, vtkPartitionedDataSetCollection* model)
 {
+  std::cerr << "TODO: Model a partitioned dataset.\n";
   return 1;
 }
 
 int vtkModelData::RequestDataPDC(vtkPartitionedDataSetCollection* pdc, vtkPartitionedDataSetCollection* model)
 {
+  // Note: because a PDC may never contain another PDC, we know the
+  // accumulator – which calls RequestDataDispatch() on its assembly
+  // nodes – will never recurse.
+  vtkNew<vtkStatisticsAccumulator> accumulator;
+  accumulator->Model = model;
+  accumulator->Data = pdc;
+  accumulator->Self = this;
+  if (auto* assy = pdc->GetDataAssembly())
+  {
+    // The visitor will invoke this->StatisticsAlgorithm on data
+    // from each node, placing its result into a local model.
+    // Then it aggregates/inserts the local model into the \a model
+    // this method was passed.
+    assy->Visit(accumulator);
+  }
+
   return 1;
 }
 
 int vtkModelData::RequestDataCellGrid(vtkCellGrid* cellGrid, vtkPartitionedDataSetCollection* model)
 {
+  std::cerr << "TODO: Model a cell grid.\n";
   return 1;
 }
 
@@ -546,3 +631,5 @@ void vtkModelData::ShallowCopy(vtkDataObject* out, vtkDataObject* in)
     }
   }
 }
+
+VTK_ABI_NAMESPACE_END

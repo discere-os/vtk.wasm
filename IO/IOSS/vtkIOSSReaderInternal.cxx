@@ -1221,7 +1221,7 @@ vtkSmartPointer<vtkDataSet> vtkIOSSReaderInternal::GetExodusEntityDataSet(
     // handle local cell data
     vtkNew<vtkCellData> blockCD;
     this->GetFields(
-      blockCD, fieldSelection, region, group_entity, handle, timestep, self->GetReadIds());
+      blockCD, fieldSelection, region, group_entity, handle, timestep, self->GetReadIds(), nullptr, "", entityGrid->GetFieldData());
     if (self->GetGenerateFileId())
     {
       this->GenerateFileId(blockCD, blockNumberOfCells, group_entity, handle);
@@ -1339,7 +1339,7 @@ std::vector<vtkSmartPointer<vtkDataSet>> vtkIOSSReaderInternal::GetExodusDataSet
   auto fieldSelection = self->GetFieldSelection(vtk_entity_type);
   assert(fieldSelection != nullptr);
   this->GetFields(dataset->GetCellData(), fieldSelection, region, group_entity, handle, timestep,
-    self->GetReadIds());
+    self->GetReadIds(), nullptr, "", dataset->GetFieldData());
 
   auto nodeFieldSelection = self->GetNodeBlockFieldSelection();
   assert(nodeFieldSelection != nullptr);
@@ -1952,7 +1952,7 @@ vtkSmartPointer<vtkAbstractArray> vtkIOSSReaderInternal::GetField(const std::str
 bool vtkIOSSReaderInternal::GetFields(vtkDataSetAttributes* dsa, vtkDataArraySelection* selection,
   Ioss::Region* region, Ioss::GroupingEntity* group_entity, const DatabaseHandle& handle,
   int timestep, bool read_ioss_ids, vtkIdTypeArray* ids_to_extract /*=nullptr*/,
-  const std::string& cache_key_suffix /*= std::string()*/)
+  const std::string& cache_key_suffix /*= std::string()*/, vtkFieldData* field_data /* =nullptr */)
 {
   vtkSmartPointer<vtkDataArray> globalIdArray;
   std::vector<std::string> fieldnames;
@@ -2033,20 +2033,25 @@ bool vtkIOSSReaderInternal::GetFields(vtkDataSetAttributes* dsa, vtkDataArraySel
 
   // auto commsets = region->get_commsets();
   // if (!commsets.empty()) {
-  if (this->IOSSReader->GetIncludeGhostNodes() && group_entity->type() == Ioss::EntityType::NODEBLOCK)
+  if (this->IOSSReader->GetIncludeGhostNodes() &&
+    (group_entity->type() == Ioss::EntityType::NODEBLOCK ||
+     (group_entity->type() == Ioss::EntityType::ELEMENTBLOCK && field_data)))
   {
-    // If we haven't already saved global IDs, fetch them as they are needed to
-    // decode the list of remotely-owned nodes.
+    unsigned char ghostMask = (group_entity->type() == Ioss::EntityType::NODEBLOCK ?
+      static_cast<unsigned char>(vtkDataSetAttributes::DUPLICATEPOINT) :
+      static_cast<unsigned char>(vtkDataSetAttributes::HIDDENCELL));
+    // If we haven't already fetched global IDs, fetch them as they are needed to
+    // decode the list of remotely-owned entities.
     if (!globalIdArray)
     {
       auto idArray = this->GetField(
-        "ids", region, group_entity, handle, timestep, ids_to_extract, cache_key_suffix);
+        globalIdsFieldName, region, group_entity, handle, timestep, ids_to_extract, cache_key_suffix);
       globalIdArray = vtkDataArray::SafeDownCast(idArray);
     }
     vtkIdType numValues = dsa->GetNumberOfTuples();
     if (numValues > 0 && globalIdArray)
     {
-      // Build a map from global node ID to local node ID:
+      // Build a map from global node ID to local, 1-indexed node ID:
       std::unordered_map<vtkIdType, vtkIdType> globalsToLocalsThisBlock;
       for (vtkIdType ii = 0; ii < numValues; ++ii)
       {
@@ -2054,90 +2059,125 @@ bool vtkIOSSReaderInternal::GetFields(vtkDataSetAttributes* dsa, vtkDataArraySel
         globalIdArray->GetUnsignedTuple(ii, &gg);
         globalsToLocalsThisBlock[static_cast<vtkIdType>(gg)] = ii;
       }
-      // Now fetch the list of global node IDs that are remote to this region/piece:
-      std::vector<int> entity_processor;
-      Ioss::CommSet* css = region->get_commset("commset_node");
-      Ioss::Utils::check_non_null(css, "communication map", "commset_node", __func__);
-      css->get_field_data("entity_processor", entity_processor);
-      auto rank = handle.second; // region->get_database()->parallel_rank();
-      std::cout << "  rank " << rank << "\n";
-      if (!entity_processor.empty())
+      if (group_entity->type() == Ioss::EntityType::NODEBLOCK)
       {
-        vtkNew<vtkUnsignedCharArray> ghostNodes;
-        ghostNodes->SetName(vtkFieldData::GhostArrayName());
-        ghostNodes->SetNumberOfTuples(numValues);
-        std::cout << "num values " << numValues << " globalIds " << globalIdArray << "\n";
-        double rr[2];
-        if (globalIdArray)
+        // Now fetch the list of global IDs that are remote to this entity (node or element).
+        // Note that the same global ID may appear multiple times (once for each
+        // communicating rank). We must take the minimum across all these and the
+        // local (file) rank to determine whether to mark an entry with \a ghostMask.
+        std::vector<int> entityProcessor;
+        Ioss::CommSet* css = region->get_commset("commset_node");
+        Ioss::Utils::check_non_null(css, "communication map", "commset_node", __func__);
+        css->get_field_data("entity_processor", entityProcessor);
+        auto rank = handle.second;
+        // First build a map of gid to owning rank – but only where such ranks are not
+        // the local \a rank.
+        std::unordered_map<vtkIdType, vtkIdType> remoteGlobalIds;
+        if (!entityProcessor.empty())
         {
-          globalIdArray->GetRange(rr, 0);
-          std::cout << "  gid range " << rr[0] << " " << rr[1] << "\n";
-        }
-        ghostNodes->FillComponent(0, 0);
-        // Now mark global IDs that are in our local map.
-        // The entity_processor vector holds tuples of (global-node-id, owning-rank),
-        // but we only care about the global node IDs.
-        for (std::size_t ii = 0; ii < entity_processor.size(); ii += 2)
-        {
-          auto dd = entity_processor[ii];
-          auto owner = entity_processor[ii + 1];
-          // if (owner <= rank)
-          // { // Skip nodes owned by this piece
-          //   continue;
-          // }
-          auto it = globalsToLocalsThisBlock.find(dd);
-          if (it != globalsToLocalsThisBlock.end() && it->second < numValues)
+          for (std::size_t ii = 0; ii < entityProcessor.size(); ii += 2)
           {
-            ghostNodes->SetValue(it->second,
-              // Old vtkGeometryFilter logic skipped all cells/sides with any HIDDENPOINT
-              // and ignored DUPLICATEPOINT altogether:
-              // vtkDataSetAttributes::DUPLICATEPOINT | vtkDataSetAttributes::HIDDENPOINT);
-              //
-              // New vtkGeometryFilter also skips cells/sides with ALL points marked
-              // as DUPLICATEPOINT:
-              vtkDataSetAttributes::DUPLICATEPOINT);
-              //
-              // Even newer vtkGeometryFilter will skip cells/sides only when BOTH
-              // 1. all points are marked with DUPLICATEPOINT and
-              // 2. no points are marked LOCALLYOWNED.
-              // This fixes issues where a cell/side was omitted because its boundary
-              // points area all shared, but with multiple different ranks. Consider
-              // 9 hexahedral cells below (extending into your screen):
-              // a---b---c---d   Each cell is marked with its owning rank (0, 1, 2, or 3).
-              // | 0 | 0 | 1 |   The middle cell's shown face (rank: 3, nodes: f, g, j, k)
-              // e---f---g---h   would normally be omitted because all 4 nodes are duplicated
-              // | 2 | 3 | 1 |   on other ranks. But we should not omit it because the cell
-              // i---j---k---l   appears on no other rank. We should omit several faces (those
-              // | 3 | 3 | 3 |   going into the plane) but not f-j-k-g.
-              // m---n---o---p
-              // vtkDataSetAttributes::DUPLICATEPOINT | (owner <= rank ? vtkDataSetAttributes::LOCALLYOWNED : 0));
-              //
-              // Do not mark points owned by the current rank:
-              // (owner == rank ? 0 : vtkDataSetAttributes::DUPLICATEPOINT));
-              //
-              // Add "color" bits and hope that's enough.
-              // Note that we only set Du
-              // (owner > rank ? vtkDataSetAttributes::DUPLICATEPOINT : 0) | static_cast<unsigned char>((((owner > rank ? owner : rank) + 1) << 2) & 0xff));
+            auto dd = entityProcessor[ii];
+            auto owner = std::min(rank, entityProcessor[ii + 1]);
+            if (globalsToLocalsThisBlock.find(dd) == globalsToLocalsThisBlock.end())
+            {
+              // Skip global node IDs not present in this block.
+              continue;
+            }
+            auto git = remoteGlobalIds.find(dd);
+            if (owner == rank)
+            {
+              // Remove the entry if the local rank supersedes it:
+              if (git != remoteGlobalIds.end() && git->second > rank)
+              {
+                remoteGlobalIds.erase(git);
+              }
+            }
+            else
+            {
+              if (git != remoteGlobalIds.end())
+              {
+                if (git->second > owner && owner > rank)
+                {
+                  // Update the entry if this entry supersedes it and is not the local rank.
+                  git->second = owner;
+                }
+              }
+              else if (owner < rank)
+              {
+                // Insert an entry if the owner is not local.
+                remoteGlobalIds[dd] = owner;
+              }
+            }
           }
         }
-        dsa->AddArray(ghostNodes);
-        vtkNew<vtkUnsignedCharArray> foobar;
-        foobar->SetNumberOfTuples(numValues);
-        foobar->DeepCopy(ghostNodes);
-        foobar->SetName("foobar");
-        dsa->AddArray(foobar);
-        vtkNew<vtkUnsignedCharArray> xyzzy;
-        xyzzy->SetNumberOfTuples(numValues);
-        xyzzy->FillComponent(0, rank);
-        xyzzy->SetName("xyzzy");
-        dsa->AddArray(xyzzy);
+        // Now populate the ghost nodes
+        if (!remoteGlobalIds.empty())
+        {
+          vtkNew<vtkUnsignedCharArray> ghostArray;
+          ghostArray->SetName(vtkFieldData::GhostArrayName());
+          ghostArray->SetNumberOfTuples(numValues);
+          ghostArray->FillComponent(0, 0);
+          // Now mark global IDs that are in our local map.
+          // The entityProcessor vector holds tuples of (global-node-id, owning-rank),
+          // but we only care about the global node IDs.
+          for (const auto& entry : remoteGlobalIds)
+          {
+            auto it = globalsToLocalsThisBlock.find(entry.first);
+            if (it != globalsToLocalsThisBlock.end() && it->second < numValues)
+            {
+              // Note that vtkGeometryFilter is set to skip faces when ALL points of a face
+              // are marked as DUPLICATEPOINT:
+              ghostArray->SetValue(it->second, ghostMask);
+            }
+            else
+            {
+              std::cerr << "ERROR: no such global ID " << entry.first << " in block " << group_entity->name()
+                << " rank " << rank << ".\n";
+            }
+          }
+          dsa->AddArray(ghostArray);
+        }
+      }
+      else if (group_entity->type() == Ioss::EntityType::ELEMENTBLOCK) // && field_data
+      {
+        // Fetch the sides that communicate with other ranks and transform
+        // the data to use block-local cell offsets instead of global IDs.
+        std::vector<int> entityProcessor;
+        Ioss::CommSet* css = region->get_commset("commset_side");
+        Ioss::Utils::check_non_null(css, "communication map", "commset_side", __func__);
+        css->get_field_data("entity_processor", entityProcessor);
+        auto rank = handle.second;
+        // std::cout << group_entity->name() << " commset_side entity_processor " << entityProcessor.size() << "\n";
+        if (!entityProcessor.empty())
+        {
+          vtkNew<vtkIdTypeArray> communicatingSides;
+          communicatingSides->SetName(vtkFieldData::CommunicatingSidesArrayName());
+          communicatingSides->SetNumberOfComponents(3);
+          communicatingSides->Allocate(static_cast<vtkIdType>(entityProcessor.size() / 3));
+          for (std::size_t ii = 0; ii < entityProcessor.size() / 3; ++ii)
+          {
+            auto it = globalsToLocalsThisBlock.find(entityProcessor[3 * ii]);
+            if (it != globalsToLocalsThisBlock.end())
+            {
+              std::array<vtkIdType, 3> tuple{
+                it->second, entityProcessor[3 * ii + 1], entityProcessor[3 * ii + 2]};
+              communicatingSides->InsertNextTypedTuple(tuple.data());
+            }
+            else
+            {
+              // Not an error because the communicating-side data is for all blocks?
+              // std::array<vtkIdType, 3> blank{0, -1, -1};
+              // communicatingSides->SetTypedTuple(ii, blank.data());
+              // std::cerr << "ERROR: no such global ID " << entityProcessor[3 * ii]
+              //   << " in block " << group_entity->name() << ".\n";
+            }
+          }
+          field_data->AddArray(communicatingSides);
+          field_data->SetRank(rank);
+        }
       }
     }
-
-    // ghostArray->SetName(vtkDataSetAttributes::GhostArrayName());
-    // ghostArray->SetNumberOfComponents(1);
-    // ghostArray->SetNumberOfTuples(array->GetNumberOfTuples());
-    // dsa->AddArray(ghostArray);
   }
 
   return true;

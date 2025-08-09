@@ -304,6 +304,17 @@ public:
     const std::vector<std::pair<std::string, std::string>>& tableAttributes = {},
     int modelRoot = 0);
   ///@}
+
+  ///@{
+  /**
+   * Copy requests for analysis from another container into this algorithm.
+   *
+   * This method will return true if the algorithm is marked as modified
+   * because the requests were different and false otherwise.
+   */
+  bool CopyRequests(vtkStatisticsAlgorithmPrivate* requests);
+  ///@}
+
 protected:
   vtkStatisticsAlgorithm();
   ~vtkStatisticsAlgorithm() override;

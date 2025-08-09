@@ -271,6 +271,20 @@ int vtkStatisticsAlgorithm::InsertOrReplaceModelTable(
   return node;
 }
 
+bool vtkStatisticsAlgorithm::CopyRequests(vtkStatisticsAlgorithmPrivate* requests)
+{
+  if (!requests)
+  {
+    return false;
+  }
+  if (this->Internals->Copy(*requests))
+  {
+    this->Modified();
+    return true;
+  }
+  return false;
+}
+
 //------------------------------------------------------------------------------
 int vtkStatisticsAlgorithm::RequestData(
   vtkInformation*, vtkInformationVector** inputVector, vtkInformationVector* outputVector)

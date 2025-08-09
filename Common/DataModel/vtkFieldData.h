@@ -415,6 +415,15 @@ public:
   vtkGetObjectMacro(GhostArray, vtkUnsignedCharArray);
 
   /**
+   * Get the communicating-sides array, if present in this field data. If no array is set,
+   * returns `nullptr`.
+   *
+   * The array must hold values of integral type and have 3 components per tuple:
+   * (cell index, side index, remote rank).
+   */
+  vtkGetObjectMacro(CommunicatingSides, vtkDataArray);
+
+  /**
    * Return the name used for Ghost Arrays.
    * An array with this name is considered to be the GhostArray for this field.
    * Ghost arrays are used in distributed context to add per-element semantic
@@ -422,6 +431,26 @@ public:
    * See vtkDataSetAttributes::CellGhostTypes and vtkDataSetAttributes::PointGhostTypes
    */
   static const char* GhostArrayName() { return "vtkGhostType"; }
+
+  /**
+   * Return the name used for Communicating Side Arrays.
+   *
+   * An array with this name is considered to be the CommunicatingSide array for this field;
+   * it must have 3 components per tuple. Each tuple must hold:
+   * 1. the offset of a cell, C, in the dataset;
+   * 2. a side, S, of the cell in communication with another rank; and
+   * 3. the remote rank, R, holding a cell neighboring side S of C.
+   */
+  static const char* CommunicatingSidesArrayName() { return "vtkCommunicatingSides"; }
+
+  /**
+   * Set/get the rank for this data.
+   *
+   * This is -1 by default and non-negative when these arrays represent only
+   * a portion of the total data within a partitioned dataset.
+   */
+  vtkSetMacro(Rank, int);
+  vtkGetMacro(Rank, int);
 
 protected:
   vtkFieldData();
@@ -467,6 +496,8 @@ protected:
   using CachedGhostRangeType = std::tuple<vtkMTimeType, vtkMTimeType, std::vector<double>>;
   unsigned char GhostsToSkip;
   vtkUnsignedCharArray* GhostArray;
+  vtkDataArray* CommunicatingSides;
+  int Rank;
 
   ///@{
   /**

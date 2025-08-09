@@ -58,15 +58,17 @@ public:
   vtkGetFilePathMacro(FileName);
   ///@}
 
-  // Currently VTK can write out two different versions of file format: files
-  // of VTK reader version 4.2 and previous; and VTK reader version 5.1 and
-  // later. This will likely change in the future. (Note: the major
-  // difference in the two formats is the way cell arrays are written out.)
-  // By default, Version 5.1 files are written out.
+  /// Currently VTK can write out 3 different versions of file format: files
+  /// of VTK reader version 4.2 and previous; VTK reader version 5.1; and
+  /// VTK reader version 5.2 and later. This will likely change in the future.
+  /// (Note: the major difference in the 4.x and 5.x formats is the way cell
+  /// arrays are written out. The 5.2 version adds rank information for field
+  /// data.) By default, Version 5.2 files are written out.
   enum VTKFileVersion
   {
     VTK_LEGACY_READER_VERSION_4_2 = 42,
-    VTK_LEGACY_READER_VERSION_5_1 = 51
+    VTK_LEGACY_READER_VERSION_5_1 = 51,
+    VTK_LEGACY_READER_VERSION_5_2 = 52
   };
 
   ///@{

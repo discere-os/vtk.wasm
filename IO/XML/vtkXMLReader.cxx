@@ -1111,6 +1111,11 @@ void vtkXMLReader::ReadFieldData()
   {
     vtkIdType numTuples;
     vtkFieldData* fieldData = this->GetCurrentOutput()->GetFieldData();
+    vtkIdType rank = -1;
+    if (this->FieldDataElement->GetScalarAttribute("FileRank", rank))
+    {
+      fieldData->SetRank(rank);
+    }
     for (int i = 0; i < this->FieldDataElement->GetNumberOfNestedElements() && !this->AbortExecute;
          i++)
     {

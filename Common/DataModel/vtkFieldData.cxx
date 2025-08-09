@@ -245,6 +245,8 @@ vtkFieldData::vtkFieldData()
 
   this->GhostsToSkip = 0;
   this->GhostArray = nullptr;
+  this->CommunicatingSides = nullptr;
+  this->Rank = -1;
 
   this->CopyAllOn();
 }
@@ -272,6 +274,8 @@ void vtkFieldData::InitializeFields()
   }
 
   this->GhostArray = nullptr;
+  this->CommunicatingSides = nullptr;
+  this->Rank = -1;
   this->NumberOfArrays = 0;
   this->NumberOfActiveArrays = 0;
   this->Modified();
@@ -340,6 +344,7 @@ void vtkFieldData::CopyStructure(vtkFieldData* inputField)
   // Allocate new fields.
   this->AllocateArrays(inputField->GetNumberOfArrays());
   this->NumberOfActiveArrays = inputField->GetNumberOfArrays();
+  this->Rank = inputField->Rank;
 
   // Copy the data array's structure (ie nTups,nComps,name, and info)
   // don't copy their data.
@@ -449,6 +454,10 @@ void vtkFieldData::SetArray(int i, vtkAbstractArray* data)
   {
     this->GhostArray = vtkArrayDownCast<vtkUnsignedCharArray>(data);
   }
+  if (name && strcmp(name, vtkFieldData::CommunicatingSidesArrayName()) == 0)
+  {
+    this->CommunicatingSides = vtkDataArray::SafeDownCast(data);
+  }
 
   if (this->Data[i] != data)
   {
@@ -518,6 +527,7 @@ void vtkFieldData::DeepCopy(vtkFieldData* f)
   this->SetGhostsToSkip(f->GetGhostsToSkip());
 
   this->CopyFlags(f);
+  this->Rank = f->Rank;
 }
 
 //------------------------------------------------------------------------------
@@ -536,6 +546,7 @@ void vtkFieldData::ShallowCopy(vtkFieldData* f)
   this->SetGhostsToSkip(f->GetGhostsToSkip());
 
   this->CopyFlags(f);
+  this->Rank = f->Rank;
 }
 
 //------------------------------------------------------------------------------
@@ -709,6 +720,10 @@ void vtkFieldData::RemoveArray(int index)
   if (this->Data[index] == this->GhostArray)
   {
     this->GhostArray = nullptr;
+  }
+  if (this->Data[index] == this->CommunicatingSides)
+  {
+    this->CommunicatingSides = nullptr;
   }
   this->Data[index]->UnRegister(this);
   this->Data[index] = nullptr;

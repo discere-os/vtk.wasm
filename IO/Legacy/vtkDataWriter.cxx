@@ -2123,6 +2123,13 @@ int vtkDataWriter::WriteFieldData(ostream* fp, vtkFieldData* f)
     dsa->GetAttributeIndices(attributeIndices);
   }
 
+  // If field-data indicates this file holds one piece of data, write its rank
+  // when the format version number supports it:
+  if (f->GetRank() >= 0 && this->FileVersion >= VTK_LEGACY_READER_VERSION_5_2)
+  {
+    *fp << "FILERANK " << f->GetRank() << "\n";
+  }
+
   for (i = 0; i < numArrays; i++)
   {
     if (!vtkIsInTheList(i, attributeIndices, vtkDataSetAttributes::NUM_ATTRIBUTES))

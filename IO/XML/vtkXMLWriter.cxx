@@ -2214,7 +2214,15 @@ void vtkXMLWriter::WriteFieldDataInline(vtkFieldData* fd, vtkIndent indent)
   ostream& os = *(this->Stream);
   char** names = this->CreateStringArray(fd->GetNumberOfArrays());
 
-  os << indent << "<FieldData>\n";
+  auto rank = fd->GetRank();
+  if (rank >= 0)
+  {
+    os << indent << "<FieldData FileRank=\"" << rank << "\">\n";
+  }
+  else
+  {
+    os << indent << "<FieldData>\n";
+  }
 
   float progressRange[2] = { 0.f, 0.f };
   this->GetProgressRange(progressRange);
@@ -2334,7 +2342,15 @@ void vtkXMLWriter::WriteFieldDataAppended(
   ostream& os = *(this->Stream);
   char** names = this->CreateStringArray(fd->GetNumberOfArrays());
 
-  os << indent << "<FieldData>\n";
+  auto rank = fd->GetRank();
+  if (rank >= 0)
+  {
+    os << indent << "<FieldData FileRank=\"" << rank << "\">\n";
+  }
+  else
+  {
+    os << indent << "<FieldData>\n";
+  }
 
   // When we want to write index arrays with String Arrays, we will
   // have to determine the actual arrays written out to the file

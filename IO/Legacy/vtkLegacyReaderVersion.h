@@ -10,7 +10,7 @@
 
 VTK_ABI_NAMESPACE_BEGIN
 const int vtkLegacyReaderMajorVersion = 5;
-const int vtkLegacyReaderMinorVersion = 1;
+const int vtkLegacyReaderMinorVersion = 2;
 
 VTK_ABI_NAMESPACE_END
 #endif // vtkLegacyReaderVersion_h

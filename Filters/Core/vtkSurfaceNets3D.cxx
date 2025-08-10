@@ -145,6 +145,7 @@ using TriadType = unsigned char;
 using EdgeCaseType = unsigned short;
 using FaceCaseType = unsigned char;
 using TrimmedEdgesCaseType = unsigned char;
+using ManifoldPointCaseType = unsigned char;
 
 struct EdgeMetaDataType
 {
@@ -166,25 +167,36 @@ enum Dim : std::uint8_t
 template <typename T>
 struct SurfaceNets
 {
-  // The triad classification carries information on five different bits.
-  // Bit 1 indicates whether the origin of the triad is inside or outside
-  // *any* labeled region. Bit 2 indicates whether the x-edge needs
-  // intersection (i.e., a surface net passes through it); Bit 3 whether
-  // the y-edge needs intersection; and Bit 4 whether the z-edge needs
-  // intersection. (Triad edges require intersection when the two end
-  // point values are not equal to one another, and at least one of the end
-  // point values is "Inside" a labeled region.)  Finally, the fifth bit is
-  // used to indicate whether a point will be generated in the voxel cube/cell
-  // associated with a triad. This fifth bit (ProducePoint) is used to
-  // simplify and speed up code.
+  // The triad classification carries information on eight different bits.
+  // 1. Bit 1 indicates whether the origin of the triad is inside or outside
+  //    *any* labeled region.
+  // 2. Bit 2 indicates whether the x-edge needs intersection (i.e., a surface net
+  //    passes through it);
+  // 3. Bit 3 indicates whether the y-edge needs intersection;
+  // 4. Bit 4 indicates whether the z-edge needs intersection.
+  // 5. Bit 5 indicates whether a point will be generated in the voxel cube/cell associated with a
+  //    triad. This bit (ProducePoint) is used to simplify and speed up code.
+  // 6. BIts 6-8 are used to store the ManifoldPointCaseType computed by
+  //    EdgeCaseToManifoldPointCaseMap().
+  //
+  // Triad edges require intersection when the two end point values are not equal to one another,
+  // and at least one of the end point values is "Inside" a labeled region.)
   enum TriadClassification : std::uint8_t
   {
-    Outside = 0,       // triad origin point is outside any labeled region
-    Inside = 1,        // triad origin inside some labeled region
-    XIntersection = 2, // triad x-axis requires intersection
-    YIntersection = 4, // triad y-axis requires intersection
-    ZIntersection = 8, // triad z-axis requires intersection
-    ProducePoint = 16  // the voxel associated with this triad will produce a point
+    Outside = 0,                 // triad origin point is outside any labeled region
+    Inside = 1,                  // triad origin inside some labeled region
+    XIntersection = 2,           // triad x-axis requires intersection
+    YIntersection = 4,           // triad y-axis requires intersection
+    ZIntersection = 8,           // triad z-axis requires intersection
+    ProducePoint = 16,           // the voxel associated with this triad will produce a point
+    ManifoldPoint = 16,          // Point that is Manifold
+    NonManifoldPointCase1 = 32,  // Point that is Non-Manifold of case type 1
+    NonManifoldPointCase2 = 64,  // Point that is Non-Manifold of case type 2
+    NonManifoldPointCase3 = 96,  // Point that is Non-Manifold of case type 3
+    NonManifoldPointCase4 = 128, // Point that is Non-Manifold of case type 4
+    NonManifoldPointCase5 = 160, // Point that is Non-Manifold of case type 5
+    NonManifoldPointCase6 = 192, // Point that is Non-Manifold of case type 6
+    NonManifoldPointCase7 = 224  // Point that is Non-Manifold of case type 7
   };
 
   // Given a pointer to a voxel's triad, first determine the seven triad cases
@@ -362,6 +374,846 @@ struct SurfaceNets
     return *std::max_element(faceCounts, faceCounts + 6);
   } // CountFaceIntersections
 
+  // Table to check whether a generated point at the center of a 2x2x2 grid is manifold point.
+  // In "Parallel hexahedral meshing from volume fractions", Steven J. Owen, Matthew L. Staten,
+  // Marguerite C. Sorensen (https://doi.org/10.1007/s00366-012-0292-8), seven canonical
+  // non-manifold configurations (ignoring orientation) are described for a 2×2×2 grid of voxels.
+  // This function maps all such configurations, including all rotated/reflected variants,
+  // to an edge case type. As it turns out, 80 / 256 = 31.25% of voxel cases are non-manifold.
+  //
+  // In SurfaceNets, when a face is shared by two voxels, it can be generated only if they have
+  // different labels. Therefore, cases 3, 5, and 6, in which there can be 1, 2, and 2 faces
+  // respectively shared by voxels, also consider all possible edge case variations.
+  static constexpr std::array<ManifoldPointCaseType, 4096> EdgeCaseToManifoldPointCaseMap()
+  {
+    std::array<ManifoldPointCaseType, 4096> map{}; // initialized to zero (manifold)
+    // --------------------------------------------------------------------
+    // Mathematical background:
+    //
+    // We work in a 3D binary grid: {0,1}^3
+    // → There are exactly 8 possible coordinates: (x,y,z) with x,y,z ∈ {0,1}.
+    // → Each coordinate triple represents the position of a voxel in a 2×2×2 cube.
+    //
+    // Hamming distance definition:
+    // d_H(a,b) = number of coordinates where a != b.
+    // - d_H = 1 → voxels share a face.
+    // - d_H = 2 → voxels touch at an edge or vertex (no shared face).
+    // - d_H = 3 → voxels are opposite corners of the cube.
+    //
+    // For k chosen voxels:
+    // - There are C(k,2) voxel pairs.
+    // - We compute all pairwise Hamming distances.
+    // - Sort them → get a "distance signature".
+    //
+    // The sorted distance signature is permutation-invariant and acts as a
+    // shape descriptor in the binary cube space.
+    // Each manifold case (case1..case7) is defined by a unique signature:
+    // --------------------------------------------------------------------
+    // Case 1: Two voxels are at opposite corners (body diagonal).
+    //         Example: voxels at (0,0,0) and (1,1,1).
+    //
+    //   Pseudo-3D view:
+    //       · ·
+    //       · ■    (back layer z=1)
+    //   ■ ·        (front layer z=0)
+    //   · ·
+    //
+    //   Number of placements: 4.
+    //   Reason: 2 voxels, signature [3]
+    // --------------------------------------------------------------------
+    map[2457] = 1; // ((0, 0, 0), (1, 1, 1)) with voxel case 129
+    map[1641] = 1; // ((1, 0, 0), (0, 1, 1)) with voxel case 66
+    map[1686] = 1; // ((0, 1, 0), (1, 0, 1)) with voxel case 36
+    map[2406] = 1; // ((1, 1, 0), (0, 0, 1)) with voxel case 24
+    // --------------------------------------------------------------------
+    // Case 2: Two voxels are diagonally adjacent across a face (no shared edge).
+    //         Example: voxels at (0,0,0) and (1,0,1).
+    //
+    //   Pseudo-3D view:
+    //       · ·
+    //       ■ ·
+    //   ■ ·
+    //   · ·
+    //
+    //   # Voxel-configurations =  12.
+    //   Reason: 2 voxels, signature [2]
+    // --------------------------------------------------------------------
+    map[2355] = 2; // ((0, 0, 0), (1, 1, 0)) with voxel case 9
+    map[917] = 2;  // ((0, 0, 0), (1, 0, 1)) with voxel case 33
+    map[1369] = 2; // ((0, 0, 0), (0, 1, 1)) with voxel case 65
+    map[1587] = 2; // ((1, 0, 0), (0, 1, 0)) with voxel case 6
+    map[869] = 2;  // ((1, 0, 0), (0, 0, 1)) with voxel case 18
+    map[2729] = 2; // ((1, 0, 0), (1, 1, 1)) with voxel case 130
+    map[1366] = 2; // ((0, 1, 0), (0, 0, 1)) with voxel case 20
+    map[3226] = 2; // ((0, 1, 0), (1, 1, 1)) with voxel case 132
+    map[2726] = 2; // ((1, 1, 0), (1, 0, 1)) with voxel case 40
+    map[3178] = 2; // ((1, 1, 0), (0, 1, 1)) with voxel case 72
+    map[2508] = 2; // ((0, 0, 1), (1, 1, 1)) with voxel case 144
+    map[1740] = 2; // ((1, 0, 1), (0, 1, 1)) with voxel case 96
+    // --------------------------------------------------------------------
+    // Case 3: Three voxels where, one pair shares a face, one pair shares only a vertex,
+    //         and one pair is opposite corners. Shape looks like an "L" but spans entire cube.
+    //         Example: voxels at (0,0,0), (1,0,0), and (1,1,1).
+    //
+    //   Pseudo-3D view:
+    //       · ·
+    //       · ■
+    //   ■ ■
+    //   · ·
+    //
+    //   # Voxel-configurations =  24.
+    //   Reason: 3 voxels, signature [1, 2, 3]
+    // --------------------------------------------------------------------
+    map[1912] = 3; // ((0, 0, 0), (1, 0, 0), (0, 1, 1)) with voxel case 67-0
+    map[1913] = 3; // ((0, 0, 0), (1, 0, 0), (0, 1, 1)) with voxel case 67-1
+    map[3000] = 3; // ((0, 0, 0), (1, 0, 0), (1, 1, 1)) with voxel case 131-0
+    map[3001] = 3; // ((0, 0, 0), (1, 0, 0), (1, 1, 1)) with voxel case 131-1
+    map[1927] = 3; // ((0, 0, 0), (0, 1, 0), (1, 0, 1)) with voxel case 37-0
+    map[1943] = 3; // ((0, 0, 0), (0, 1, 0), (1, 0, 1)) with voxel case 37-1
+    map[3467] = 3; // ((0, 0, 0), (0, 1, 0), (1, 1, 1)) with voxel case 133-0
+    map[3483] = 3; // ((0, 0, 0), (0, 1, 0), (1, 1, 1)) with voxel case 133-1
+    map[2167] = 3; // ((0, 0, 0), (1, 1, 0), (0, 0, 1)) with voxel case 25-0
+    map[2423] = 3; // ((0, 0, 0), (1, 1, 0), (0, 0, 1)) with voxel case 25-1
+    map[443] = 3;  // ((0, 0, 0), (1, 1, 0), (1, 1, 1)) with voxel case 137-0
+    map[2491] = 3; // ((0, 0, 0), (1, 1, 0), (1, 1, 1)) with voxel case 137-1
+    map[2269] = 3; // ((0, 0, 0), (0, 0, 1), (1, 1, 1)) with voxel case 145-0
+    map[2525] = 3; // ((0, 0, 0), (0, 0, 1), (1, 1, 1)) with voxel case 145-1
+    map[2845] = 3; // ((0, 0, 0), (1, 0, 1), (1, 1, 1)) with voxel case 161-0
+    map[2973] = 3; // ((0, 0, 0), (1, 0, 1), (1, 1, 1)) with voxel case 161-1
+    map[3537] = 3; // ((0, 0, 0), (0, 1, 1), (1, 1, 1)) with voxel case 193-0
+    map[3545] = 3; // ((0, 0, 0), (0, 1, 1), (1, 1, 1)) with voxel case 193-1
+    map[1207] = 3; // ((1, 0, 0), (0, 1, 0), (1, 0, 1)) with voxel case 38-0
+    map[1719] = 3; // ((1, 0, 0), (0, 1, 0), (1, 0, 1)) with voxel case 38-1
+    map[635] = 3;  // ((1, 0, 0), (0, 1, 0), (0, 1, 1)) with voxel case 70-0
+    map[1659] = 3; // ((1, 0, 0), (0, 1, 0), (0, 1, 1)) with voxel case 70-1
+    map[2887] = 3; // ((1, 0, 0), (1, 1, 0), (0, 0, 1)) with voxel case 26-0
+    map[2919] = 3; // ((1, 0, 0), (1, 1, 0), (0, 0, 1)) with voxel case 26-1
+    map[3659] = 3; // ((1, 0, 0), (1, 1, 0), (0, 1, 1)) with voxel case 74-0
+    map[3691] = 3; // ((1, 0, 0), (1, 1, 0), (0, 1, 1)) with voxel case 74-1
+    map[1837] = 3; // ((1, 0, 0), (0, 0, 1), (0, 1, 1)) with voxel case 82-0
+    map[1901] = 3; // ((1, 0, 0), (0, 0, 1), (0, 1, 1)) with voxel case 82-1
+    map[1261] = 3; // ((1, 0, 0), (1, 0, 1), (0, 1, 1)) with voxel case 98-0
+    map[1773] = 3; // ((1, 0, 0), (1, 0, 1), (0, 1, 1)) with voxel case 98-1
+    map[3809] = 3; // ((1, 0, 0), (0, 1, 1), (1, 1, 1)) with voxel case 194-0
+    map[3817] = 3; // ((1, 0, 0), (0, 1, 1), (1, 1, 1)) with voxel case 194-1
+    map[3444] = 3; // ((0, 1, 0), (1, 1, 0), (0, 0, 1)) with voxel case 28-0
+    map[3446] = 3; // ((0, 1, 0), (1, 1, 0), (0, 0, 1)) with voxel case 28-1
+    map[3764] = 3; // ((0, 1, 0), (1, 1, 0), (1, 0, 1)) with voxel case 44-0
+    map[3766] = 3; // ((0, 1, 0), (1, 1, 0), (1, 0, 1)) with voxel case 44-1
+    map[2002] = 3; // ((0, 1, 0), (0, 0, 1), (1, 0, 1)) with voxel case 52-0
+    map[2006] = 3; // ((0, 1, 0), (0, 0, 1), (1, 0, 1)) with voxel case 52-1
+    map[734] = 3;  // ((0, 1, 0), (1, 0, 1), (0, 1, 1)) with voxel case 100-0
+    map[1758] = 3; // ((0, 1, 0), (1, 0, 1), (0, 1, 1)) with voxel case 100-1
+    map[3614] = 3; // ((0, 1, 0), (1, 0, 1), (1, 1, 1)) with voxel case 164-0
+    map[3742] = 3; // ((0, 1, 0), (1, 0, 1), (1, 1, 1)) with voxel case 164-1
+    map[3042] = 3; // ((1, 1, 0), (0, 0, 1), (1, 0, 1)) with voxel case 56-0
+    map[3046] = 3; // ((1, 1, 0), (0, 0, 1), (1, 0, 1)) with voxel case 56-1
+    map[3374] = 3; // ((1, 1, 0), (0, 0, 1), (0, 1, 1)) with voxel case 88-0
+    map[3438] = 3; // ((1, 1, 0), (0, 0, 1), (0, 1, 1)) with voxel case 88-1
+    map[494] = 3;  // ((1, 1, 0), (0, 0, 1), (1, 1, 1)) with voxel case 152-0
+    map[2542] = 3; // ((1, 1, 0), (0, 0, 1), (1, 1, 1)) with voxel case 152-1
+    // --------------------------------------------------------------------
+    // Case 4: Three voxels arranged so that all three share a common edge,
+    //         but no common face, i.e. Forms an equilateral triangle in the cube.
+    //         Example: voxels at (0,0,1), (1,0,0), and (0,1,0).
+    //
+    //   Pseudo-3D view:
+    //       ■ ·
+    //       · ·
+    //   · ■
+    //   ■ ·
+    //
+    //   # Voxel-configurations =  8.
+    //   Reason: 3 voxels, signature [2, 2, 2]
+    // --------------------------------------------------------------------
+    map[2999] = 4; // ((0, 0, 0), (1, 1, 0), (1, 0, 1)) with voxel case 41
+    map[3451] = 4; // ((0, 0, 0), (1, 1, 0), (0, 1, 1)) with voxel case 73
+    map[2013] = 4; // ((0, 0, 0), (1, 0, 1), (0, 1, 1)) with voxel case 97
+    map[1911] = 4; // ((1, 0, 0), (0, 1, 0), (0, 0, 1)) with voxel case 22
+    map[3771] = 4; // ((1, 0, 0), (0, 1, 0), (1, 1, 1)) with voxel case 134
+    map[3053] = 4; // ((1, 0, 0), (0, 0, 1), (1, 1, 1)) with voxel case 146
+    map[3550] = 4; // ((0, 1, 0), (0, 0, 1), (1, 1, 1)) with voxel case 148
+    map[3822] = 4; // ((1, 1, 0), (1, 0, 1), (0, 1, 1)) with voxel case 104
+    // --------------------------------------------------------------------
+    // Case 5: Four voxels with two face-adjacent pairs, two vertex-adjacent pairs,
+    //         and two body diagonals. Shape is like a bent rectangle spanning the cube.
+    //         Example: voxels at (0,0,0), (0,0,1), (1,1,0), and (1,1,1).
+    //
+    //   Pseudo-3D view:
+    //       ■ ·
+    //       · ■
+    //   ■ ·
+    //   · ■
+    //
+    //   # Voxel-configurations =  6.
+    //   Reason: 4 voxels, signature [1, 1, 2, 2, 3, 3]
+    // --------------------------------------------------------------------
+    /* Duplicate cases with respect to the edge case, but with different voxel case:
+    map[4080] = 5; // ((0, 0, 0), (1, 0, 0), (0, 1, 1), (1, 1, 1)) with voxel case 195-0
+    map[4081] = 5; // ((0, 0, 0), (1, 0, 0), (0, 1, 1), (1, 1, 1)) with voxel case 195-1
+    map[4088] = 5; // ((0, 0, 0), (1, 0, 0), (0, 1, 1), (1, 1, 1)) with voxel case 195-2
+    map[4089] = 5; // ((0, 0, 0), (1, 0, 0), (0, 1, 1), (1, 1, 1)) with voxel case 195-3
+    map[3855] = 5; // ((0, 0, 0), (0, 1, 0), (1, 0, 1), (1, 1, 1)) with voxel case 165-0
+    map[3871] = 5; // ((0, 0, 0), (0, 1, 0), (1, 0, 1), (1, 1, 1)) with voxel case 165-1
+    map[3983] = 5; // ((0, 0, 0), (0, 1, 0), (1, 0, 1), (1, 1, 1)) with voxel case 165-2
+    map[3999] = 5; // ((0, 0, 0), (0, 1, 0), (1, 0, 1), (1, 1, 1)) with voxel case 165-3
+    map[255] = 5;  // ((0, 0, 0), (1, 1, 0), (0, 0, 1), (1, 1, 1)) with voxel case 153-0
+    map[511] = 5;  // ((0, 0, 0), (1, 1, 0), (0, 0, 1), (1, 1, 1)) with voxel case 153-1
+    map[2303] = 5; // ((0, 0, 0), (1, 1, 0), (0, 0, 1), (1, 1, 1)) with voxel case 153-2
+    map[2559] = 5; // ((0, 0, 0), (1, 1, 0), (0, 0, 1), (1, 1, 1)) with voxel case 153-3
+    //*/
+    map[255] = 5;  // ((1, 0, 0), (0, 1, 0), (1, 0, 1), (0, 1, 1)) with voxel case 102-0
+    map[767] = 5;  // ((1, 0, 0), (0, 1, 0), (1, 0, 1), (0, 1, 1)) with voxel case 102-1
+    map[1279] = 5; // ((1, 0, 0), (0, 1, 0), (1, 0, 1), (0, 1, 1)) with voxel case 102-2
+    map[1791] = 5; // ((1, 0, 0), (0, 1, 0), (1, 0, 1), (0, 1, 1)) with voxel case 102-3
+    map[3855] = 5; // ((1, 0, 0), (1, 1, 0), (0, 0, 1), (0, 1, 1)) with voxel case 90-0
+    map[3887] = 5; // ((1, 0, 0), (1, 1, 0), (0, 0, 1), (0, 1, 1)) with voxel case 90-1
+    map[3919] = 5; // ((1, 0, 0), (1, 1, 0), (0, 0, 1), (0, 1, 1)) with voxel case 90-2
+    map[3951] = 5; // ((1, 0, 0), (1, 1, 0), (0, 0, 1), (0, 1, 1)) with voxel case 90-3
+    map[4080] = 5; // ((0, 1, 0), (1, 1, 0), (0, 0, 1), (1, 0, 1)) with voxel case 60-0
+    map[4082] = 5; // ((0, 1, 0), (1, 1, 0), (0, 0, 1), (1, 0, 1)) with voxel case 60-1
+    map[4084] = 5; // ((0, 1, 0), (1, 1, 0), (0, 0, 1), (1, 0, 1)) with voxel case 60-2
+    map[4086] = 5; // ((0, 1, 0), (1, 1, 0), (0, 0, 1), (1, 0, 1)) with voxel case 60-3
+    // --------------------------------------------------------------------
+    // Case 6: Four voxels where three lie in the same horizontal layer and are
+    //         face-adjacent in an L-shape, and the fourth is above one corner,
+    //         touching the others only along edges.
+    //         Example: voxels at (0,0,1), (1,0,0), (0,1,0), and (1,1,0).
+    //
+    //   Pseudo-3D view:
+    //       ■ ·
+    //       · ·
+    //   · ■
+    //   ■ ■
+    //
+    //   # Voxel-configurations =  24.
+    //   Reason: 4 voxels, signature [1, 1, 2, 2, 2, 3]
+    // --------------------------------------------------------------------
+    /* Duplicate cases with respect to the edge case, but with different voxel case:
+    map[4010] = 6; // ((0, 0, 0), (1, 0, 0), (0, 1, 0), (1, 1, 1)) with voxel case 135-0
+    map[4011] = 6; // ((0, 0, 0), (1, 0, 0), (0, 1, 0), (1, 1, 1)) with voxel case 135-1
+    map[4026] = 6; // ((0, 0, 0), (1, 0, 0), (0, 1, 0), (1, 1, 1)) with voxel case 135-2
+    map[4027] = 6; // ((0, 0, 0), (1, 0, 0), (0, 1, 0), (1, 1, 1)) with voxel case 135-3
+    map[3930] = 6; // ((0, 0, 0), (1, 0, 0), (1, 1, 0), (0, 1, 1)) with voxel case 75-0
+    map[3931] = 6; // ((0, 0, 0), (1, 0, 0), (1, 1, 0), (0, 1, 1)) with voxel case 75-1
+    map[3962] = 6; // ((0, 0, 0), (1, 0, 0), (1, 1, 0), (0, 1, 1)) with voxel case 75-2
+    map[3963] = 6; // ((0, 0, 0), (1, 0, 0), (1, 1, 0), (0, 1, 1)) with voxel case 75-3
+    map[2812] = 6; // ((0, 0, 0), (1, 0, 0), (0, 0, 1), (1, 1, 1)) with voxel case 147-0
+    map[2813] = 6; // ((0, 0, 0), (1, 0, 0), (0, 0, 1), (1, 1, 1)) with voxel case 147-1
+    map[3068] = 6; // ((0, 0, 0), (1, 0, 0), (0, 0, 1), (1, 1, 1)) with voxel case 147-2
+    map[3069] = 6; // ((0, 0, 0), (1, 0, 0), (0, 0, 1), (1, 1, 1)) with voxel case 147-3
+    map[1532] = 6; // ((0, 0, 0), (1, 0, 0), (1, 0, 1), (0, 1, 1)) with voxel case 99-0
+    map[1533] = 6; // ((0, 0, 0), (1, 0, 0), (1, 0, 1), (0, 1, 1)) with voxel case 99-1
+    map[2044] = 6; // ((0, 0, 0), (1, 0, 0), (1, 0, 1), (0, 1, 1)) with voxel case 99-2
+    map[2045] = 6; // ((0, 0, 0), (1, 0, 0), (1, 0, 1), (0, 1, 1)) with voxel case 99-3
+    map[4005] = 6; // ((0, 0, 0), (0, 1, 0), (1, 1, 0), (1, 0, 1)) with voxel case 45-0
+    map[4007] = 6; // ((0, 0, 0), (0, 1, 0), (1, 1, 0), (1, 0, 1)) with voxel case 45-1
+    map[4021] = 6; // ((0, 0, 0), (0, 1, 0), (1, 1, 0), (1, 0, 1)) with voxel case 45-2
+    map[4023] = 6; // ((0, 0, 0), (0, 1, 0), (1, 1, 0), (1, 0, 1)) with voxel case 45-3
+    map[3279] = 6; // ((0, 0, 0), (0, 1, 0), (0, 0, 1), (1, 1, 1)) with voxel case 149-0
+    map[3295] = 6; // ((0, 0, 0), (0, 1, 0), (0, 0, 1), (1, 1, 1)) with voxel case 149-1
+    map[3535] = 6; // ((0, 0, 0), (0, 1, 0), (0, 0, 1), (1, 1, 1)) with voxel case 149-2
+    map[3551] = 6; // ((0, 0, 0), (0, 1, 0), (0, 0, 1), (1, 1, 1)) with voxel case 149-3
+    map[975] = 6; // ((0, 0, 0), (0, 1, 0), (1, 0, 1), (0, 1, 1)) with voxel case 101-0
+    map[991] = 6; // ((0, 0, 0), (0, 1, 0), (1, 0, 1), (0, 1, 1)) with voxel case 101-1
+    map[1999] = 6; // ((0, 0, 0), (0, 1, 0), (1, 0, 1), (0, 1, 1)) with voxel case 101-2
+    map[2015] = 6; // ((0, 0, 0), (0, 1, 0), (1, 0, 1), (0, 1, 1)) with voxel case 101-3
+    map[2803] = 6; // ((0, 0, 0), (1, 1, 0), (0, 0, 1), (1, 0, 1)) with voxel case 57-0
+    map[2807] = 6; // ((0, 0, 0), (1, 1, 0), (0, 0, 1), (1, 0, 1)) with voxel case 57-1
+    map[3059] = 6; // ((0, 0, 0), (1, 1, 0), (0, 0, 1), (1, 0, 1)) with voxel case 57-2
+    map[3063] = 6; // ((0, 0, 0), (1, 1, 0), (0, 0, 1), (1, 0, 1)) with voxel case 57-3
+    map[3135] = 6; // ((0, 0, 0), (1, 1, 0), (0, 0, 1), (0, 1, 1)) with voxel case 89-0
+    map[3199] = 6; // ((0, 0, 0), (1, 1, 0), (0, 0, 1), (0, 1, 1)) with voxel case 89-1
+    map[3391] = 6; // ((0, 0, 0), (1, 1, 0), (0, 0, 1), (0, 1, 1)) with voxel case 89-2
+    map[3455] = 6; // ((0, 0, 0), (1, 1, 0), (0, 0, 1), (0, 1, 1)) with voxel case 89-3
+    map[831] = 6; // ((0, 0, 0), (1, 1, 0), (1, 0, 1), (1, 1, 1)) with voxel case 169-0
+    map[959] = 6; // ((0, 0, 0), (1, 1, 0), (1, 0, 1), (1, 1, 1)) with voxel case 169-1
+    map[2879] = 6; // ((0, 0, 0), (1, 1, 0), (1, 0, 1), (1, 1, 1)) with voxel case 169-2
+    map[3007] = 6; // ((0, 0, 0), (1, 1, 0), (1, 0, 1), (1, 1, 1)) with voxel case 169-3
+    map[1523] = 6; // ((0, 0, 0), (1, 1, 0), (0, 1, 1), (1, 1, 1)) with voxel case 201-0
+    map[1531] = 6; // ((0, 0, 0), (1, 1, 0), (0, 1, 1), (1, 1, 1)) with voxel case 201-1
+    map[3571] = 6; // ((0, 0, 0), (1, 1, 0), (0, 1, 1), (1, 1, 1)) with voxel case 201-2
+    map[3579] = 6; // ((0, 0, 0), (1, 1, 0), (0, 1, 1), (1, 1, 1)) with voxel case 201-3
+    map[3925] = 6; // ((0, 0, 0), (1, 0, 1), (0, 1, 1), (1, 1, 1)) with voxel case 225-0
+    map[3933] = 6; // ((0, 0, 0), (1, 0, 1), (0, 1, 1), (1, 1, 1)) with voxel case 225-1
+    map[4053] = 6; // ((0, 0, 0), (1, 0, 1), (0, 1, 1), (1, 1, 1)) with voxel case 225-2
+    map[4061] = 6; // ((0, 0, 0), (1, 0, 1), (0, 1, 1), (1, 1, 1)) with voxel case 225-3
+    //*/
+    map[3925] = 6; // ((1, 0, 0), (0, 1, 0), (1, 1, 0), (0, 0, 1)) with voxel case 30-0
+    map[3927] = 6; // ((1, 0, 0), (0, 1, 0), (1, 1, 0), (0, 0, 1)) with voxel case 30-1
+    map[3957] = 6; // ((1, 0, 0), (0, 1, 0), (1, 1, 0), (0, 0, 1)) with voxel case 30-2
+    map[3959] = 6; // ((1, 0, 0), (0, 1, 0), (1, 1, 0), (0, 0, 1)) with voxel case 30-3
+    map[1523] = 6; // ((1, 0, 0), (0, 1, 0), (0, 0, 1), (1, 0, 1)) with voxel case 54-0
+    map[1527] = 6; // ((1, 0, 0), (0, 1, 0), (0, 0, 1), (1, 0, 1)) with voxel case 54-1
+    map[2035] = 6; // ((1, 0, 0), (0, 1, 0), (0, 0, 1), (1, 0, 1)) with voxel case 54-2
+    map[2039] = 6; // ((1, 0, 0), (0, 1, 0), (0, 0, 1), (1, 0, 1)) with voxel case 54-3
+    map[831] = 6;  // ((1, 0, 0), (0, 1, 0), (0, 0, 1), (0, 1, 1)) with voxel case 86-0
+    map[895] = 6;  // ((1, 0, 0), (0, 1, 0), (0, 0, 1), (0, 1, 1)) with voxel case 86-1
+    map[1855] = 6; // ((1, 0, 0), (0, 1, 0), (0, 0, 1), (0, 1, 1)) with voxel case 86-2
+    map[1919] = 6; // ((1, 0, 0), (0, 1, 0), (0, 0, 1), (0, 1, 1)) with voxel case 86-3
+    map[3135] = 6; // ((1, 0, 0), (0, 1, 0), (1, 0, 1), (1, 1, 1)) with voxel case 166-0
+    map[3263] = 6; // ((1, 0, 0), (0, 1, 0), (1, 0, 1), (1, 1, 1)) with voxel case 166-1
+    map[3647] = 6; // ((1, 0, 0), (0, 1, 0), (1, 0, 1), (1, 1, 1)) with voxel case 166-2
+    map[3775] = 6; // ((1, 0, 0), (0, 1, 0), (1, 0, 1), (1, 1, 1)) with voxel case 166-3
+    map[2803] = 6; // ((1, 0, 0), (0, 1, 0), (0, 1, 1), (1, 1, 1)) with voxel case 198-0
+    map[2811] = 6; // ((1, 0, 0), (0, 1, 0), (0, 1, 1), (1, 1, 1)) with voxel case 198-1
+    map[3827] = 6; // ((1, 0, 0), (0, 1, 0), (0, 1, 1), (1, 1, 1)) with voxel case 198-2
+    map[3835] = 6; // ((1, 0, 0), (0, 1, 0), (0, 1, 1), (1, 1, 1)) with voxel case 198-3
+    map[975] = 6;  // ((1, 0, 0), (1, 1, 0), (0, 0, 1), (1, 1, 1)) with voxel case 154-0
+    map[1007] = 6; // ((1, 0, 0), (1, 1, 0), (0, 0, 1), (1, 1, 1)) with voxel case 154-1
+    map[3023] = 6; // ((1, 0, 0), (1, 1, 0), (0, 0, 1), (1, 1, 1)) with voxel case 154-2
+    map[3055] = 6; // ((1, 0, 0), (1, 1, 0), (0, 0, 1), (1, 1, 1)) with voxel case 154-3
+    map[3279] = 6; // ((1, 0, 0), (1, 1, 0), (1, 0, 1), (0, 1, 1)) with voxel case 106-0
+    map[3311] = 6; // ((1, 0, 0), (1, 1, 0), (1, 0, 1), (0, 1, 1)) with voxel case 106-1
+    map[3791] = 6; // ((1, 0, 0), (1, 1, 0), (1, 0, 1), (0, 1, 1)) with voxel case 106-2
+    map[3823] = 6; // ((1, 0, 0), (1, 1, 0), (1, 0, 1), (0, 1, 1)) with voxel case 106-3
+    map[4005] = 6; // ((1, 0, 0), (0, 0, 1), (0, 1, 1), (1, 1, 1)) with voxel case 210-0
+    map[4013] = 6; // ((1, 0, 0), (0, 0, 1), (0, 1, 1), (1, 1, 1)) with voxel case 210-1
+    map[4069] = 6; // ((1, 0, 0), (0, 0, 1), (0, 1, 1), (1, 1, 1)) with voxel case 210-2
+    map[4077] = 6; // ((1, 0, 0), (0, 0, 1), (0, 1, 1), (1, 1, 1)) with voxel case 210-3
+    map[1532] = 6; // ((0, 1, 0), (1, 1, 0), (0, 0, 1), (1, 1, 1)) with voxel case 156-0
+    map[1534] = 6; // ((0, 1, 0), (1, 1, 0), (0, 0, 1), (1, 1, 1)) with voxel case 156-1
+    map[3580] = 6; // ((0, 1, 0), (1, 1, 0), (0, 0, 1), (1, 1, 1)) with voxel case 156-2
+    map[3582] = 6; // ((0, 1, 0), (1, 1, 0), (0, 0, 1), (1, 1, 1)) with voxel case 156-3
+    map[2812] = 6; // ((0, 1, 0), (1, 1, 0), (1, 0, 1), (0, 1, 1)) with voxel case 108-0
+    map[2814] = 6; // ((0, 1, 0), (1, 1, 0), (1, 0, 1), (0, 1, 1)) with voxel case 108-1
+    map[3836] = 6; // ((0, 1, 0), (1, 1, 0), (1, 0, 1), (0, 1, 1)) with voxel case 108-2
+    map[3838] = 6; // ((0, 1, 0), (1, 1, 0), (1, 0, 1), (0, 1, 1)) with voxel case 108-3
+    map[3930] = 6; // ((0, 1, 0), (0, 0, 1), (1, 0, 1), (1, 1, 1)) with voxel case 180-0
+    map[3934] = 6; // ((0, 1, 0), (0, 0, 1), (1, 0, 1), (1, 1, 1)) with voxel case 180-1
+    map[4058] = 6; // ((0, 1, 0), (0, 0, 1), (1, 0, 1), (1, 1, 1)) with voxel case 180-2
+    map[4062] = 6; // ((0, 1, 0), (0, 0, 1), (1, 0, 1), (1, 1, 1)) with voxel case 180-3
+    map[4010] = 6; // ((1, 1, 0), (0, 0, 1), (1, 0, 1), (0, 1, 1)) with voxel case 120-0
+    map[4014] = 6; // ((1, 1, 0), (0, 0, 1), (1, 0, 1), (0, 1, 1)) with voxel case 120-1
+    map[4074] = 6; // ((1, 1, 0), (0, 0, 1), (1, 0, 1), (0, 1, 1)) with voxel case 120-2
+    map[4078] = 6; // ((1, 1, 0), (0, 0, 1), (1, 0, 1), (0, 1, 1)) with voxel case 120-3
+    // --------------------------------------------------------------------
+    // Case 7: Four voxels placed so each shares exactly three edges with the others,
+    //         forming a twisted diagonal pattern through the grid.
+    //         Example: voxels at (0,0,1), (1,0,0), (0,1,0), and (1,1,1).
+    //
+    //   Pseudo-3D view:
+    //       ■ ·
+    //       · ■
+    //   · ■
+    //   ■ ·
+    //
+    //   # Voxel-configurations =  2.
+    //   Reason: 4 voxels, signature [2, 2, 2, 2, 2, 2]
+    // --------------------------------------------------------------------
+    /* Duplicate cases with respect to the edge case, but with different voxel case:
+    map[4095] = 7; // ((0, 0, 0), (1, 1, 0), (1, 0, 1), (0, 1, 1)) with voxel case 105
+    //*/
+    map[4095] = 7; // ((1, 0, 0), (0, 1, 0), (0, 0, 1), (1, 1, 1)) with voxel case 150
+    return map;
+  }
+  static ManifoldPointCaseType GetManifoldPointCase(EdgeCaseType edgeCase)
+  {
+    static constexpr auto map = SurfaceNets::EdgeCaseToManifoldPointCaseMap();
+    return map[edgeCase];
+  }
+  static uint8_t GetNumberOfPoints(ManifoldPointCaseType manifoldPointCase)
+  {
+    // The +1 is used to create anchor stencil point for smoothing.
+    static constexpr uint8_t pointsPerManifoldPointCase[8] = { 1, 2 + 1, 2 + 1, 2 + 1, 3 + 1, 2 + 1,
+      2 + 1, 4 + 1 };
+    return pointsPerManifoldPointCase[manifoldPointCase];
+  }
+
+  /**
+   * Given the quad id (bits 0..3 for yz-plane quads, 4..7 for xz-plane, 8..11 for xy-plane),
+   * and whether s0 is background, the map returns the correct non-manifold duplicate point index.
+   *
+   * The table was generated by first splitting all populated voxels in the 2x2x2 grid into groups,
+   * such that each group either has 1 voxel, or >=2 voxels in which there is at least one
+   * pair of voxels with 1 Hamming distance. Then using this groups, each voxel generating a
+   * specific quad returns as duplicate point index the group id that it belongs to.
+   *
+   * Whether s0 is background or not, helps us determine which sub case to pick when one edge case
+   * can yield two different non-manifold configurations.
+   */
+  static constexpr std::array<std::array<std::array<int8_t, 12>, 2>, 4096>
+  EdgeCaseToNonManifoldPointIndicesMap()
+  {
+    // initialized to zero (manifold, no duplicates)
+    std::array<std::array<std::array<int8_t, 12>, 2>, 4096> map{};
+    // --------------------------------------------------------------------
+    // Case 1 with # Voxel-configurations = 4:
+    map[2457][0] = map[2457][1] = { 0, -1, -1, 1, 0, -1, -1, 1, 0, -1, -1, 1 }; // 129
+    map[1641][0] = map[1641][1] = { 0, -1, -1, 1, -1, 0, 1, -1, -1, 0, 1, -1 }; // 66
+    map[1686][0] = map[1686][1] = { -1, 0, 1, -1, 0, -1, -1, 1, -1, 1, 0, -1 }; // 36
+    map[2406][0] = map[2406][1] = { -1, 0, 1, -1, -1, 0, 1, -1, 1, -1, -1, 0 }; // 24
+    // --------------------------------------------------------------------
+    // Case 2 with # Voxel-configurations = 12:
+    map[2355][0] = map[2355][1] = { 0, 1, -1, -1, 0, 1, -1, -1, 0, -1, -1, 1 }; // 9
+    map[917][0] = map[917][1] = { 0, -1, 1, -1, 0, -1, -1, 1, 0, 1, -1, -1 };   // 33
+    map[1369][0] = map[1369][1] = { 0, -1, -1, 1, 0, -1, 1, -1, 0, -1, 1, -1 }; // 65
+    map[1587][0] = map[1587][1] = { 0, 1, -1, -1, 1, 0, -1, -1, -1, 0, 1, -1 }; // 6
+    map[869][0] = map[869][1] = { 0, -1, 1, -1, -1, 0, 1, -1, 1, 0, -1, -1 };   // 18
+    map[2729][0] = map[2729][1] = { 0, -1, -1, 1, -1, 0, -1, 1, -1, 0, -1, 1 }; // 130
+    map[1366][0] = map[1366][1] = { -1, 0, 1, -1, 0, -1, 1, -1, 1, -1, 0, -1 }; // 20
+    map[3226][0] = map[3226][1] = { -1, 0, -1, 1, 0, -1, -1, 1, -1, -1, 0, 1 }; // 132
+    map[2726][0] = map[2726][1] = { -1, 0, 1, -1, -1, 0, -1, 1, -1, 1, -1, 0 }; // 40
+    map[3178][0] = map[3178][1] = { -1, 0, -1, 1, -1, 0, 1, -1, -1, -1, 1, 0 }; // 72
+    map[2508][0] = map[2508][1] = { -1, -1, 0, 1, -1, -1, 0, 1, 0, -1, -1, 1 }; // 144
+    map[1740][0] = map[1740][1] = { -1, -1, 0, 1, -1, -1, 1, 0, -1, 0, 1, -1 }; // 96
+    // --------------------------------------------------------------------
+    // Case 3 with # Voxel-configurations = 24:
+    map[1912][0] = map[1912][1] = { -1, -1, -1, 1, 0, 0, 1, -1, 0, 0, 1, -1 }; // 67-0
+    map[1913][0] = map[1913][1] = { 0, -1, -1, 1, 0, 0, 1, -1, 0, 0, 1, -1 };  // 67-1
+    map[3000][0] = map[3000][1] = { -1, -1, -1, 1, 0, 0, -1, 1, 0, 0, -1, 1 }; // 131-0
+    map[3001][0] = map[3001][1] = { 0, -1, -1, 1, 0, 0, -1, 1, 0, 0, -1, 1 };  // 131-1
+    map[1927][0] = map[1927][1] = { 0, 0, 1, -1, -1, -1, -1, 1, 0, 1, 0, -1 }; // 37-0
+    map[1943][0] = map[1943][1] = { 0, 0, 1, -1, 0, -1, -1, 1, 0, 1, 0, -1 };  // 37-1
+    map[3467][0] = map[3467][1] = { 0, 0, -1, 1, -1, -1, -1, 1, 0, -1, 0, 1 }; // 133-0
+    map[3483][0] = map[3483][1] = { 0, 0, -1, 1, 0, -1, -1, 1, 0, -1, 0, 1 };  // 133-1
+    map[2167][0] = map[2167][1] = { 0, 1, 0, -1, 0, 1, 0, -1, -1, -1, -1, 1 }; // 25-0
+    map[2423][0] = map[2423][1] = { 0, 1, 0, -1, 0, 1, 0, -1, 0, -1, -1, 1 };  // 25-1
+    map[443][0] = map[443][1] = { 0, 1, -1, 1, 0, 1, -1, 1, 0, -1, -1, -1 };   // 137-0
+    map[2491][0] = map[2491][1] = { 0, 1, -1, 1, 0, 1, -1, 1, 0, -1, -1, 1 };  // 137-1
+    map[2269][0] = map[2269][1] = { 0, -1, 0, 1, 0, -1, 0, 1, -1, -1, -1, 1 }; // 145-0
+    map[2525][0] = map[2525][1] = { 0, -1, 0, 1, 0, -1, 0, 1, 0, -1, -1, 1 };  // 145-1
+    map[2845][0] = map[2845][1] = { 0, -1, 1, 1, 0, -1, -1, -1, 0, 1, -1, 1 }; // 161-0
+    map[2973][0] = map[2973][1] = { 0, -1, 1, 1, 0, -1, -1, 1, 0, 1, -1, 1 };  // 161-1
+    map[3537][0] = map[3537][1] = { 0, -1, -1, -1, 0, -1, 1, 1, 0, -1, 1, 1 }; // 193-0
+    map[3545][0] = map[3545][1] = { 0, -1, -1, 1, 0, -1, 1, 1, 0, -1, 1, 1 };  // 193-1
+    map[1207][0] = map[1207][1] = { 0, 1, 0, -1, 1, 0, -1, 0, -1, -1, 1, -1 }; // 38-0
+    map[1719][0] = map[1719][1] = { 0, 1, 0, -1, 1, 0, -1, 0, -1, 0, 1, -1 };  // 38-1
+    map[635][0] = map[635][1] = { 0, 1, -1, 1, 1, 0, 1, -1, -1, 0, -1, -1 };   // 70-0
+    map[1659][0] = map[1659][1] = { 0, 1, -1, 1, 1, 0, 1, -1, -1, 0, 1, -1 };  // 70-1
+    map[2887][0] = map[2887][1] = { 0, 0, 1, -1, -1, -1, 1, -1, 1, 0, -1, 0 }; // 26-0
+    map[2919][0] = map[2919][1] = { 0, 0, 1, -1, -1, 0, 1, -1, 1, 0, -1, 0 };  // 26-1
+    map[3659][0] = map[3659][1] = { 0, 0, -1, 1, -1, -1, 1, -1, -1, 0, 1, 0 }; // 74-0
+    map[3691][0] = map[3691][1] = { 0, 0, -1, 1, -1, 0, 1, -1, -1, 0, 1, 0 };  // 74-1
+    map[1837][0] = map[1837][1] = { 0, -1, 1, 1, -1, 0, -1, -1, 1, 0, 1, -1 }; // 82-0
+    map[1901][0] = map[1901][1] = { 0, -1, 1, 1, -1, 0, 1, -1, 1, 0, 1, -1 };  // 82-1
+    map[1261][0] = map[1261][1] = { 0, -1, 0, 1, -1, 0, 1, 0, -1, -1, 1, -1 }; // 98-0
+    map[1773][0] = map[1773][1] = { 0, -1, 0, 1, -1, 0, 1, 0, -1, 0, 1, -1 };  // 98-1
+    map[3809][0] = map[3809][1] = { 0, -1, -1, -1, -1, 0, 1, 1, -1, 0, 1, 1 }; // 194-0
+    map[3817][0] = map[3817][1] = { 0, -1, -1, 1, -1, 0, 1, 1, -1, 0, 1, 1 };  // 194-1
+    map[3444][0] = map[3444][1] = { -1, -1, 1, -1, 0, 0, 1, -1, 1, -1, 0, 0 }; // 28-0
+    map[3446][0] = map[3446][1] = { -1, 0, 1, -1, 0, 0, 1, -1, 1, -1, 0, 0 };  // 28-1
+    map[3764][0] = map[3764][1] = { -1, -1, 1, -1, 0, 0, -1, 1, -1, 1, 0, 0 }; // 44-0
+    map[3766][0] = map[3766][1] = { -1, 0, 1, -1, 0, 0, -1, 1, -1, 1, 0, 0 };  // 44-1
+    map[2002][0] = map[2002][1] = { -1, 0, -1, -1, 0, -1, 1, 1, 1, 1, 0, -1 }; // 52-0
+    map[2006][0] = map[2006][1] = { -1, 0, 1, -1, 0, -1, 1, 1, 1, 1, 0, -1 };  // 52-1
+    map[734][0] = map[734][1] = { -1, 0, 1, 0, 0, -1, 0, 1, -1, 1, -1, -1 };   // 100-0
+    map[1758][0] = map[1758][1] = { -1, 0, 1, 0, 0, -1, 0, 1, -1, 1, 0, -1 };  // 100-1
+    map[3614][0] = map[3614][1] = { -1, 0, 1, 1, 0, -1, -1, -1, -1, 1, 0, 1 }; // 164-0
+    map[3742][0] = map[3742][1] = { -1, 0, 1, 1, 0, -1, -1, 1, -1, 1, 0, 1 };  // 164-1
+    map[3042][0] = map[3042][1] = { -1, 0, -1, -1, -1, 0, 1, 1, 1, 1, -1, 0 }; // 56-0
+    map[3046][0] = map[3046][1] = { -1, 0, 1, -1, -1, 0, 1, 1, 1, 1, -1, 0 };  // 56-1
+    map[3374][0] = map[3374][1] = { -1, 0, 1, 1, -1, 0, -1, -1, 1, -1, 1, 0 }; // 88-0
+    map[3438][0] = map[3438][1] = { -1, 0, 1, 1, -1, 0, 1, -1, 1, -1, 1, 0 };  // 88-1
+    map[494][0] = map[494][1] = { -1, 0, 1, 0, -1, 0, 1, 0, 1, -1, -1, -1 };   // 152-0
+    map[2542][0] = map[2542][1] = { -1, 0, 1, 0, -1, 0, 1, 0, 1, -1, -1, 0 };  // 152-1
+    //--------------------------------------------------------------------
+    // Case 4 with # Voxel-configurations = 8:
+    map[2999][0] = map[2999][1] = { 0, 1, 2, -1, 0, 1, -1, 2, 0, 2, -1, 1 }; // 41
+    map[3451][0] = map[3451][1] = { 0, 1, -1, 2, 0, 1, 2, -1, 0, -1, 2, 1 }; // 73
+    map[2013][0] = map[2013][1] = { 0, -1, 1, 2, 0, -1, 2, 1, 0, 1, 2, -1 }; // 97
+    map[1911][0] = map[1911][1] = { 0, 1, 2, -1, 1, 0, 2, -1, 2, 0, 1, -1 }; // 22
+    map[3771][0] = map[3771][1] = { 0, 1, -1, 2, 1, 0, -1, 2, -1, 0, 1, 2 }; // 134
+    map[3053][0] = map[3053][1] = { 0, -1, 1, 2, -1, 0, 1, 2, 1, 0, -1, 2 }; // 146
+    map[3550][0] = map[3550][1] = { -1, 0, 1, 2, 0, -1, 1, 2, 1, -1, 0, 2 }; // 148
+    map[3822][0] = map[3822][1] = { -1, 0, 1, 2, -1, 0, 2, 1, -1, 1, 2, 0 }; // 104
+    //--------------------------------------------------------------------
+    // Case 5 with # Voxel-configurations = 6:
+    map[4080][0] = { -1, -1, -1, -1, 0, 0, 1, 1, 0, 0, 1, 1 }; // 195-0
+    map[4081][0] = { 0, -1, -1, -1, 0, 0, 1, 1, 0, 0, 1, 1 };  // 195-1
+    map[4088][0] = { -1, -1, -1, 1, 0, 0, 1, 1, 0, 0, 1, 1 };  // 195-2
+    map[4089][0] = { 0, -1, -1, 1, 0, 0, 1, 1, 0, 0, 1, 1 };   // 195-3
+    map[3855][0] = { 0, 0, 1, 1, -1, -1, -1, -1, 0, 1, 0, 1 }; // 165-0
+    map[3871][0] = { 0, 0, 1, 1, 0, -1, -1, -1, 0, 1, 0, 1 };  // 165-1
+    map[3983][0] = { 0, 0, 1, 1, -1, -1, -1, 1, 0, 1, 0, 1 };  // 165-2
+    map[3999][0] = { 0, 0, 1, 1, 0, -1, -1, 1, 0, 1, 0, 1 };   // 165-3
+    map[255][0] = { 0, 1, 0, 1, 0, 1, 0, 1, -1, -1, -1, -1 };  // 153-0
+    map[511][0] = { 0, 1, 0, 1, 0, 1, 0, 1, 0, -1, -1, -1 };   // 153-1
+    map[2303][0] = { 0, 1, 0, 1, 0, 1, 0, 1, -1, -1, -1, 1 };  // 153-2
+    map[2559][0] = { 0, 1, 0, 1, 0, 1, 0, 1, 0, -1, -1, 1 };   // 153-3
+    map[255][1] = { 0, 1, 0, 1, 1, 0, 1, 0, -1, -1, -1, -1 };  // 102-0
+    map[767][1] = { 0, 1, 0, 1, 1, 0, 1, 0, -1, 0, -1, -1 };   // 102-1
+    map[1279][1] = { 0, 1, 0, 1, 1, 0, 1, 0, -1, -1, 1, -1 };  // 102-2
+    map[1791][1] = { 0, 1, 0, 1, 1, 0, 1, 0, -1, 0, 1, -1 };   // 102-3
+    map[3855][1] = { 0, 0, 1, 1, -1, -1, -1, -1, 1, 0, 1, 0 }; // 90-0
+    map[3887][1] = { 0, 0, 1, 1, -1, 0, -1, -1, 1, 0, 1, 0 };  // 90-1
+    map[3919][1] = { 0, 0, 1, 1, -1, -1, 1, -1, 1, 0, 1, 0 };  // 90-2
+    map[3951][1] = { 0, 0, 1, 1, -1, 0, 1, -1, 1, 0, 1, 0 };   // 90-3
+    map[4080][1] = { -1, -1, -1, -1, 0, 0, 1, 1, 1, 1, 0, 0 }; // 60-0
+    map[4082][1] = { -1, 0, -1, -1, 0, 0, 1, 1, 1, 1, 0, 0 };  // 60-1
+    map[4084][1] = { -1, -1, 1, -1, 0, 0, 1, 1, 1, 1, 0, 0 };  // 60-2
+    map[4086][1] = { -1, 0, 1, -1, 0, 0, 1, 1, 1, 1, 0, 0 };   // 60-3
+    //--------------------------------------------------------------------
+    // Case 6 with # Voxel-configurations = 24:
+    map[4010][0] = { -1, 0, -1, 1, -1, 0, -1, 1, 0, 0, 0, 1 }; // 135-0
+    map[4011][0] = { 0, 0, -1, 1, -1, 0, -1, 1, 0, 0, 0, 1 };  // 135-1
+    map[4026][0] = { -1, 0, -1, 1, 0, 0, -1, 1, 0, 0, 0, 1 };  // 135-2
+    map[4027][0] = { 0, 0, -1, 1, 0, 0, -1, 1, 0, 0, 0, 1 };   // 135-3
+    map[3930][0] = { -1, 0, -1, 1, 0, -1, 1, -1, 0, 0, 1, 0 }; // 75-0
+    map[3931][0] = { 0, 0, -1, 1, 0, -1, 1, -1, 0, 0, 1, 0 };  // 75-1
+    map[3962][0] = { -1, 0, -1, 1, 0, 0, 1, -1, 0, 0, 1, 0 };  // 75-2
+    map[3963][0] = { 0, 0, -1, 1, 0, 0, 1, -1, 0, 0, 1, 0 };   // 75-3
+    map[2812][0] = { -1, -1, 0, 1, 0, 0, 0, 1, -1, 0, -1, 1 }; // 147-0
+    map[2813][0] = { 0, -1, 0, 1, 0, 0, 0, 1, -1, 0, -1, 1 };  // 147-1
+    map[3068][0] = { -1, -1, 0, 1, 0, 0, 0, 1, 0, 0, -1, 1 };  // 147-2
+    map[3069][0] = { 0, -1, 0, 1, 0, 0, 0, 1, 0, 0, -1, 1 };   // 147-3
+    map[1532][0] = { -1, -1, 0, 1, 0, 0, 1, 0, 0, -1, 1, -1 }; // 99-0
+    map[1533][0] = { 0, -1, 0, 1, 0, 0, 1, 0, 0, -1, 1, -1 };  // 99-1
+    map[2044][0] = { -1, -1, 0, 1, 0, 0, 1, 0, 0, 0, 1, -1 };  // 99-2
+    map[2045][0] = { 0, -1, 0, 1, 0, 0, 1, 0, 0, 0, 1, -1 };   // 99-3
+    map[4005][0] = { 0, -1, 1, -1, -1, 0, -1, 1, 0, 1, 0, 0 }; // 45-0
+    map[4007][0] = { 0, 0, 1, -1, -1, 0, -1, 1, 0, 1, 0, 0 };  // 45-1
+    map[4021][0] = { 0, -1, 1, -1, 0, 0, -1, 1, 0, 1, 0, 0 };  // 45-2
+    map[4023][0] = { 0, 0, 1, -1, 0, 0, -1, 1, 0, 1, 0, 0 };   // 45-3
+    map[3279][0] = { 0, 0, 0, 1, -1, -1, 0, 1, -1, -1, 0, 1 }; // 149-0
+    map[3295][0] = { 0, 0, 0, 1, 0, -1, 0, 1, -1, -1, 0, 1 };  // 149-1
+    map[3535][0] = { 0, 0, 0, 1, -1, -1, 0, 1, 0, -1, 0, 1 };  // 149-2
+    map[3551][0] = { 0, 0, 0, 1, 0, -1, 0, 1, 0, -1, 0, 1 };   // 149-3
+    map[975][0] = { 0, 0, 1, 0, -1, -1, 0, 1, 0, 1, -1, -1 };  // 101-0
+    map[991][0] = { 0, 0, 1, 0, 0, -1, 0, 1, 0, 1, -1, -1 };   // 101-1
+    map[1999][0] = { 0, 0, 1, 0, -1, -1, 0, 1, 0, 1, 0, -1 };  // 101-2
+    map[2015][0] = { 0, 0, 1, 0, 0, -1, 0, 1, 0, 1, 0, -1 };   // 101-3
+    map[2803][0] = { 0, 1, -1, -1, 0, 1, 0, 0, -1, 0, -1, 1 }; // 57-0
+    map[2807][0] = { 0, 1, 0, -1, 0, 1, 0, 0, -1, 0, -1, 1 };  // 57-1
+    map[3059][0] = { 0, 1, -1, -1, 0, 1, 0, 0, 0, 0, -1, 1 };  // 57-2
+    map[3063][0] = { 0, 1, 0, -1, 0, 1, 0, 0, 0, 0, -1, 1 };   // 57-3
+    map[3135][0] = { 0, 1, 0, 0, 0, 1, -1, -1, -1, -1, 0, 1 }; // 89-0
+    map[3199][0] = { 0, 1, 0, 0, 0, 1, 0, -1, -1, -1, 0, 1 };  // 89-1
+    map[3391][0] = { 0, 1, 0, 0, 0, 1, -1, -1, 0, -1, 0, 1 };  // 89-2
+    map[3455][0] = { 0, 1, 0, 0, 0, 1, 0, -1, 0, -1, 0, 1 };   // 89-3
+    map[831][0] = { 0, 1, 1, 1, 0, 1, -1, -1, 0, 1, -1, -1 };  // 169-0
+    map[959][0] = { 0, 1, 1, 1, 0, 1, -1, 1, 0, 1, -1, -1 };   // 169-1
+    map[2879][0] = { 0, 1, 1, 1, 0, 1, -1, -1, 0, 1, -1, 1 };  // 169-2
+    map[3007][0] = { 0, 1, 1, 1, 0, 1, -1, 1, 0, 1, -1, 1 };   // 169-3
+    map[1523][0] = { 0, 1, -1, -1, 0, 1, 1, 1, 0, -1, 1, -1 }; // 201-0
+    map[1531][0] = { 0, 1, -1, 1, 0, 1, 1, 1, 0, -1, 1, -1 };  // 201-1
+    map[3571][0] = { 0, 1, -1, -1, 0, 1, 1, 1, 0, -1, 1, 1 };  // 201-2
+    map[3579][0] = { 0, 1, -1, 1, 0, 1, 1, 1, 0, -1, 1, 1 };   // 201-3
+    map[3925][0] = { 0, -1, 1, -1, 0, -1, 1, -1, 0, 1, 1, 1 }; // 225-0
+    map[3933][0] = { 0, -1, 1, 1, 0, -1, 1, -1, 0, 1, 1, 1 };  // 225-1
+    map[4053][0] = { 0, -1, 1, -1, 0, -1, 1, 1, 0, 1, 1, 1 };  // 225-2
+    map[4061][0] = { 0, -1, 1, 1, 0, -1, 1, 1, 0, 1, 1, 1 };   // 225-3
+    map[3925][1] = { 0, -1, 1, -1, 0, -1, 1, -1, 1, 0, 0, 0 }; // 30-0
+    map[3927][1] = { 0, 0, 1, -1, 0, -1, 1, -1, 1, 0, 0, 0 };  // 30-1
+    map[3957][1] = { 0, -1, 1, -1, 0, 0, 1, -1, 1, 0, 0, 0 };  // 30-2
+    map[3959][1] = { 0, 0, 1, -1, 0, 0, 1, -1, 1, 0, 0, 0 };   // 30-3
+    map[1523][1] = { 0, 1, -1, -1, 1, 0, 0, 0, 0, -1, 1, -1 }; // 54-0
+    map[1527][1] = { 0, 1, 0, -1, 1, 0, 0, 0, 0, -1, 1, -1 };  // 54-1
+    map[2035][1] = { 0, 1, -1, -1, 1, 0, 0, 0, 0, 0, 1, -1 };  // 54-2
+    map[2039][1] = { 0, 1, 0, -1, 1, 0, 0, 0, 0, 0, 1, -1 };   // 54-3
+    map[831][1] = { 0, 1, 1, 1, 1, 0, -1, -1, 1, 0, -1, -1 };  // 86-0
+    map[895][1] = { 0, 1, 1, 1, 1, 0, 1, -1, 1, 0, -1, -1 };   // 86-1
+    map[1855][1] = { 0, 1, 1, 1, 1, 0, -1, -1, 1, 0, 1, -1 };  // 86-2
+    map[1919][1] = { 0, 1, 1, 1, 1, 0, 1, -1, 1, 0, 1, -1 };   // 86-3
+    map[3135][1] = { 0, 1, 0, 0, 1, 0, -1, -1, -1, -1, 1, 0 }; // 166-0
+    map[3263][1] = { 0, 1, 0, 0, 1, 0, -1, 0, -1, -1, 1, 0 };  // 166-1
+    map[3647][1] = { 0, 1, 0, 0, 1, 0, -1, -1, -1, 0, 1, 0 };  // 166-2
+    map[3775][1] = { 0, 1, 0, 0, 1, 0, -1, 0, -1, 0, 1, 0 };   // 166-3
+    map[2803][1] = { 0, 1, -1, -1, 1, 0, 1, 1, -1, 0, -1, 1 }; // 198-0
+    map[2811][1] = { 0, 1, -1, 1, 1, 0, 1, 1, -1, 0, -1, 1 };  // 198-1
+    map[3827][1] = { 0, 1, -1, -1, 1, 0, 1, 1, -1, 0, 1, 1 };  // 198-2
+    map[3835][1] = { 0, 1, -1, 1, 1, 0, 1, 1, -1, 0, 1, 1 };   // 198-3
+    map[975][1] = { 0, 0, 1, 0, -1, -1, 1, 0, 1, 0, -1, -1 };  // 154-0
+    map[1007][1] = { 0, 0, 1, 0, -1, 0, 1, 0, 1, 0, -1, -1 };  // 154-1
+    map[3023][1] = { 0, 0, 1, 0, -1, -1, 1, 0, 1, 0, -1, 0 };  // 154-2
+    map[3055][1] = { 0, 0, 1, 0, -1, 0, 1, 0, 1, 0, -1, 0 };   // 154-3
+    map[3279][1] = { 0, 0, 0, 1, -1, -1, 1, 0, -1, -1, 1, 0 }; // 106-0
+    map[3311][1] = { 0, 0, 0, 1, -1, 0, 1, 0, -1, -1, 1, 0 };  // 106-1
+    map[3791][1] = { 0, 0, 0, 1, -1, -1, 1, 0, -1, 0, 1, 0 };  // 106-2
+    map[3823][1] = { 0, 0, 0, 1, -1, 0, 1, 0, -1, 0, 1, 0 };   // 106-3
+    map[4005][1] = { 0, -1, 1, -1, -1, 0, -1, 1, 1, 0, 1, 1 }; // 210-0
+    map[4013][1] = { 0, -1, 1, 1, -1, 0, -1, 1, 1, 0, 1, 1 };  // 210-1
+    map[4069][1] = { 0, -1, 1, -1, -1, 0, 1, 1, 1, 0, 1, 1 };  // 210-2
+    map[4077][1] = { 0, -1, 1, 1, -1, 0, 1, 1, 1, 0, 1, 1 };   // 210-3
+    map[1532][1] = { -1, -1, 1, 0, 0, 0, 1, 0, 1, -1, 0, -1 }; // 156-0
+    map[1534][1] = { -1, 0, 1, 0, 0, 0, 1, 0, 1, -1, 0, -1 };  // 156-1
+    map[3580][1] = { -1, -1, 1, 0, 0, 0, 1, 0, 1, -1, 0, 0 };  // 156-2
+    map[3582][1] = { -1, 0, 1, 0, 0, 0, 1, 0, 1, -1, 0, 0 };   // 156-3
+    map[2812][1] = { -1, -1, 1, 0, 0, 0, 0, 1, -1, 1, -1, 0 }; // 108-0
+    map[2814][1] = { -1, 0, 1, 0, 0, 0, 0, 1, -1, 1, -1, 0 };  // 108-1
+    map[3836][1] = { -1, -1, 1, 0, 0, 0, 0, 1, -1, 1, 0, 0 };  // 108-2
+    map[3838][1] = { -1, 0, 1, 0, 0, 0, 0, 1, -1, 1, 0, 0 };   // 108-3
+    map[3930][1] = { -1, 0, -1, 1, 0, -1, 1, -1, 1, 1, 0, 1 }; // 180-0
+    map[3934][1] = { -1, 0, 1, 1, 0, -1, 1, -1, 1, 1, 0, 1 };  // 180-1
+    map[4058][1] = { -1, 0, -1, 1, 0, -1, 1, 1, 1, 1, 0, 1 };  // 180-2
+    map[4062][1] = { -1, 0, 1, 1, 0, -1, 1, 1, 1, 1, 0, 1 };   // 180-3
+    map[4010][1] = { -1, 0, -1, 1, -1, 0, -1, 1, 1, 1, 1, 0 }; // 120-0
+    map[4014][1] = { -1, 0, 1, 1, -1, 0, -1, 1, 1, 1, 1, 0 };  // 120-1
+    map[4074][1] = { -1, 0, -1, 1, -1, 0, 1, 1, 1, 1, 1, 0 };  // 120-2
+    map[4078][1] = { -1, 0, 1, 1, -1, 0, 1, 1, 1, 1, 1, 0 };   // 120-3
+    //--------------------------------------------------------------------
+    // Case 7 with # Voxel-configurations = 2:
+    map[4095][0] = { 0, 1, 2, 3, 0, 1, 3, 2, 0, 2, 3, 1 }; // 105
+    map[4095][1] = { 0, 1, 2, 3, 1, 0, 2, 3, 2, 0, 1, 3 }; // 150
+    return map;
+  }
+  template <uint8_t QuadId>
+  static int8_t GetNonManiFoldPointIndex(EdgeCaseType edgeCase, bool s0IsBackground)
+  {
+    static_assert(QuadId < 12, "QuadId must be between 0 and 11 (inclusive)");
+    static constexpr auto eToNMDPmap = SurfaceNets::EdgeCaseToNonManifoldPointIndicesMap();
+    return eToNMDPmap[edgeCase][s0IsBackground][QuadId];
+  }
+
+  /**
+   * Given a non-manifold edge case, and whether s0 is background, return the corresponding manifold
+   * sub edge cases.
+   *
+   * For each non-manifold edge case, the function generates all possible sub edge cases
+   * needed to cover the groups of duplicate points. Each sub-case is represented as a bitset
+   * where bits set to 1 indicate the points belonging to that group.
+   *
+   * The sub-cases are computed by analyzing the point indices of the non-manifold edge case.
+   * The number of sub-cases for a given edge case is determined by the number of duplicate points
+   * which represents the number of unique groups. For each group, a bitset is generated with 1s at
+   * the indices corresponding to points in that group, and 0s elsewhere. For manifold cases
+   * (i.e., no duplicate points), the sub-case is simply the edge case itself.
+   *
+   * The mapping also takes into account whether the first point (s0) is part of the background
+   * or not. Some edge cases can yield two distinct manifold configurations depending on the
+   * background state of s0.
+   *
+   * The resulting table is a constexpr array of shape [4096][2][5]:
+   * - 4096: total number of possible non-manifold edge cases
+   * - 2: background state of s0 (false/true)
+   * - 4: maximum number of sub-cases needed to cover all duplicate points in any edge case
+   *
+   * This precomputed mapping allows efficient stencil generation for manifold processing
+   * without evaluating duplicate point groups at runtime.
+   */
+  static constexpr std::array<std::array<std::array<EdgeCaseType, 4>, 2>, 4096>
+  EdgeCaseToManifoldSubEdgeCasesMap()
+  {
+    std::array<std::array<std::array<EdgeCaseType, 4>, 2>, 4096> map{};
+    // initialize assuming all edge cases are manifold manifold
+    for (EdgeCaseType edgeCase = 0; edgeCase < 4095; ++edgeCase)
+    {
+      // manifold case, the sub edge case is the edge case itself
+      map[edgeCase][0] = map[edgeCase][1] = { edgeCase, 0, 0, 0 };
+    }
+    // --------------------------------------------------------------------
+    // Case 1 with # Voxel-configurations = 4:
+    map[2457][0] = map[2457][1] = { 273, 2184, 0, 0 }; // 129
+    map[1641][0] = map[1641][1] = { 545, 1096, 0, 0 }; // 66
+    map[1686][0] = map[1686][1] = { 1042, 644, 0, 0 }; // 36
+    map[2406][0] = map[2406][1] = { 2082, 324, 0, 0 }; // 24
+    //--------------------------------------------------------------------
+    // Case 2 with # Voxel-configurations = 16:
+    map[2355][0] = map[2355][1] = { 273, 2082, 0, 0 };  // 9
+    map[917][0] = map[917][1] = { 273, 644, 0, 0 };     // 33
+    map[1369][0] = map[1369][1] = { 273, 1096, 0, 0 };  // 65
+    map[1587][0] = map[1587][1] = { 545, 1042, 0, 0 };  // 6
+    map[869][0] = map[869][1] = { 545, 324, 0, 0 };     // 18
+    map[2729][0] = map[2729][1] = { 545, 2184, 0, 0 };  // 130
+    map[1366][0] = map[1366][1] = { 1042, 324, 0, 0 };  // 20
+    map[3226][0] = map[3226][1] = { 1042, 2184, 0, 0 }; // 132
+    map[2726][0] = map[2726][1] = { 2082, 644, 0, 0 };  // 40
+    map[3178][0] = map[3178][1] = { 2082, 1096, 0, 0 }; // 72
+    map[2508][0] = map[2508][1] = { 324, 2184, 0, 0 };  // 144
+    map[1740][0] = map[1740][1] = { 644, 1096, 0, 0 };  // 96
+    //--------------------------------------------------------------------
+    // Case 3 with # Voxel-configurations = 64:
+    map[1912][0] = map[1912][1] = { 816, 1096, 0, 0 };  // 67-0
+    map[1913][0] = map[1913][1] = { 817, 1096, 0, 0 };  // 67-1
+    map[3000][0] = map[3000][1] = { 816, 2184, 0, 0 };  // 131-0
+    map[3001][0] = map[3001][1] = { 817, 2184, 0, 0 };  // 131-1
+    map[1927][0] = map[1927][1] = { 1283, 644, 0, 0 };  // 37-0
+    map[1943][0] = map[1943][1] = { 1299, 644, 0, 0 };  // 37-1
+    map[3467][0] = map[3467][1] = { 1283, 2184, 0, 0 }; // 133-0
+    map[3483][0] = map[3483][1] = { 1299, 2184, 0, 0 }; // 133-1
+    map[2167][0] = map[2167][1] = { 85, 2082, 0, 0 };   // 25-0
+    map[2423][0] = map[2423][1] = { 341, 2082, 0, 0 };  // 25-1
+    map[443][0] = map[443][1] = { 273, 170, 0, 0 };     // 137-0
+    map[2491][0] = map[2491][1] = { 273, 2218, 0, 0 };  // 137-1
+    map[2269][0] = map[2269][1] = { 85, 2184, 0, 0 };   // 145-0
+    map[2525][0] = map[2525][1] = { 341, 2184, 0, 0 };  // 145-1
+    map[2845][0] = map[2845][1] = { 273, 2572, 0, 0 };  // 161-0
+    map[2973][0] = map[2973][1] = { 273, 2700, 0, 0 };  // 161-1
+    map[3537][0] = map[3537][1] = { 273, 3264, 0, 0 };  // 193-0
+    map[3545][0] = map[3545][1] = { 273, 3272, 0, 0 };  // 193-1
+    map[1207][0] = map[1207][1] = { 165, 1042, 0, 0 };  // 38-0
+    map[1719][0] = map[1719][1] = { 677, 1042, 0, 0 };  // 38-1
+    map[635][0] = map[635][1] = { 545, 90, 0, 0 };      // 70-0
+    map[1659][0] = map[1659][1] = { 545, 1114, 0, 0 };  // 70-1
+    map[2887][0] = map[2887][1] = { 2563, 324, 0, 0 };  // 26-0
+    map[2919][0] = map[2919][1] = { 2595, 324, 0, 0 };  // 26-1
+    map[3659][0] = map[3659][1] = { 2563, 1096, 0, 0 }; // 74-0
+    map[3691][0] = map[3691][1] = { 2595, 1096, 0, 0 }; // 74-1
+    map[1837][0] = map[1837][1] = { 545, 1292, 0, 0 };  // 82-0
+    map[1901][0] = map[1901][1] = { 545, 1356, 0, 0 };  // 82-1
+    map[1261][0] = map[1261][1] = { 165, 1096, 0, 0 };  // 98-0
+    map[1773][0] = map[1773][1] = { 677, 1096, 0, 0 };  // 98-1
+    map[3809][0] = map[3809][1] = { 545, 3264, 0, 0 };  // 194-0
+    map[3817][0] = map[3817][1] = { 545, 3272, 0, 0 };  // 194-1
+    map[3444][0] = map[3444][1] = { 3120, 324, 0, 0 };  // 28-0
+    map[3446][0] = map[3446][1] = { 3122, 324, 0, 0 };  // 28-1
+    map[3764][0] = map[3764][1] = { 3120, 644, 0, 0 };  // 44-0
+    map[3766][0] = map[3766][1] = { 3122, 644, 0, 0 };  // 44-1
+    map[2002][0] = map[2002][1] = { 1042, 960, 0, 0 };  // 52-0
+    map[2006][0] = map[2006][1] = { 1042, 964, 0, 0 };  // 52-1
+    map[734][0] = map[734][1] = { 90, 644, 0, 0 };      // 100-0
+    map[1758][0] = map[1758][1] = { 1114, 644, 0, 0 };  // 100-1
+    map[3614][0] = map[3614][1] = { 1042, 2572, 0, 0 }; // 164-0
+    map[3742][0] = map[3742][1] = { 1042, 2700, 0, 0 }; // 164-1
+    map[3042][0] = map[3042][1] = { 2082, 960, 0, 0 };  // 56-0
+    map[3046][0] = map[3046][1] = { 2082, 964, 0, 0 };  // 56-1
+    map[3374][0] = map[3374][1] = { 2082, 1292, 0, 0 }; // 88-0
+    map[3438][0] = map[3438][1] = { 2082, 1356, 0, 0 }; // 88-1
+    map[494][0] = map[494][1] = { 170, 324, 0, 0 };     // 152-0
+    map[2542][0] = map[2542][1] = { 2218, 324, 0, 0 };  // 152-1
+    //--------------------------------------------------------------------
+    // Case 4 with # Voxel-configurations = 128:
+    map[2999][0] = map[2999][1] = { 273, 2082, 644, 0 };  // 41
+    map[3451][0] = map[3451][1] = { 273, 2082, 1096, 0 }; // 73
+    map[2013][0] = map[2013][1] = { 273, 644, 1096, 0 };  // 97
+    map[1911][0] = map[1911][1] = { 545, 1042, 324, 0 };  // 22
+    map[3771][0] = map[3771][1] = { 545, 1042, 2184, 0 }; // 134
+    map[3053][0] = map[3053][1] = { 545, 324, 2184, 0 };  // 146
+    map[3550][0] = map[3550][1] = { 1042, 324, 2184, 0 }; // 148
+    map[3822][0] = map[3822][1] = { 2082, 644, 1096, 0 }; // 104
+    //--------------------------------------------------------------------
+    // Case 5 with # Voxel-configurations = 512:
+    map[4080][0] = { 816, 3264, 0, 0 };  // 195-0
+    map[4081][0] = { 817, 3264, 0, 0 };  // 195-1
+    map[4088][0] = { 816, 3272, 0, 0 };  // 195-2
+    map[4089][0] = { 817, 3272, 0, 0 };  // 195-3
+    map[3855][0] = { 1283, 2572, 0, 0 }; // 165-0
+    map[3871][0] = { 1299, 2572, 0, 0 }; // 165-1
+    map[3983][0] = { 1283, 2700, 0, 0 }; // 165-2
+    map[3999][0] = { 1299, 2700, 0, 0 }; // 165-3
+    map[255][0] = { 85, 170, 0, 0 };     // 153-0
+    map[511][0] = { 341, 170, 0, 0 };    // 153-1
+    map[2303][0] = { 85, 2218, 0, 0 };   // 153-2
+    map[2559][0] = { 341, 2218, 0, 0 };  // 153-3
+    map[255][1] = { 165, 90, 0, 0 };     // 102-0
+    map[767][1] = { 677, 90, 0, 0 };     // 102-1
+    map[1279][1] = { 165, 1114, 0, 0 };  // 102-2
+    map[1791][1] = { 677, 1114, 0, 0 };  // 102-3
+    map[3855][1] = { 2563, 1292, 0, 0 }; // 90-0
+    map[3887][1] = { 2595, 1292, 0, 0 }; // 90-1
+    map[3919][1] = { 2563, 1356, 0, 0 }; // 90-2
+    map[3951][1] = { 2595, 1356, 0, 0 }; // 90-3
+    map[4080][1] = { 3120, 960, 0, 0 };  // 60-0
+    map[4082][1] = { 3122, 960, 0, 0 };  // 60-1
+    map[4084][1] = { 3120, 964, 0, 0 };  // 60-2
+    map[4086][1] = { 3122, 964, 0, 0 };  // 60-3
+    //--------------------------------------------------------------------
+    // Case 6 with # Voxel-configurations = 24:
+    map[4010][0] = { 1826, 2184, 0, 0 }; // 135-0
+    map[4011][0] = { 1827, 2184, 0, 0 }; // 135-1
+    map[4026][0] = { 1842, 2184, 0, 0 }; // 135-2
+    map[4027][0] = { 1843, 2184, 0, 0 }; // 135-3
+    map[3930][0] = { 2834, 1096, 0, 0 }; // 75-0
+    map[3931][0] = { 2835, 1096, 0, 0 }; // 75-1
+    map[3962][0] = { 2866, 1096, 0, 0 }; // 75-2
+    map[3963][0] = { 2867, 1096, 0, 0 }; // 75-3
+    map[2812][0] = { 628, 2184, 0, 0 };  // 147-0
+    map[2813][0] = { 629, 2184, 0, 0 };  // 147-1
+    map[3068][0] = { 884, 2184, 0, 0 };  // 147-2
+    map[3069][0] = { 885, 2184, 0, 0 };  // 147-3
+    map[1532][0] = { 436, 1096, 0, 0 };  // 99-0
+    map[1533][0] = { 437, 1096, 0, 0 };  // 99-1
+    map[2044][0] = { 948, 1096, 0, 0 };  // 99-2
+    map[2045][0] = { 949, 1096, 0, 0 };  // 99-3
+    map[4005][0] = { 3361, 644, 0, 0 };  // 45-0
+    map[4007][0] = { 3363, 644, 0, 0 };  // 45-1
+    map[4021][0] = { 3377, 644, 0, 0 };  // 45-2
+    map[4023][0] = { 3379, 644, 0, 0 };  // 45-3
+    map[3279][0] = { 1095, 2184, 0, 0 }; // 149-0
+    map[3295][0] = { 1111, 2184, 0, 0 }; // 149-1
+    map[3535][0] = { 1351, 2184, 0, 0 }; // 149-2
+    map[3551][0] = { 1367, 2184, 0, 0 }; // 149-3
+    map[975][0] = { 331, 644, 0, 0 };    // 101-0
+    map[991][0] = { 347, 644, 0, 0 };    // 101-1
+    map[1999][0] = { 1355, 644, 0, 0 };  // 101-2
+    map[2015][0] = { 1371, 644, 0, 0 };  // 101-3
+    map[2803][0] = { 721, 2082, 0, 0 };  // 57-0
+    map[2807][0] = { 725, 2082, 0, 0 };  // 57-1
+    map[3059][0] = { 977, 2082, 0, 0 };  // 57-2
+    map[3063][0] = { 981, 2082, 0, 0 };  // 57-3
+    map[3135][0] = { 1053, 2082, 0, 0 }; // 89-0
+    map[3199][0] = { 1117, 2082, 0, 0 }; // 89-1
+    map[3391][0] = { 1309, 2082, 0, 0 }; // 89-2
+    map[3455][0] = { 1373, 2082, 0, 0 }; // 89-3
+    map[831][0] = { 273, 558, 0, 0 };    // 169-0
+    map[959][0] = { 273, 686, 0, 0 };    // 169-1
+    map[2879][0] = { 273, 2606, 0, 0 };  // 169-2
+    map[3007][0] = { 273, 2734, 0, 0 };  // 169-3
+    map[1523][0] = { 273, 1250, 0, 0 };  // 201-0
+    map[1531][0] = { 273, 1258, 0, 0 };  // 201-1
+    map[3571][0] = { 273, 3298, 0, 0 };  // 201-2
+    map[3579][0] = { 273, 3306, 0, 0 };  // 201-3
+    map[3925][0] = { 273, 3652, 0, 0 };  // 225-0
+    map[3933][0] = { 273, 3660, 0, 0 };  // 225-1
+    map[4053][0] = { 273, 3780, 0, 0 };  // 225-2
+    map[4061][0] = { 273, 3788, 0, 0 };  // 225-3
+    map[3925][1] = { 3601, 324, 0, 0 };  // 30-0
+    map[3927][1] = { 3603, 324, 0, 0 };  // 30-1
+    map[3957][1] = { 3633, 324, 0, 0 };  // 30-2
+    map[3959][1] = { 3635, 324, 0, 0 };  // 30-3
+    map[1523][1] = { 481, 1042, 0, 0 };  // 54-0
+    map[1527][1] = { 485, 1042, 0, 0 };  // 54-1
+    map[2035][1] = { 993, 1042, 0, 0 };  // 54-2
+    map[2039][1] = { 997, 1042, 0, 0 };  // 54-3
+    map[831][1] = { 545, 286, 0, 0 };    // 86-0
+    map[895][1] = { 545, 350, 0, 0 };    // 86-1
+    map[1855][1] = { 545, 1310, 0, 0 };  // 86-2
+    map[1919][1] = { 545, 1374, 0, 0 };  // 86-3
+    map[3135][1] = { 2093, 1042, 0, 0 }; // 166-0
+    map[3263][1] = { 2221, 1042, 0, 0 }; // 166-1
+    map[3647][1] = { 2605, 1042, 0, 0 }; // 166-2
+    map[3775][1] = { 2733, 1042, 0, 0 }; // 166-3
+    map[2803][1] = { 545, 2258, 0, 0 };  // 198-0
+    map[2811][1] = { 545, 2266, 0, 0 };  // 198-1
+    map[3827][1] = { 545, 3282, 0, 0 };  // 198-2
+    map[3835][1] = { 545, 3290, 0, 0 };  // 198-3
+    map[975][1] = { 651, 324, 0, 0 };    // 154-0
+    map[1007][1] = { 683, 324, 0, 0 };   // 154-1
+    map[3023][1] = { 2699, 324, 0, 0 };  // 154-2
+    map[3055][1] = { 2731, 324, 0, 0 };  // 154-3
+    map[3279][1] = { 2183, 1096, 0, 0 }; // 106-0
+    map[3311][1] = { 2215, 1096, 0, 0 }; // 106-1
+    map[3791][1] = { 2695, 1096, 0, 0 }; // 106-2
+    map[3823][1] = { 2727, 1096, 0, 0 }; // 106-3
+    map[4005][1] = { 545, 3460, 0, 0 };  // 210-0
+    map[4013][1] = { 545, 3468, 0, 0 };  // 210-1
+    map[4069][1] = { 545, 3524, 0, 0 };  // 210-2
+    map[4077][1] = { 545, 3532, 0, 0 };  // 210-3
+    map[1532][1] = { 1208, 324, 0, 0 };  // 156-0
+    map[1534][1] = { 1210, 324, 0, 0 };  // 156-1
+    map[3580][1] = { 3256, 324, 0, 0 };  // 156-2
+    map[3582][1] = { 3258, 324, 0, 0 };  // 156-3
+    map[2812][1] = { 2168, 644, 0, 0 };  // 108-0
+    map[2814][1] = { 2170, 644, 0, 0 };  // 108-1
+    map[3836][1] = { 3192, 644, 0, 0 };  // 108-2
+    map[3838][1] = { 3194, 644, 0, 0 };  // 108-3
+    map[3930][1] = { 1042, 2888, 0, 0 }; // 180-0
+    map[3934][1] = { 1042, 2892, 0, 0 }; // 180-1
+    map[4058][1] = { 1042, 3016, 0, 0 }; // 180-2
+    map[4062][1] = { 1042, 3020, 0, 0 }; // 180-3
+    map[4010][1] = { 2082, 1928, 0, 0 }; // 120-0
+    map[4014][1] = { 2082, 1932, 0, 0 }; // 120-1
+    map[4074][1] = { 2082, 1992, 0, 0 }; // 120-2
+    map[4078][1] = { 2082, 1996, 0, 0 }; // 120-3
+    //--------------------------------------------------------------------
+    // Case 7 with # Voxel-configurations = 2:
+    map[4095][0] = { 273, 2082, 644, 1096 }; // 105
+    map[4095][1] = { 545, 1042, 324, 2184 }; // 150
+
+    return map;
+  }
+  static std::array<EdgeCaseType, 4> GetManifoldSubEdgeCases(
+    EdgeCaseType edgeCase, bool s0IsBackground)
+  {
+    static constexpr auto eToMSEmap = SurfaceNets::EdgeCaseToManifoldSubEdgeCasesMap();
+    return eToMSEmap[edgeCase][s0IsBackground];
+  }
+  static uint8_t GetNumberOfManifoldSubEdgeCases(ManifoldPointCaseType manifoldPointCase)
+  {
+    static constexpr uint8_t pointsPerManifoldPointCase[8] = { 1, 2, 2, 2, 3, 2, 2, 4 };
+    return pointsPerManifoldPointCase[manifoldPointCase];
+  }
+
   // Obtain information indicating whether quad polygons are to be generated
   // from the triad specified.  A triad may produce up to three quad polygons
   // corresponding to the lower left corner of a voxel. One is an x-y quad; an
@@ -417,6 +1269,21 @@ struct SurfaceNets
   {
     return SurfaceNets::StencilFaceCases[this->StencilTable[edgeCase]][0];
   }
+  unsigned char GetNumberOfStencilEdges(
+    EdgeCaseType edgeCase, ManifoldPointCaseType manifoldPointCase)
+  {
+    const uint8_t numManifoldSubEdgeCases =
+      SurfaceNets::GetNumberOfManifoldSubEdgeCases(manifoldPointCase);
+    auto manifoldEdgeCases = SurfaceNets::GetManifoldSubEdgeCases(
+      edgeCase, false /*mirror cases would generate the same number of faces*/);
+    // Start with creating an anchor stencil for non-manifold points, if needed.
+    unsigned char totalEdges = numManifoldSubEdgeCases != 1;
+    for (uint8_t j = 0; j < numManifoldSubEdgeCases; ++j)
+    {
+      totalEdges += this->GetNumberOfStencilEdges(manifoldEdgeCases[j]);
+    }
+    return totalEdges;
+  }
   const unsigned char* GetStencilEdges(EdgeCaseType edgeCase)
   {
     return SurfaceNets::StencilFaceCases[this->StencilTable[edgeCase]];
@@ -428,6 +1295,15 @@ struct SurfaceNets
   static bool ProducesPoint(TriadType triad)
   {
     return (triad & TriadClassification::ProducePoint) > 0;
+  }
+  static ManifoldPointCaseType ExtractManifoldPointCase(TriadType triad) { return triad >> 5; }
+  static uint8_t ExtractNumberOfPoints(TriadType triad)
+  {
+    return SurfaceNets::GetNumberOfPoints(SurfaceNets::ExtractManifoldPointCase(triad));
+  }
+  static uint8_t ExtractNumberOfProducedPoints(TriadType triad)
+  {
+    return SurfaceNets::ProducesPoint(triad) * SurfaceNets::ExtractNumberOfPoints(triad);
   }
 
   // Input and output data.
@@ -682,34 +1558,34 @@ struct SurfaceNets
   void AdvanceRowIterator(vtkIdType i, std::array<TriadType*, 9>& triadPtrs,
     std::array<vtkIdType, 9>& pointIds, const TrimmedEdgesCaseType& trimmedEdgesCase)
   {
-    pointIds[4] += SurfaceNets::ProducesPoint(triadPtrs[4][i]);
-    pointIds[5] += SurfaceNets::ProducesPoint(triadPtrs[5][i]);
-    pointIds[7] += SurfaceNets::ProducesPoint(triadPtrs[7][i]);
-    pointIds[8] += SurfaceNets::ProducesPoint(triadPtrs[8][i]);
+    pointIds[4] += SurfaceNets::ExtractNumberOfProducedPoints(triadPtrs[4][i]);
+    pointIds[5] += SurfaceNets::ExtractNumberOfProducedPoints(triadPtrs[5][i]);
+    pointIds[7] += SurfaceNets::ExtractNumberOfProducedPoints(triadPtrs[7][i]);
+    pointIds[8] += SurfaceNets::ExtractNumberOfProducedPoints(triadPtrs[8][i]);
     switch (trimmedEdgesCase)
     {
       case 1: // if not on -y boundary
       {
         // do the checks only for 3 and 6 ids
-        pointIds[3] += SurfaceNets::ProducesPoint(triadPtrs[3][i]);
-        pointIds[6] += SurfaceNets::ProducesPoint(triadPtrs[6][i]);
+        pointIds[3] += SurfaceNets::ExtractNumberOfProducedPoints(triadPtrs[3][i]);
+        pointIds[6] += SurfaceNets::ExtractNumberOfProducedPoints(triadPtrs[6][i]);
         break;
       }
       case 2: // if not on -z boundary
       {
         // do the checks only for 1 and 2 ids
-        pointIds[1] += SurfaceNets::ProducesPoint(triadPtrs[1][i]);
-        pointIds[2] += SurfaceNets::ProducesPoint(triadPtrs[2][i]);
+        pointIds[1] += SurfaceNets::ExtractNumberOfProducedPoints(triadPtrs[1][i]);
+        pointIds[2] += SurfaceNets::ExtractNumberOfProducedPoints(triadPtrs[2][i]);
         break;
       }
       case 3: // if not on -y boundary and not on -z boundary
       {
         // do the checks for 0, 1, 2, 3, 6 ids
-        pointIds[0] += SurfaceNets::ProducesPoint(triadPtrs[0][i]);
-        pointIds[1] += SurfaceNets::ProducesPoint(triadPtrs[1][i]);
-        pointIds[2] += SurfaceNets::ProducesPoint(triadPtrs[2][i]);
-        pointIds[3] += SurfaceNets::ProducesPoint(triadPtrs[3][i]);
-        pointIds[6] += SurfaceNets::ProducesPoint(triadPtrs[6][i]);
+        pointIds[0] += SurfaceNets::ExtractNumberOfProducedPoints(triadPtrs[0][i]);
+        pointIds[1] += SurfaceNets::ExtractNumberOfProducedPoints(triadPtrs[1][i]);
+        pointIds[2] += SurfaceNets::ExtractNumberOfProducedPoints(triadPtrs[2][i]);
+        pointIds[3] += SurfaceNets::ExtractNumberOfProducedPoints(triadPtrs[3][i]);
+        pointIds[6] += SurfaceNets::ExtractNumberOfProducedPoints(triadPtrs[6][i]);
         break;
       }
       case 0:
@@ -741,7 +1617,8 @@ struct SurfaceNets
   {
     template <typename CellStateT>
     void operator()(CellStateT& state, vtkIdType i, vtkIdType row, vtkIdType slice,
-      SurfaceNets* snet, TriadType triad, std::array<vtkIdType, 9>& pointIds, vtkIdType& quadId)
+      SurfaceNets* snet, EdgeCaseType edgeCase, const std::array<TriadType*, 9>& triadPtrs,
+      std::array<vtkIdType, 9>& pointIds, vtkIdType& quadId)
     {
       using ValueType = typename CellStateT::ValueType;
 
@@ -751,17 +1628,38 @@ struct SurfaceNets
       // Prepare to write scalar data. s0 is the triad origin.
       const T backgroundLabel = snet->BackgroundLabel;
       const T s0Origin = snet->GetVoxelForTriad(i, row, slice);
+      const bool s0IsBackground = s0Origin == backgroundLabel;
+      const TriadType& triad = triadPtrs[4][i];
 
+      const uint8_t numPoints4 = SurfaceNets::ExtractNumberOfPoints(triadPtrs[4][i]);
       if (SurfaceNets::GenerateXYQuad(triad))
       {
-        const vtkIdType& c0 = pointIds[4];
-        vtkIdType c1 = pointIds[4] - 1;
-        const vtkIdType c2 = pointIds[3] - 1;
-        vtkIdType c3 = pointIds[3];
+        const uint8_t numPoints4_1 = SurfaceNets::ExtractNumberOfPoints(triadPtrs[4][i - 1]);
+        const uint8_t numPoints3_1 = SurfaceNets::ExtractNumberOfPoints(triadPtrs[3][i - 1]);
+        const uint8_t numPoints3 = SurfaceNets::ExtractNumberOfPoints(triadPtrs[3][i]);
+        // (i, row, slice)
+        const vtkIdType c0 = numPoints4 == 1
+          ? pointIds[4]
+          : pointIds[4] + SurfaceNets::GetNonManiFoldPointIndex<8>(edgeCase, s0IsBackground);
+        // (i - 1, row, slice)
+        vtkIdType c1 = numPoints4_1 == 1 ? pointIds[4] - 1
+                                         : pointIds[4] - numPoints4_1 +
+            SurfaceNets::GetNonManiFoldPointIndex<9>(snet->GetEdgeCase(triadPtrs[4] + i - 1),
+              snet->GetVoxelForTriad(i - 1, row, slice) == backgroundLabel);
+        // (i - 1, row - 1, slice);
+        const vtkIdType c2 = numPoints3_1 == 1 ? pointIds[3] - 1
+                                               : pointIds[3] - numPoints3_1 +
+            SurfaceNets::GetNonManiFoldPointIndex<11>(snet->GetEdgeCase(triadPtrs[3] + i - 1),
+              snet->GetVoxelForTriad(i - 1, row - 1, slice) == backgroundLabel);
+        // (i, row - 1, slice)
+        vtkIdType c3 = numPoints3 == 1 ? pointIds[3]
+                                       : pointIds[3] +
+            SurfaceNets::GetNonManiFoldPointIndex<10>(snet->GetEdgeCase(triadPtrs[3] + i),
+              snet->GetVoxelForTriad(i, row - 1, slice) == backgroundLabel);
 
         T s0 = s0Origin;
         T s1 = snet->GetVoxelForTriad(i, row, slice + 1);
-        if (s0 == backgroundLabel || (s1 != backgroundLabel && s0 > s1))
+        if (s0IsBackground || (s1 != backgroundLabel && s0 > s1))
         {
           std::swap(s0, s1);
           std::swap(c1, c3);
@@ -778,14 +1676,32 @@ struct SurfaceNets
 
       if (SurfaceNets::GenerateXZQuad(triad))
       {
-        const vtkIdType& c0 = pointIds[4];
-        vtkIdType c1 = pointIds[1];
-        const vtkIdType c2 = pointIds[1] - 1;
-        vtkIdType c3 = pointIds[4] - 1;
+        const uint8_t numPoints1 = SurfaceNets::ExtractNumberOfPoints(triadPtrs[1][i]);
+        const uint8_t numPoints1_1 = SurfaceNets::ExtractNumberOfPoints(triadPtrs[1][i - 1]);
+        const uint8_t numPoints4_1 = SurfaceNets::ExtractNumberOfPoints(triadPtrs[4][i - 1]);
+        // (i, row, slice)
+        const vtkIdType& c0 = numPoints4 == 1
+          ? pointIds[4]
+          : pointIds[4] + SurfaceNets::GetNonManiFoldPointIndex<4>(edgeCase, s0IsBackground);
+        // (i, row, slice - 1)
+        vtkIdType c1 = numPoints1 == 1 ? pointIds[1]
+                                       : pointIds[1] +
+            SurfaceNets::GetNonManiFoldPointIndex<6>(snet->GetEdgeCase(triadPtrs[1] + i),
+              snet->GetVoxelForTriad(i, row, slice - 1) == backgroundLabel);
+        // (i - 1, row, slice - 1)
+        const vtkIdType c2 = numPoints1_1 == 1 ? pointIds[1] - 1
+                                               : pointIds[1] - numPoints1_1 +
+            SurfaceNets::GetNonManiFoldPointIndex<7>(snet->GetEdgeCase(triadPtrs[1] + i - 1),
+              snet->GetVoxelForTriad(i - 1, row, slice - 1) == backgroundLabel);
+        // (i - 1, row, slice)
+        vtkIdType c3 = numPoints4_1 == 1 ? pointIds[4] - 1
+                                         : pointIds[4] - numPoints4_1 +
+            SurfaceNets::GetNonManiFoldPointIndex<5>(snet->GetEdgeCase(triadPtrs[4] + i - 1),
+              snet->GetVoxelForTriad(i - 1, row, slice) == backgroundLabel);
 
         T s0 = s0Origin;
         T s1 = snet->GetVoxelForTriad(i, row + 1, slice);
-        if (s0 == backgroundLabel || (s1 != backgroundLabel && s0 > s1))
+        if (s0IsBackground || (s1 != backgroundLabel && s0 > s1))
         {
           std::swap(s0, s1);
           std::swap(c1, c3);
@@ -802,14 +1718,32 @@ struct SurfaceNets
 
       if (SurfaceNets::GenerateYZQuad(triad))
       {
-        const vtkIdType& c0 = pointIds[4];
-        vtkIdType c1 = pointIds[3];
-        const vtkIdType c2 = pointIds[0];
-        vtkIdType c3 = pointIds[1];
+        const uint8_t numPoints3 = SurfaceNets::ExtractNumberOfPoints(triadPtrs[3][i]);
+        const uint8_t numPoints0 = SurfaceNets::ExtractNumberOfPoints(triadPtrs[0][i]);
+        const uint8_t numPoints1 = SurfaceNets::ExtractNumberOfPoints(triadPtrs[1][i]);
+        // (i, row, slice)
+        const vtkIdType c0 = numPoints4 == 1
+          ? pointIds[4]
+          : pointIds[4] + SurfaceNets::GetNonManiFoldPointIndex<0>(edgeCase, s0IsBackground);
+        // (i, row - 1, slice)
+        vtkIdType c1 = numPoints3 == 1 ? pointIds[3]
+                                       : pointIds[3] +
+            SurfaceNets::GetNonManiFoldPointIndex<1>(snet->GetEdgeCase(triadPtrs[3] + i),
+              snet->GetVoxelForTriad(i, row - 1, slice) == backgroundLabel);
+        // (i, row - 1, slice - 1)
+        const vtkIdType c2 = numPoints0 == 1 ? pointIds[0]
+                                             : pointIds[0] +
+            SurfaceNets::GetNonManiFoldPointIndex<3>(snet->GetEdgeCase(triadPtrs[0] + i),
+              snet->GetVoxelForTriad(i, row - 1, slice - 1) == backgroundLabel);
+        // (i, row, slice - 1)
+        vtkIdType c3 = numPoints1 == 1 ? pointIds[1]
+                                       : pointIds[1] +
+            SurfaceNets::GetNonManiFoldPointIndex<2>(snet->GetEdgeCase(triadPtrs[1] + i),
+              snet->GetVoxelForTriad(i, row, slice - 1) == backgroundLabel);
 
         T s0 = s0Origin;
         T s1 = snet->GetVoxelForTriad(i + 1, row, slice);
-        if (s0 == backgroundLabel || (s1 != backgroundLabel && s0 > s1))
+        if (s0IsBackground || (s1 != backgroundLabel && s0 > s1))
         {
           std::swap(s0, s1);
           std::swap(c1, c3);
@@ -825,7 +1759,7 @@ struct SurfaceNets
       }
 
     } // operator()
-  };  // GenerateQuadsImpl
+  }; // GenerateQuadsImpl
 
   // Finalize the quads array: after all the quads are inserted,
   // the last offset has to be added to complete the offsets array.
@@ -844,11 +1778,13 @@ struct SurfaceNets
   struct GenerateStencilImpl
   {
     template <typename CellStateT>
-    void operator()(CellStateT& state, SurfaceNets* snet, EdgeCaseType edgeCase,
+    void operator()(CellStateT& state, vtkIdType i, vtkIdType row, vtkIdType slice,
+      SurfaceNets* snet, EdgeCaseType edgeCase, const std::array<TriadType*, 9>& triadPtrs,
       std::array<vtkIdType, 9>& pointIds, vtkIdType& sOffset)
     {
       // The point on which the stencil operates
       const vtkIdType& pointId = pointIds[4];
+      const TriadType& triad = triadPtrs[4][i];
 
       auto offsetIter = state.GetOffsets()->GetPointer(pointId);
       auto connIter = state.GetConnectivity()->GetPointer(sOffset);
@@ -856,57 +1792,77 @@ struct SurfaceNets
       // Create the stencil. Note that for stencils with just one connection
       // (e.g., on the boundary of the image), the stencil point is "locked"
       // in place to prevent any motion to avoid shrinkage etc.
-      const vtkIdType numEdges = snet->GetNumberOfStencilEdges(edgeCase);
-      *offsetIter = sOffset;
-      sOffset += numEdges;
-
-      if (numEdges == 1)
+      const ManifoldPointCaseType manifoldPointCase = SurfaceNets::GetManifoldPointCase(edgeCase);
+      const bool isStencilLocked = snet->GetNumberOfStencilEdges(edgeCase, manifoldPointCase) == 1;
+      if (isStencilLocked)
       {
+        *offsetIter = sOffset++;
         *connIter = pointId;
         return;
       }
 
-      // Create up to six stencil edges connecting the voxel edge face
-      // neighbors.
-      const unsigned char* stencilEdges = snet->GetStencilEdges(edgeCase);
+      const T backgroundLabel = snet->BackgroundLabel;
+      const T s0Origin = snet->GetVoxelForTriad(i, row, slice);
+      const bool s0IsBackground = s0Origin == backgroundLabel;
 
-      // -x face
-      if (stencilEdges[1])
+      const uint8_t numManifoldSubEdgeCases =
+        SurfaceNets::GetNumberOfManifoldSubEdgeCases(manifoldPointCase);
+      auto manifoldEdgeCases = SurfaceNets::GetManifoldSubEdgeCases(edgeCase, s0IsBackground);
+      for (int j = 0; j < numManifoldSubEdgeCases; ++j, ++offsetIter)
       {
-        *connIter++ = pointIds[4] - 1;
+        const auto& subEdgeCase = manifoldEdgeCases[j];
+        const unsigned char numEdges = snet->GetNumberOfStencilEdges(subEdgeCase);
+        *offsetIter = sOffset;
+        sOffset += numEdges;
+        // Create up to six stencil edges connecting the voxel edge face neighbors.
+        const unsigned char* stencilEdges = snet->GetStencilEdges(subEdgeCase);
+
+        // -x face
+        if (stencilEdges[1])
+        {
+          // Anchor stencil is always the last point id regardless of the numPoints in the triad.
+          *connIter++ = pointIds[4] - 1;
+        }
+        // +x face
+        if (stencilEdges[2])
+        {
+          const uint8_t numPoints4__1 = SurfaceNets::ExtractNumberOfPoints(triadPtrs[4][i + 1]);
+          *connIter++ = numPoints4__1 == 1 ? pointIds[4] + 1 : pointIds[4] + numPoints4__1 - 1;
+        }
+        // -y face
+        if (stencilEdges[3])
+        {
+          const uint8_t numPoints3 = SurfaceNets::ExtractNumberOfPoints(triadPtrs[3][i]);
+          *connIter++ = numPoints3 == 1 ? pointIds[3] : pointIds[3] + numPoints3 - 1;
+        }
+        // +y face
+        if (stencilEdges[4])
+        {
+          const uint8_t numPoints5 = SurfaceNets::ExtractNumberOfPoints(triadPtrs[5][i]);
+          *connIter++ = numPoints5 == 1 ? pointIds[5] : pointIds[5] + numPoints5 - 1;
+        }
+        // -z face
+        if (stencilEdges[5])
+        {
+          const uint8_t numPoints1 = SurfaceNets::ExtractNumberOfPoints(triadPtrs[1][i]);
+          *connIter++ = numPoints1 == 1 ? pointIds[1] : pointIds[1] + numPoints1 - 1;
+        }
+        // +z face
+        if (stencilEdges[6])
+        {
+          const uint8_t numPoints7 = SurfaceNets::ExtractNumberOfPoints(triadPtrs[7][i]);
+          *connIter++ = numPoints7 == 1 ? pointIds[7] : pointIds[7] + numPoints7 - 1;
+        }
       }
-
-      // +x face
-      if (stencilEdges[2])
+      if (numManifoldSubEdgeCases > 1)
       {
-        *connIter++ = pointIds[4] + 1;
-      }
-
-      // -y face
-      if (stencilEdges[3])
-      {
-        *connIter++ = pointIds[3];
-      }
-
-      // +y face
-      if (stencilEdges[4])
-      {
-        *connIter++ = pointIds[5];
-      }
-
-      // -z face
-      if (stencilEdges[5])
-      {
-        *connIter++ = pointIds[1];
-      }
-
-      // +z face
-      if (stencilEdges[6])
-      {
-        *connIter = pointIds[7];
+        // Create an anchor stencil edge to the point itself to "lock" it and prevent shrinkage.
+        const uint8_t numPoints4 = SurfaceNets::ExtractNumberOfPoints(triad);
+        *offsetIter = sOffset++;
+        *connIter++ = pointId + numPoints4 - 1;
       }
     } // operator()
-  };  // GenerateStencilImpl
+  }; // GenerateStencilImpl
 
   // Finalize the stencils (cell) array: after all the stencils are inserted,
   // the last offset has to be added to complete the internal offsets array.
@@ -962,7 +1918,6 @@ struct SurfaceNets
   // The fourth pass produces the output geometry (i.e., points) and topology
   // (quads and smoothing stencils). It processes an x-row of voxels.
   void GenerateOutput(vtkIdType row, vtkIdType slice); // PASS 4
-
 }; // SurfaceNets
 
 // Initialize the smoothing stencil cases. There are 64 possible stencil face
@@ -1177,7 +2132,7 @@ void SurfaceNets<T>::ClassifyXEdges(
     {
       rowTriadPtr[i] = triad;
     } // if contour interacts with this triad
-  }   // for all triad-x-edges along this image x-edge
+  } // for all triad-x-edges along this image x-edge
 
   // The beginning and ending of intersections [xMin, xMax) along the edge is used
   // for computational trimming.
@@ -1328,15 +2283,16 @@ void SurfaceNets<T>::ProduceVoxelCases(vtkIdType group, int whichEdge, vtkIdType
     const EdgeCaseType edgeCase = this->GetEdgeCase(triadPtr + i);
     if (edgeCase > 0) // then a point must be generated in this voxel
     {
-      // Set the bit indicating the triad's voxel cell will generate a point
-      triadPtr[i] |= TriadClassification::ProducePoint;
+      const ManifoldPointCaseType manifoldPointCase = SurfaceNets::GetManifoldPointCase(edgeCase);
+      // Set the bit indicating the triad's voxel cell will generate a point, and the manifold case
+      triadPtr[i] |= (TriadClassification::ProducePoint | manifoldPointCase << 5);
 
       // Update metadata for this volume edge
-      eMD.NumPoints++;                                                // number of points generated
-      eMD.NumQuads += SurfaceNets::GetNumberOfQuads(triadPtr[i]);     // number of quads
-      eMD.NumStencilEdges += this->GetNumberOfStencilEdges(edgeCase); // stencil edges
-    }                                                                 // if produces a point
-  }                                                                   // for all triads on this row
+      eMD.NumPoints += SurfaceNets::GetNumberOfPoints(manifoldPointCase);
+      eMD.NumQuads += SurfaceNets::GetNumberOfQuads(triadPtr[i]);
+      eMD.NumStencilEdges += this->GetNumberOfStencilEdges(edgeCase, manifoldPointCase);
+    } // if produces a point
+  } // for all triads on this row
 
   // Update the edge trim
   eMD.XMin = xMin;
@@ -1406,7 +2362,7 @@ void SurfaceNets<T>::ConfigureOutput(
       outputEMD.NumQuads += tempEMD.NumQuads;
       outputEMD.NumStencilEdges += tempEMD.NumStencilEdges;
     } // for rows in this slice
-  }   // for slices
+  } // for slices
 
   // Output can now be allocated.
   if (outputEMD.NumPoints > 0)
@@ -1496,20 +2452,26 @@ void SurfaceNets<T>::GenerateOutput(vtkIdType row, vtkIdType slice)
     if (SurfaceNets::ProducesPoint(triad))
     {
       // Output a point in the center of the voxel.
-      this->GeneratePoint(pointIds[4], i, row, slice);
+      const uint8_t numberOfPoints = SurfaceNets::ExtractNumberOfPoints(triad);
+      for (uint8_t j = 0; j < numberOfPoints; ++j)
+      {
+        this->GeneratePoint(pointIds[4] + j, i, row, slice);
+      }
 
+      const EdgeCaseType edgeCase = this->GetEdgeCase(triadPtr + i);
       // Produce quads if necessary.
       if (SurfaceNets::ProducesQuad(triad))
       {
-        this->NewQuads->Visit(GenerateQuadsImpl{}, i, row, slice, this, triad, pointIds, quadId);
+        this->NewQuads->Visit(
+          GenerateQuadsImpl{}, i, row, slice, this, edgeCase, triadPtrs, pointIds, quadId);
       }
 
       // If a point is generated, then smoothing stencils are required (i.e.,
       // stencils indicate how the generated point is connected to other
       // points). Up to six connections corresponding to six face neighbors
       // may be generated.
-      const EdgeCaseType edgeCase = this->GetEdgeCase(triadPtr + i);
-      this->NewStencils->Visit(GenerateStencilImpl{}, this, edgeCase, pointIds, sOffset);
+      this->NewStencils->Visit(
+        GenerateStencilImpl{}, i, row, slice, this, edgeCase, triadPtrs, pointIds, sOffset);
     } // if you need to generate a point
 
     // Need to increment the point ids.
@@ -1639,7 +2601,7 @@ struct NetsWorker
           {
             this->Algo->GenerateOutput(row, slice);
           } // for all rows in this slice
-        }   // if points are generated
+        } // if points are generated
         eMD0Ptr = eMD1Ptr;
         eMD1Ptr = eMD0Ptr + algo->TriadDims[Y];
       } // for all slices in this batch
@@ -2026,7 +2988,7 @@ struct CopyCellsImpl
     offsets[0] = static_cast<ValueType>(cellSize * cellId);
     std::copy_n(pts, cellSize, connectivity);
   } // operator()
-};  // CopyCellsImpl
+}; // CopyCellsImpl
 
 // Finalize the copying of cells. The last offset has to be added to complete
 // the offsets array.
@@ -2164,7 +3126,7 @@ struct SelectWorker
     output->GetCellData()->AddArray(outScalars);
 
   } // operator()
-};  // SelectWorker
+}; // SelectWorker
 
 } // anonymous namespace
 
@@ -2261,6 +3223,7 @@ double vtkSurfaceNets3D::GetSelectedLabel(vtkIdType ithLabel)
 int vtkSurfaceNets3D::RequestData(vtkInformation* vtkNotUsed(request),
   vtkInformationVector** inputVector, vtkInformationVector* outputVector)
 {
+  vtkSMPTools::SetBackend("SEQUENTIAL");
   vtkLog(TRACE, "Executing Surface Nets 3D");
 
   // Get the information objects

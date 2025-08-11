@@ -29,6 +29,7 @@ OPTIONAL_DEPENDS
   VTK::RenderingGridAxes
   VTK::RenderingImage
   VTK::RenderingLabel
+  VTK::RenderingLOD
   VTK::RenderingOpenGL2
   VTK::RenderingUI
   VTK::RenderingVolume

@@ -69,8 +69,10 @@ struct vtkObserverKey
 bool operator<(const vtkObserverKey& lhs, const vtkObserverKey& rhs)
 {
   if (lhs.Priority == rhs.Priority)
-    return lhs.Tag < rhs.Tag;
-  return lhs.Priority < rhs.Priority;
+  {
+    return lhs.Tag < rhs.Tag; // Earlier tags go first
+  }
+  return lhs.Priority > rhs.Priority; // Higher priorities go first
 }
 
 struct vtkObserver

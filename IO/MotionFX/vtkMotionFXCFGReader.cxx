@@ -23,6 +23,9 @@
 #include <vtksys/RegularExpression.hxx>
 #include <vtksys/SystemTools.hxx>
 
+#include <vtk_pegtl.h>
+#include VTK_PEGTL(pegtl / match.hpp)
+
 // Set to 1 to generate debugging trace if grammar match fails.
 #include "vtkMotionFXCFGGrammar.h" // grammar
 
@@ -1212,7 +1215,11 @@ bool PositionFileMotion::read_position_file(const std::string& rootDir) const
     }
     return true;
   }
+#if TAO_PEGTL_VERSION_MAJOR < 3
   catch (const tao::pegtl::input_error& e)
+#else
+  catch (const std::system_error& e)
+#endif
   {
     vtkGenericWarningMacro("PositionFileMotion::read_position_file failed: " << e.what());
   }
@@ -1231,7 +1238,11 @@ bool UniversalTransformMotion::read_universaltransform_file(const std::string& r
       in, numbers, this->transforms);
     return true;
   }
+#if TAO_PEGTL_VERSION_MAJOR < 3
   catch (const tao::pegtl::input_error& e)
+#else
+  catch (const std::system_error& e)
+#endif
   {
     vtkGenericWarningMacro(
       "UniversalTransformMotion::read_universaltransform_file failed: " << e.what());
@@ -1268,7 +1279,11 @@ public:
       if (getenv("MOTIONFX_DEBUG_GRAMMAR") != nullptr)
       {
         tao::pegtl::read_input<> in2(filename);
+#if TAO_PEGTL_VERSION_MAJOR < 3
         tao::pegtl::parse<MotionFX::CFG::Grammar, tao::pegtl::nothing, tao::pegtl::tracer>(in2);
+#else
+        tao::pegtl::complete_trace<MotionFX::CFG::Grammar>(in2);
+#endif
       }
       return false;
     }

@@ -8,11 +8,13 @@ readonly name="pegtl"
 readonly ownership="PEGTL Upstream <kwrobot@kitware.com>"
 readonly subtree="ThirdParty/$name/vtk$name"
 readonly repo="https://gitlab.kitware.com/third-party/pegtl.git"
-readonly tag="for/vtk-20201001-2.8.3"
+readonly tag="for/vtk-20250318-3.2.8"
 readonly paths="
 .gitattributes
 CMakeLists.vtk.txt
-include/
+include/tao/
+include/tao/pegtl/
+include/tao/pegtl/contrib
 LICENSE
 README.md
 README.kitware.md

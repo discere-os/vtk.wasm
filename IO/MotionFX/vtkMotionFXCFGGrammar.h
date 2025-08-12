@@ -11,7 +11,11 @@
 
 // for debugging
 // clang-format off
+#if TAO_PEGTL_VERSION_MAJOR < 3
 #include VTK_PEGTL(pegtl/contrib/tracer.hpp)
+#else
+#include VTK_PEGTL(pegtl/contrib/trace.hpp)
+#endif
 // clang-format on
 
 namespace MotionFX

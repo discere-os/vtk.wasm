@@ -156,6 +156,9 @@ public:
 protected:
   unsigned long NextTag;
   std::map<vtkObserverKey, vtkObserver> Observers;
+
+  // For fast RemoveObserver, GetCommand.
+  std::unordered_map<unsigned long, float> Priorities;
 };
 
 // ------------------------------------vtkObject----------------------
@@ -303,6 +306,7 @@ unsigned long vtkSubjectHelper::AddObserver(unsigned long event, vtkCommand* cmd
   const unsigned long tag = this->NextTag++;
   this->Observers.emplace_hint(
     this->Observers.end(), vtkObserverKey{ p, tag }, vtkObserver{ cmd, event });
+  this->Priorities.emplace(tag, p);
   this->ListModified.assign(this->ListModified.size(), true);
   return tag;
 }
@@ -310,22 +314,21 @@ unsigned long vtkSubjectHelper::AddObserver(unsigned long event, vtkCommand* cmd
 //------------------------------------------------------------------------------
 void vtkSubjectHelper::RemoveObserver(unsigned long tag)
 {
-  for (auto it = this->Observers.begin(); it != this->Observers.end();)
+  const auto it_p = this->Priorities.find(tag);
+  if (it_p == this->Priorities.end())
   {
-    auto& [key, obs] = *it;
-    if (key.Tag == tag)
-    {
-      // Note iterator is invalidated. There can only be one `tag`, so return
-      // early and discard invalid iterator.
-      this->Observers.erase(it);
-      this->ListModified.assign(this->ListModified.size(), true);
-      return;
-    }
-    else
-    {
-      ++it;
-    }
+    return;
   }
+  const auto p = it_p->second;
+  this->Priorities.erase(it_p);
+
+  const auto it = this->Observers.find(vtkObserverKey{ p, tag });
+  if (it == this->Observers.end())
+  {
+    return;
+  }
+  this->Observers.erase(it);
+  this->ListModified.assign(this->ListModified.size(), true);
 }
 
 //------------------------------------------------------------------------------
@@ -338,6 +341,7 @@ void vtkSubjectHelper::RemoveObservers(unsigned long event)
     auto& [key, obs] = *it;
     if (obs.Event == event)
     {
+      this->Priorities.erase(this->Priorities.find(key.Tag));
       it = this->Observers.erase(it);
       modified = true;
     }
@@ -363,6 +367,7 @@ void vtkSubjectHelper::RemoveObservers(unsigned long event, vtkCommand* cmd)
     auto& [key, obs] = *it;
     if (obs.Event == event && obs.Command == cmd)
     {
+      this->Priorities.erase(this->Priorities.find(key.Tag));
       it = this->Observers.erase(it);
       modified = true;
     }
@@ -386,6 +391,7 @@ void vtkSubjectHelper::RemoveAllObservers()
     return;
   }
 
+  this->Priorities.clear();
   this->Observers.clear();
   this->ListModified.assign(this->ListModified.size(), true);
 }
@@ -583,14 +589,20 @@ unsigned long vtkSubjectHelper::GetTag(vtkCommand* cmd)
 //------------------------------------------------------------------------------
 vtkCommand* vtkSubjectHelper::GetCommand(unsigned long tag)
 {
-  for (auto& [key, obs] : this->Observers)
+  const auto it_p = this->Priorities.find(tag);
+  if (it_p == this->Priorities.end())
   {
-    if (key.Tag == tag)
-    {
-      return obs.Command;
-    }
+    return nullptr;
   }
-  return nullptr;
+  const auto p = it_p->second;
+
+  const auto it = this->Observers.find(vtkObserverKey{ p, tag });
+  if (it == this->Observers.end())
+  {
+    this->Priorities.erase(it_p);
+    return nullptr;
+  }
+  return it->second.Command;
 }
 
 //------------------------------------------------------------------------------

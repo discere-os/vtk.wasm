@@ -494,6 +494,18 @@ private:
    * not be used directly -- use GetMarker, which caches results, instead.
    */
   vtkImageData* GenerateMarker(int shape, int size, bool highlight);
+
+  void GenerateCrossMarker(unsigned char* data, int width, bool highlight);
+
+  void GeneratePlusMarker(unsigned char* data, int width, bool highlight);
+
+  void GenerateSquareMarker(unsigned char* data, int width, bool highlight, bool empty);
+
+  void GenerateCircleMarker(unsigned char* data, int width, bool highlight, bool empty);
+
+  void GenerateDiamondMarker(unsigned char* data, int width, bool highlight, bool empty);
+
+  void WritePixelData(unsigned char* imageDest, int x, int y, int width, int pixelValue);
 };
 
 VTK_ABI_NAMESPACE_END

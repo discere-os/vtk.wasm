@@ -116,7 +116,7 @@ void vtkStringArray::SetArray(vtkStdString* array, vtkIdType size, int save, int
   vtkDebugMacro(<< "Setting array to: " << array);
 
   this->Array = array;
-  this->Size = size;
+  this->Capacity = size;
   this->MaxId = size - 1;
 
   if (save != 0)
@@ -154,15 +154,15 @@ void vtkStringArray::SetArrayFreeFunction(void (*callback)(void*))
 
 vtkTypeBool vtkStringArray::Allocate(vtkIdType sz, vtkIdType)
 {
-  if (sz > this->Size)
+  if (sz > this->Capacity)
   {
     if (this->DeleteFunction)
     {
       this->DeleteFunction(this->Array);
     }
 
-    this->Size = (sz > 0 ? sz : 1);
-    this->Array = new vtkStdString[this->Size];
+    this->Capacity = (sz > 0 ? sz : 1);
+    this->Array = new vtkStdString[this->Capacity];
     if (!this->Array)
     {
       return 0;
@@ -186,7 +186,7 @@ void vtkStringArray::Initialize()
     this->DeleteFunction(this->Array);
   }
   this->Array = nullptr;
-  this->Size = 0;
+  this->Capacity = 0;
   this->MaxId = -1;
   this->DeleteFunction = DefaultDeleteFunction;
   this->DataChanged();
@@ -235,11 +235,11 @@ void vtkStringArray::DeepCopy(vtkAbstractArray* aa)
   // Copy the given array into new memory.
   this->NumberOfComponents = aa->GetNumberOfComponents();
   this->MaxId = fa->GetMaxId();
-  this->Size = fa->GetSize();
+  this->Capacity = fa->GetCapacity();
   this->DeleteFunction = DefaultDeleteFunction;
-  this->Array = new vtkStdString[this->Size];
+  this->Array = new vtkStdString[this->Capacity];
 
-  for (int i = 0; i < this->Size; ++i)
+  for (int i = 0; i < this->Capacity; ++i)
   {
     this->Array[i] = fa->Array[i];
   }
@@ -331,14 +331,14 @@ vtkStdString* vtkStringArray::ResizeAndExtend(vtkIdType sz)
   vtkStdString* newArray;
   vtkIdType newSize;
 
-  if (sz > this->Size)
+  if (sz > this->Capacity)
   {
     // Requested size is bigger than current size.  Allocate enough
     // memory to fit the requested size and be more than double the
     // currently allocated memory.
-    newSize = (this->Size + 1) + sz;
+    newSize = (this->Capacity + 1) + sz;
   }
-  else if (sz == this->Size)
+  else if (sz == this->Capacity)
   {
     // Requested size is equal to current size.  Do nothing.
     return this->Array;
@@ -366,7 +366,7 @@ vtkStdString* vtkStringArray::ResizeAndExtend(vtkIdType sz)
   if (this->Array)
   {
     // can't use memcpy here
-    vtkIdType numCopy = (newSize < this->Size ? newSize : this->Size);
+    vtkIdType numCopy = (newSize < this->Capacity ? newSize : this->Capacity);
     for (vtkIdType i = 0; i < numCopy; ++i)
     {
       newArray[i] = this->Array[i];
@@ -377,11 +377,11 @@ vtkStdString* vtkStringArray::ResizeAndExtend(vtkIdType sz)
     }
   }
 
-  if (newSize < this->Size)
+  if (newSize < this->Capacity)
   {
     this->MaxId = newSize - 1;
   }
-  this->Size = newSize;
+  this->Capacity = newSize;
   this->Array = newArray;
   this->DeleteFunction = DefaultDeleteFunction;
 
@@ -395,7 +395,7 @@ vtkTypeBool vtkStringArray::Resize(vtkIdType sz)
   vtkStdString* newArray;
   vtkIdType newSize = sz * this->NumberOfComponents;
 
-  if (newSize == this->Size)
+  if (newSize == this->Capacity)
   {
     return 1;
   }
@@ -415,7 +415,7 @@ vtkTypeBool vtkStringArray::Resize(vtkIdType sz)
 
   if (this->Array)
   {
-    vtkIdType numCopy = (newSize < this->Size ? newSize : this->Size);
+    vtkIdType numCopy = (newSize < this->Capacity ? newSize : this->Capacity);
 
     for (vtkIdType i = 0; i < numCopy; ++i)
     {
@@ -429,11 +429,11 @@ vtkTypeBool vtkStringArray::Resize(vtkIdType sz)
     }
   }
 
-  if (newSize < this->Size)
+  if (newSize < this->Capacity)
   {
     this->MaxId = newSize - 1;
   }
-  this->Size = newSize;
+  this->Capacity = newSize;
   this->Array = newArray;
   this->DeleteFunction = DefaultDeleteFunction;
   this->DataChanged();
@@ -444,7 +444,7 @@ vtkTypeBool vtkStringArray::Resize(vtkIdType sz)
 vtkStdString* vtkStringArray::WritePointer(vtkIdType id, vtkIdType number)
 {
   vtkIdType newSize = id + number;
-  if (newSize > this->Size)
+  if (newSize > this->Capacity)
   {
     this->ResizeAndExtend(newSize);
   }
@@ -459,7 +459,7 @@ vtkStdString* vtkStringArray::WritePointer(vtkIdType id, vtkIdType number)
 //------------------------------------------------------------------------------
 void vtkStringArray::InsertValue(vtkIdType id, vtkStdString f)
 {
-  if (id >= this->Size)
+  if (id >= this->Capacity)
   {
     if (!this->ResizeAndExtend(id + 1))
     {
@@ -492,7 +492,7 @@ int vtkStringArray::GetDataTypeSize() const
 unsigned long vtkStringArray::GetActualMemorySize() const
 {
   size_t totalSize = 0;
-  size_t numPrims = static_cast<size_t>(this->GetSize());
+  size_t numPrims = static_cast<size_t>(this->GetCapacity());
 
   for (size_t i = 0; i < numPrims; ++i)
   {

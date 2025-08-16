@@ -376,7 +376,7 @@ inline void vtkBitArray::SetValue(vtkIdType id, int value)
 
 inline void vtkBitArray::InsertValue(vtkIdType id, int i)
 {
-  if (id >= this->Size)
+  if (id >= this->Capacity)
   {
     if (!this->ResizeAndExtend(id + 1))
     {

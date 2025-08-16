@@ -30,7 +30,7 @@ struct GetSizeImpl
   template <typename CellStateT>
   vtkIdType operator()(CellStateT& cells) const
   {
-    return (cells.GetOffsets()->GetSize() + cells.GetConnectivity()->GetSize());
+    return (cells.GetOffsets()->GetCapacity() + cells.GetConnectivity()->GetCapacity());
   }
 };
 

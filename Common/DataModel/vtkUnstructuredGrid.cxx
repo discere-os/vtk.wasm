@@ -510,9 +510,9 @@ vtkIdType vtkUnstructuredGrid::InternalInsertNextCell(
     if (!this->Faces)
     {
       this->Faces = vtkSmartPointer<vtkCellArray>::New();
-      this->Faces->Allocate(this->Types->GetSize());
+      this->Faces->Allocate(this->Types->GetCapacity());
       this->FaceLocations = vtkSmartPointer<vtkCellArray>::New();
-      this->FaceLocations->Allocate(this->Types->GetSize());
+      this->FaceLocations->Allocate(this->Types->GetCapacity());
       // FaceLocations must be padded until the current position
       for (vtkIdType i = 0; i <= this->Types->GetMaxId(); i++)
       {
@@ -548,9 +548,9 @@ vtkIdType vtkUnstructuredGrid::InternalInsertNextCell(
   if (!this->Faces)
   {
     this->Faces = vtkSmartPointer<vtkCellArray>::New();
-    this->Faces->Allocate(this->Types->GetSize());
+    this->Faces->Allocate(this->Types->GetCapacity());
     this->FaceLocations = vtkSmartPointer<vtkCellArray>::New();
-    this->FaceLocations->Allocate(this->Types->GetSize());
+    this->FaceLocations->Allocate(this->Types->GetCapacity());
     // FaceLocations must be padded until the current position
     for (vtkIdType i = 0; i <= this->Types->GetMaxId(); i++)
     {
@@ -595,9 +595,9 @@ vtkIdType vtkUnstructuredGrid::InternalInsertNextCell(
   if (!this->Faces)
   {
     this->Faces = vtkSmartPointer<vtkCellArray>::New();
-    this->Faces->Allocate(this->Types->GetSize());
+    this->Faces->Allocate(this->Types->GetCapacity());
     this->FaceLocations = vtkSmartPointer<vtkCellArray>::New();
-    this->FaceLocations->Allocate(this->Types->GetSize());
+    this->FaceLocations->Allocate(this->Types->GetCapacity());
     // FaceLocations must be padded until the current position
     for (vtkIdType i = 0; i <= this->Types->GetMaxId(); i++)
     {
@@ -627,10 +627,10 @@ int vtkUnstructuredGrid::InitializeFacesRepresentation(vtkIdType numPrevCells)
   }
 
   this->Faces = vtkSmartPointer<vtkCellArray>::New();
-  this->Faces->Allocate(this->Types->GetSize());
+  this->Faces->Allocate(this->Types->GetCapacity());
 
   this->FaceLocations = vtkSmartPointer<vtkCellArray>::New();
-  this->FaceLocations->Allocate(this->Types->GetSize());
+  this->FaceLocations->Allocate(this->Types->GetCapacity());
 
   // FaceLocations must be padded until the current position
   for (vtkIdType i = 0; i < numPrevCells; i++)
@@ -869,11 +869,11 @@ void vtkUnstructuredGrid::SetCells(vtkUnsignedCharArray* cellTypes, vtkCellArray
   this->FaceLocations = nullptr;
   if (faceLocations != nullptr && faces != nullptr)
   {
-    vtkIdType prepareSize = faceLocations->GetSize();
+    vtkIdType prepareSize = faceLocations->GetCapacity();
     vtkIdType faceId = 0;
 
     vtkNew<vtkCellArray> newFaces;
-    newFaces->AllocateExact(prepareSize, faces->GetSize());
+    newFaces->AllocateExact(prepareSize, faces->GetCapacity());
 
     vtkNew<vtkCellArray> newFaceLocations;
     newFaceLocations->AllocateExact(prepareSize, 4 * prepareSize);

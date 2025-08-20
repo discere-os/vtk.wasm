@@ -278,7 +278,7 @@ bool vtkQtSQLDatabase::ParseURL(const char* URL)
   this->SetUserName(username.c_str());
   this->SetHostName(hostname.c_str());
   int port;
-  VTK_FROM_CHARS_IF_ERROR_RETURN(dataport, port, false);
+  VTK_FROM_CHARS_IF_ERROR_RETURN(dataport, port, false)
   this->SetDbPort(port);
   this->SetDatabaseName(database.c_str());
   return true;

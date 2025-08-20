@@ -1797,7 +1797,7 @@ unsigned int vtkFunctionParser::GetOperandNumber(int currentIndex)
     }
 
     VTK_FROM_CHARS_IF_ERROR_BREAK(
-      &this->Function[currentIndex], this->Immediates[this->ImmediatesSize]);
+      &this->Function[currentIndex], this->Immediates[this->ImmediatesSize])
     this->ImmediatesSize++;
     delete[] tempImmediates;
     return VTK_PARSER_IMMEDIATE;
@@ -1989,7 +1989,7 @@ void vtkFunctionParser::CheckExpression(int& pos, char** error)
     {
       double value;
       auto result = vtk::from_chars(&this->Function[index], value);
-      VTK_FROM_CHARS_RESULT_IF_ERROR_BREAK(result, value);
+      VTK_FROM_CHARS_RESULT_IF_ERROR_BREAK(result, value)
       // ignore the return value, we just try to figure out
       // the position of the pointer after the double value.
       static_cast<void>(value);

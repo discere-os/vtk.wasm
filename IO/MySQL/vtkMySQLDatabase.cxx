@@ -342,7 +342,7 @@ bool vtkMySQLDatabase::ParseURL(const char* URL)
     if (!dataport.empty())
     {
       int port;
-      VTK_FROM_CHARS_IF_ERROR_RETURN(dataport, port, false);
+      VTK_FROM_CHARS_IF_ERROR_RETURN(dataport, port, false)
       this->SetServerPort(port);
     }
     this->SetHostName(hostname.c_str());

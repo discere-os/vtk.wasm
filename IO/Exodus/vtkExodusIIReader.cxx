@@ -4981,7 +4981,7 @@ void vtkExodusIIReaderPrivate::SetInitialObjectStatus(
     {
       idlen++;
     }
-    VTK_FROM_CHARS_IF_ERROR_BREAK(nm.substr(idx, idlen), id);
+    VTK_FROM_CHARS_IF_ERROR_BREAK(nm.substr(idx, idlen), id)
   }
   else
   {

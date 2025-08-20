@@ -1026,7 +1026,7 @@ static float* vtkXMLParseAsciiData(istream& is, int* length, float*, int)
           stringBuffer.begin(), stringBuffer.end(), [](char& c) { c = std::tolower(c); });
         if (stringBuffer == "inf" || stringBuffer == "nan" || stringBuffer == "-inf")
         {
-          VTK_FROM_CHARS_IF_ERROR_BREAK(stringBuffer, element);
+          VTK_FROM_CHARS_IF_ERROR_BREAK(stringBuffer, element)
         }
         else
         {
@@ -1081,7 +1081,7 @@ static double* vtkXMLParseAsciiData(istream& is, int* length, double*, int)
           stringBuffer.begin(), stringBuffer.end(), [](char& c) { c = std::tolower(c); });
         if (stringBuffer == "inf" || stringBuffer == "nan" || stringBuffer == "-inf")
         {
-          VTK_FROM_CHARS_IF_ERROR_BREAK(stringBuffer, element);
+          VTK_FROM_CHARS_IF_ERROR_BREAK(stringBuffer, element)
         }
         else
         {

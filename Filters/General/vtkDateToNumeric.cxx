@@ -47,7 +47,7 @@ void vtkDateToNumeric::SetDateFormat(const char* formatArg)
     format = "{:" + format + '}';
   }
   const char* formatStr = format.c_str();
-  vtkSetStringBodyMacro(DateFormat, formatStr);
+  vtkSetStringBodyMacro(DateFormat, formatStr)
 }
 
 //------------------------------------------------------------------------------

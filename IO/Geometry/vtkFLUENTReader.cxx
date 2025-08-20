@@ -642,7 +642,7 @@ bool vtkFLUENTReader::PreParseDataFile()
       }
 
       unsigned int zoneId;
-      VTK_FROM_CHARS_IF_ERROR_RETURN(index, zoneId, false);
+      VTK_FROM_CHARS_IF_ERROR_RETURN(index, zoneId, false)
       switch (zoneId)
       {
         case 300:
@@ -728,7 +728,7 @@ bool vtkFLUENTReader::PreParseFluentFile()
       }
 
       unsigned int zoneId;
-      VTK_FROM_CHARS_IF_ERROR_RETURN(index, zoneId, false);
+      VTK_FROM_CHARS_IF_ERROR_RETURN(index, zoneId, false)
       switch (zoneId)
       {
         // Indices 39 and 45 describe zone sections (such as fluid, wall, pressure-outlet,...).
@@ -960,7 +960,7 @@ int vtkFLUENTReader::GetCaseIndex()
   {
     sindex += this->FluentBuffer.at(i++);
   }
-  VTK_FROM_CHARS_IF_ERROR_RETURN(sindex, caseIndex, 0);
+  VTK_FROM_CHARS_IF_ERROR_RETURN(sindex, caseIndex, 0)
   return caseIndex;
 }
 
@@ -974,7 +974,7 @@ int vtkFLUENTReader::GetDataIndex()
   {
     sindex += this->DataBuffer.at(i++);
   }
-  VTK_FROM_CHARS_IF_ERROR_RETURN(sindex, dataIndex, 0);
+  VTK_FROM_CHARS_IF_ERROR_RETURN(sindex, dataIndex, 0)
   return dataIndex;
 }
 
@@ -2871,7 +2871,7 @@ int vtkFLUENTReader::GetDimension()
 {
   std::string info = this->FluentBuffer.substr(3, 1);
   int dim;
-  VTK_FROM_CHARS_IF_ERROR_RETURN(info, dim, 0);
+  VTK_FROM_CHARS_IF_ERROR_RETURN(info, dim, 0)
   return dim;
 }
 
@@ -3318,7 +3318,7 @@ bool vtkFLUENTReader::ReadDataZoneSectionId(unsigned int& zoneSectionId)
     character = this->FluentDataFile->get();
   }
 
-  VTK_FROM_CHARS_IF_ERROR_RETURN(token, zoneSectionId, false);
+  VTK_FROM_CHARS_IF_ERROR_RETURN(token, zoneSectionId, false)
   return true;
 }
 

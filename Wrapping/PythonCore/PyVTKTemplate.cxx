@@ -611,7 +611,7 @@ PyObject* PyVTKTemplate_KeyFromName(PyObject* self, PyObject* arg)
         cp++;
       }
       long number;
-      VTK_FROM_CHARS_IF_ERROR_BREAK(cp, number);
+      VTK_FROM_CHARS_IF_ERROR_BREAK(cp, number)
       keys[i] = PyLong_FromLong(sign * number);
       while (*cp != 'E' && *cp != '\0')
       {

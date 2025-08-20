@@ -504,14 +504,14 @@ void vtkOSOpenGLRenderWindow::SetWindowInfo(const char* vtkNotUsed(info))
 {
   this->OwnDisplay = 1;
   // int tmp;
-  // VTK_FROM_CHARS_IF_ERROR_BREAK(info, tmp);
+  // VTK_FROM_CHARS_IF_ERROR_BREAK(info, tmp)
 }
 
 // Set this RenderWindow's X window id to a pre-existing window.
 void vtkOSOpenGLRenderWindow::SetNextWindowInfo(const char* vtkNotUsed(info))
 {
   // int tmp;
-  // VTK_FROM_CHARS_IF_ERROR_BREAK(info, tmp);
+  // VTK_FROM_CHARS_IF_ERROR_BREAK(info, tmp)
   // this->SetNextWindowId((Window)tmp);
 }
 
@@ -521,7 +521,7 @@ void vtkOSOpenGLRenderWindow::SetParentInfo(const char* vtkNotUsed(info))
   // get the default display connection
   this->OwnDisplay = 1;
   // int tmp;
-  // VTK_FROM_CHARS_IF_ERROR_BREAK(info, tmp);
+  // VTK_FROM_CHARS_IF_ERROR_BREAK(info, tmp)
   // this->SetParentId(tmp);
 }
 

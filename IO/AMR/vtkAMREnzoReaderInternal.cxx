@@ -761,7 +761,7 @@ void vtkEnzoReaderInternal::ReadBlockStructures()
         theStr += tmpChr;
 
       int blkIdx;
-      VTK_FROM_CHARS_IF_ERROR_RETURN(theStr, blkIdx, );
+      VTK_FROM_CHARS_IF_ERROR_RETURN(theStr, blkIdx, )
       stream.get(); // -
       stream.get(); // >
       stream >> theStr;

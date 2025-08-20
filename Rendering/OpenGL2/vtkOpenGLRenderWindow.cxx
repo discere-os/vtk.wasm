@@ -1644,7 +1644,7 @@ bool vtkOpenGLRenderWindow::ResolveFlipRenderFramebuffer()
       if (!str.empty())
       {
         int useTextureInt;
-        VTK_FROM_CHARS_IF_ERROR_BREAK(useMSAAEnv, useTextureInt);
+        VTK_FROM_CHARS_IF_ERROR_BREAK(useMSAAEnv, useTextureInt)
         useTexture = useTextureInt == 1;
       }
     }

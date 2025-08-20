@@ -164,4 +164,8 @@ StatementMacros:
 - VTKKWRCHelper_InterpolateShading
 - vtkDGDispatchRange
 - vtkSetStringMacroBody
+- VTK_FROM_CHARS_IF_ERROR_BREAK
+- VTK_FROM_CHARS_IF_ERROR_RETURN
+- VTK_OPENFOAM_FROM_CHARS_RESULT_IF_ERROR_COMMAND
+- vtkSetStringBodyMacro
 ...

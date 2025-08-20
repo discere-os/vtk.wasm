@@ -277,15 +277,15 @@ bool vtkSEPReader::ReadHeader()
       details::TrimString(value);
       if (key.length() == 2 && key[0] == 'n')
       {
-        VTK_FROM_CHARS_IF_ERROR_RETURN(value, this->Dimensions[key[1] - '0' - 1], false);
+        VTK_FROM_CHARS_IF_ERROR_RETURN(value, this->Dimensions[key[1] - '0' - 1], false)
       }
       else if (key.length() == 2 && key[0] == 'd')
       {
-        VTK_FROM_CHARS_IF_ERROR_RETURN(value, this->DataSpacing[key[1] - '0' - 1], false);
+        VTK_FROM_CHARS_IF_ERROR_RETURN(value, this->DataSpacing[key[1] - '0' - 1], false)
       }
       else if (key.length() == 2 && key[0] == 'o')
       {
-        VTK_FROM_CHARS_IF_ERROR_RETURN(value, this->DataOrigin[key[1] - '0' - 1], false);
+        VTK_FROM_CHARS_IF_ERROR_RETURN(value, this->DataOrigin[key[1] - '0' - 1], false)
       }
       else if (vtksys::SystemTools::StringStartsWith(key.c_str(), "label"))
       {
@@ -294,7 +294,7 @@ bool vtkSEPReader::ReadHeader()
       }
       else if (key == "esize")
       {
-        VTK_FROM_CHARS_IF_ERROR_RETURN(value, this->ESize, false);
+        VTK_FROM_CHARS_IF_ERROR_RETURN(value, this->ESize, false)
       }
       else if (key == "data_format")
       {

@@ -151,7 +151,7 @@ void vtkResliceCursorRepresentation::SetThicknessLabelFormat(const char* formatA
     format = vtk::printf_to_std_format(format);
   }
   const char* formatStr = format.c_str();
-  vtkSetStringBodyMacro(ThicknessLabelFormat, formatStr);
+  vtkSetStringBodyMacro(ThicknessLabelFormat, formatStr)
 }
 
 //------------------------------------------------------------------------------

@@ -778,20 +778,20 @@ int TestArrayLookup(int argc, char* argv[])
     {
       ++i;
       int size;
-      VTK_FROM_CHARS_IF_ERROR_RETURN(argv[i], size, EXIT_FAILURE);
+      VTK_FROM_CHARS_IF_ERROR_RETURN(argv[i], size, EXIT_FAILURE)
       min = static_cast<int>((-1.0 + sqrt(1 + 8.0 * size)) / 2.0);
     }
     if (!strcmp(argv[i], "-M") && i + 1 < argc)
     {
       ++i;
       int size;
-      VTK_FROM_CHARS_IF_ERROR_RETURN(argv[i], size, EXIT_FAILURE);
+      VTK_FROM_CHARS_IF_ERROR_RETURN(argv[i], size, EXIT_FAILURE)
       max = static_cast<int>((-1.0 + sqrt(1 + 8.0 * size)) / 2.0);
     }
     if (!strcmp(argv[i], "-S") && i + 1 < argc)
     {
       ++i;
-      VTK_FROM_CHARS_IF_ERROR_RETURN(argv[i], steps, EXIT_FAILURE);
+      VTK_FROM_CHARS_IF_ERROR_RETURN(argv[i], steps, EXIT_FAILURE)
     }
   }
 

@@ -491,7 +491,7 @@ void vtkPDataSetReader::ReadPVTKFileInformation(
     if (strcmp(param, "numberOfPieces") == 0)
     {
       int pieces;
-      VTK_FROM_CHARS_IF_ERROR_RETURN(val, pieces, );
+      VTK_FROM_CHARS_IF_ERROR_RETURN(val, pieces, )
       this->SetNumberOfPieces(pieces);
     }
 
@@ -512,7 +512,7 @@ void vtkPDataSetReader::ReadPVTKFileInformation(
     if (strcmp(param, "scalarType") == 0)
     {
       int scalarType;
-      VTK_FROM_CHARS_IF_ERROR_RETURN(val, scalarType, );
+      VTK_FROM_CHARS_IF_ERROR_RETURN(val, scalarType, )
       vtkDataObject::SetPointDataActiveScalarInfo(info, scalarType, -1);
     }
 

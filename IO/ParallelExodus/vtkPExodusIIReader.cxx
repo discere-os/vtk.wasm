@@ -159,7 +159,7 @@ void vtkPExodusIIReader::SetFilePattern(const char* formatArg)
     format = vtk::printf_to_std_format(format);
   }
   const char* formatStr = format.c_str();
-  vtkSetStringBodyMacro(FilePattern, formatStr);
+  vtkSetStringBodyMacro(FilePattern, formatStr)
 }
 
 //------------------------------------------------------------------------------
@@ -754,7 +754,7 @@ int vtkPExodusIIReader::DetermineFileId(const char* file)
     {
       if (isdigit(*numString))
       {
-        VTK_FROM_CHARS_IF_ERROR_BREAK(numString, fileId);
+        VTK_FROM_CHARS_IF_ERROR_BREAK(numString, fileId)
       }
       return fileId; // no numbers in file name
     }
@@ -769,11 +769,11 @@ int vtkPExodusIIReader::DetermineFileId(const char* file)
 
   if ((numString == start) && (isdigit(*numString)))
   {
-    VTK_FROM_CHARS_IF_ERROR_BREAK(numString, fileId);
+    VTK_FROM_CHARS_IF_ERROR_BREAK(numString, fileId)
   }
   else
   {
-    VTK_FROM_CHARS_IF_ERROR_BREAK(++numString, fileId);
+    VTK_FROM_CHARS_IF_ERROR_BREAK(++numString, fileId)
   }
 
   return fileId;

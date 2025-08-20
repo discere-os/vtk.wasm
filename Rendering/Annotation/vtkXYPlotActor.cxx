@@ -2781,7 +2781,7 @@ void vtkXYPlotActor::SetXLabelFormat(const char* formatArg)
     format = vtk::printf_to_std_format(format);
   }
   const char* formatStr = format.c_str();
-  vtkSetStringBodyMacro(XLabelFormat, formatStr);
+  vtkSetStringBodyMacro(XLabelFormat, formatStr)
   this->XAxis->SetLabelFormat(this->XLabelFormat);
 }
 
@@ -2797,7 +2797,7 @@ void vtkXYPlotActor::SetYLabelFormat(const char* formatArg)
     format = vtk::printf_to_std_format(format);
   }
   const char* formatStr = format.c_str();
-  vtkSetStringBodyMacro(YLabelFormat, formatStr);
+  vtkSetStringBodyMacro(YLabelFormat, formatStr)
   this->YAxis->SetLabelFormat(this->YLabelFormat);
 }
 

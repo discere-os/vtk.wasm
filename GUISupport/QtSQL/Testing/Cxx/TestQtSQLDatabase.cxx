@@ -85,7 +85,7 @@ int TestQtSQLDatabase(int argc, char* argv[])
     if (!strcmp(argv[i], "-p"))
     {
       i++;
-      VTK_FROM_CHARS_IF_ERROR_RETURN(argv[i], port, EXIT_FAILURE);
+      VTK_FROM_CHARS_IF_ERROR_RETURN(argv[i], port, EXIT_FAILURE)
       continue;
     }
     if (!strcmp(argv[i], "-q"))

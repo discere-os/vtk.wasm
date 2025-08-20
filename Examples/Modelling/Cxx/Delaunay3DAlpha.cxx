@@ -30,7 +30,7 @@ int main(int argc, char* argv[])
   vtkSmartPointer<vtkDelaunay3D> delaunay3D = vtkSmartPointer<vtkDelaunay3D>::New();
   delaunay3D->SetInputConnection(cleaner->GetOutputPort());
   double alpha;
-  VTK_FROM_CHARS_IF_ERROR_RETURN(argv[1], alpha, EXIT_FAILURE);
+  VTK_FROM_CHARS_IF_ERROR_RETURN(argv[1], alpha, EXIT_FAILURE)
   delaunay3D->SetAlpha(alpha);
 
   // Output the mesh

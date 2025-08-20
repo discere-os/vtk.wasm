@@ -218,7 +218,7 @@ int vtkStructuredPointsReader::ReadMetaDataSimple(
             int numComp;
             if (strcmp(this->LowerCase(line), "lookup_table") != 0)
             {
-              VTK_FROM_CHARS_IF_ERROR_RETURN(line, numComp, 1);
+              VTK_FROM_CHARS_IF_ERROR_RETURN(line, numComp, 1)
               if (numComp < 1 || !this->ReadString(line))
               {
                 vtkErrorMacro(<< "Cannot read scalar header!"
@@ -239,7 +239,7 @@ int vtkStructuredPointsReader::ReadMetaDataSimple(
             this->ReadString(line);
             this->ReadString(line);
             int numComp;
-            VTK_FROM_CHARS_IF_ERROR_RETURN(line, numComp, 1);
+            VTK_FROM_CHARS_IF_ERROR_RETURN(line, numComp, 1)
             if (numComp < 1)
             {
               vtkErrorMacro("Cannot read color_scalar header!"

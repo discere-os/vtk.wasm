@@ -1651,7 +1651,7 @@ int vtkEnSightReader::ReadRigidBodyMatrixLines(
     // so split up subLine to get the transType and values[0]
     auto strParts = vtksys::SystemTools::SplitString(subLine, ':');
     transType = strParts[0];
-    VTK_FROM_CHARS_IF_ERROR_RETURN(strParts[1], values[0], 0);
+    VTK_FROM_CHARS_IF_ERROR_RETURN(strParts[1], values[0], 0)
   }
   else
   {
@@ -1827,7 +1827,7 @@ int vtkEnSightReader::ReadRigidBodyGeometryFile()
       // Need to make sure that we remove any quotes from the partId
       partName = line;
       this->SanitizeFileName(partName);
-      VTK_FROM_CHARS_IF_ERROR_RETURN(partName, partId, 0);
+      VTK_FROM_CHARS_IF_ERROR_RETURN(partName, partId, 0)
       --partId; // EnSight starts #ing at 1.
       partName = vtk::to_string(partId);
     }

@@ -343,7 +343,7 @@ static vtkThreadedImageAlgorithm* CreateFilter(const std::string& filterName, co
         return nullptr;
       }
       std::string num = args[1].substr(n + 1);
-      VTK_FROM_CHARS_IF_ERROR_RETURN(num, kernelsize, nullptr);
+      VTK_FROM_CHARS_IF_ERROR_RETURN(num, kernelsize, nullptr)
     }
 
     filter->SetKernelSize(kernelsize, kernelsize, kernelsize);
@@ -391,7 +391,7 @@ static vtkThreadedImageAlgorithm* CreateFilter(const std::string& filterName, co
           return nullptr;
         }
         std::string num = args[k].substr(n + 1);
-        VTK_FROM_CHARS_IF_ERROR_RETURN(num, kernelsize, nullptr);
+        VTK_FROM_CHARS_IF_ERROR_RETURN(num, kernelsize, nullptr)
         if (kernelsize < 1 || kernelsize > 10)
         {
           std::cerr << "reslice kernelsize must be between 1 and 10\n";
@@ -406,7 +406,7 @@ static vtkThreadedImageAlgorithm* CreateFilter(const std::string& filterName, co
           n++;
           size_t endpos = args[k].find('/', n);
           std::string num = args[k].substr(n, endpos - n);
-          VTK_FROM_CHARS_IF_ERROR_RETURN(num, rotation[j++], nullptr);
+          VTK_FROM_CHARS_IF_ERROR_RETURN(num, rotation[j++], nullptr)
           n = endpos;
         }
         if (n != std::string::npos || j != 4)
@@ -551,7 +551,7 @@ static vtkThreadedImageAlgorithm* CreateFilter(const std::string& filterName, co
           return nullptr;
         }
         std::string num = args[k].substr(n + 1);
-        VTK_FROM_CHARS_IF_ERROR_RETURN(num, kernelsize, nullptr);
+        VTK_FROM_CHARS_IF_ERROR_RETURN(num, kernelsize, nullptr)
         if (kernelsize < 1 || kernelsize > 10)
         {
           std::cerr << "resize kernelsize must be between 1 and 10\n";
@@ -597,7 +597,7 @@ static vtkThreadedImageAlgorithm* CreateFilter(const std::string& filterName, co
         return nullptr;
       }
       std::string num = args[1].substr(n + 1);
-      VTK_FROM_CHARS_IF_ERROR_RETURN(num, kernelsize, nullptr);
+      VTK_FROM_CHARS_IF_ERROR_RETURN(num, kernelsize, nullptr)
       if (kernelsize != 3 && kernelsize != 5 && kernelsize != 7)
       {
         std::cerr << "convolve kernelsize must be 3, 5, or 7\n";
@@ -688,7 +688,7 @@ static vtkThreadedImageAlgorithm* CreateFilter(const std::string& filterName, co
         return nullptr;
       }
       std::string num = args[1].substr(n + 1);
-      VTK_FROM_CHARS_IF_ERROR_RETURN(num, kernelsize, nullptr);
+      VTK_FROM_CHARS_IF_ERROR_RETURN(num, kernelsize, nullptr)
       if (kernelsize % 2 != 1)
       {
         std::cerr << "separable kernelsize must be odd\n";
@@ -747,7 +747,7 @@ static vtkThreadedImageAlgorithm* CreateFilter(const std::string& filterName, co
         return nullptr;
       }
       std::string num = args[1].substr(n + 1);
-      VTK_FROM_CHARS_IF_ERROR_RETURN(num, kernelsize, nullptr);
+      VTK_FROM_CHARS_IF_ERROR_RETURN(num, kernelsize, nullptr)
       if (kernelsize % 2 != 1)
       {
         std::cerr << "gaussian kernelsize must be odd\n";
@@ -789,7 +789,7 @@ static vtkThreadedImageAlgorithm* CreateFilter(const std::string& filterName, co
           return nullptr;
         }
         std::string num = args[k].substr(n + 1);
-        VTK_FROM_CHARS_IF_ERROR_RETURN(num, comps, nullptr);
+        VTK_FROM_CHARS_IF_ERROR_RETURN(num, comps, nullptr)
       }
       else if (args[k] == "greyscale")
       {
@@ -836,7 +836,7 @@ static vtkThreadedImageAlgorithm* CreateFilter(const std::string& filterName, co
       }
       std::string num = args[1].substr(n + 1);
       int degree;
-      VTK_FROM_CHARS_IF_ERROR_RETURN(num, degree, nullptr);
+      VTK_FROM_CHARS_IF_ERROR_RETURN(num, degree, nullptr)
       filter->SetSplineDegree(degree);
     }
 

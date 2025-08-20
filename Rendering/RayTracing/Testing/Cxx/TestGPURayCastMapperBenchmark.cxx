@@ -43,11 +43,11 @@ int TestGPURayCastMapperBenchmark(int argc, char* argv[])
     }
     if (!strcmp(argv[i], "-EXT"))
     {
-      VTK_FROM_CHARS_IF_ERROR_RETURN(argv[i + 1], EXT, EXIT_FAILURE);
+      VTK_FROM_CHARS_IF_ERROR_RETURN(argv[i + 1], EXT, EXIT_FAILURE)
     }
     if (!strcmp(argv[i], "-RES"))
     {
-      VTK_FROM_CHARS_IF_ERROR_RETURN(argv[i + 1], RES, EXIT_FAILURE);
+      VTK_FROM_CHARS_IF_ERROR_RETURN(argv[i + 1], RES, EXIT_FAILURE)
     }
   }
 

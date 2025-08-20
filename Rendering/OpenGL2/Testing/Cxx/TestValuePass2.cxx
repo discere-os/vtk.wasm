@@ -101,11 +101,11 @@ int TestValuePass2(int argc, char* argv[])
     }
     if (!strcmp(argv[i], "N"))
     {
-      VTK_FROM_CHARS_IF_ERROR_RETURN(argv[i + 1], arrayIndex, EXIT_FAILURE);
+      VTK_FROM_CHARS_IF_ERROR_RETURN(argv[i + 1], arrayIndex, EXIT_FAILURE)
     }
     if (!strcmp(argv[i], "C"))
     {
-      VTK_FROM_CHARS_IF_ERROR_RETURN(argv[i + 1], arrayComponent, EXIT_FAILURE);
+      VTK_FROM_CHARS_IF_ERROR_RETURN(argv[i + 1], arrayComponent, EXIT_FAILURE)
     }
     if (!strcmp(argv[i], "-I"))
     {

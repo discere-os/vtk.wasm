@@ -109,7 +109,7 @@ std::set<std::string> vtkIOSSFilesScanner::GetRelatedFiles(
     if (procRegEx.find(fname))
     {
       int procCount = 0;
-      VTK_FROM_CHARS_IF_ERROR_RETURN(procRegEx.match(1), procCount, 0);
+      VTK_FROM_CHARS_IF_ERROR_RETURN(procRegEx.match(1), procCount, 0)
       return procCount;
     }
     return -1;

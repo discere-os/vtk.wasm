@@ -23,7 +23,7 @@ int TestGLTFReaderAnimation(int argc, char* argv[])
   }
 
   int step;
-  VTK_FROM_CHARS_IF_ERROR_RETURN(argv[1], step, EXIT_FAILURE);
+  VTK_FROM_CHARS_IF_ERROR_RETURN(argv[1], step, EXIT_FAILURE)
   vtkNew<vtkGLTFReader> reader;
   reader->SetFileName(argv[2]);
   reader->SetFrameRate(60);

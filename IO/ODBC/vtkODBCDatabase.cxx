@@ -642,7 +642,7 @@ bool vtkODBCDatabase::ParseURL(const char* URL)
   {
     this->SetUserName(username.c_str());
     int port;
-    VTK_FROM_CHARS_IF_ERROR_RETURN(dataport, port, false);
+    VTK_FROM_CHARS_IF_ERROR_RETURN(dataport, port, false)
     this->SetServerPort(port);
     this->SetDatabaseName(database.c_str());
     this->SetDataSourceName(dsname.c_str());

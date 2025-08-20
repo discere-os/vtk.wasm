@@ -115,7 +115,7 @@ void vtkLabeledDataMapper::SetLabelFormat(const char* formatArg)
     format = vtk::printf_to_std_format(format);
   }
   const char* formatStr = format.c_str();
-  vtkSetStringBodyMacro(LabelFormat, formatStr);
+  vtkSetStringBodyMacro(LabelFormat, formatStr)
 }
 
 //------------------------------------------------------------------------------

@@ -63,7 +63,7 @@ int TestStructuredGridPartitioner(int argc, char* argv[])
 
   std::string fileName = argv[1] ? argv[1] : "";
   int NumPartitions;
-  VTK_FROM_CHARS_IF_ERROR_RETURN(argv[2], NumPartitions, EXIT_FAILURE);
+  VTK_FROM_CHARS_IF_ERROR_RETURN(argv[2], NumPartitions, EXIT_FAILURE)
 
   vtkStructuredGrid* grid = GetGridFromFile(fileName);
   assert("pre: grid is not nullptr" && (grid != nullptr));

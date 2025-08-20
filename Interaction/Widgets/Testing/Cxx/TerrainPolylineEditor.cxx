@@ -276,13 +276,13 @@ int TerrainPolylineEditor(int argc, char* argv[])
     if (strcmp("-ProjectionMode", argv[i]) == 0)
     {
       int projectionMode;
-      VTK_FROM_CHARS_IF_ERROR_RETURN(argv[i + 1], projectionMode, EXIT_FAILURE);
+      VTK_FROM_CHARS_IF_ERROR_RETURN(argv[i + 1], projectionMode, EXIT_FAILURE)
       interpolator->GetProjector()->SetProjectionMode(projectionMode);
     }
     if (strcmp("-HeightOffset", argv[i]) == 0)
     {
       double heightOffset;
-      VTK_FROM_CHARS_IF_ERROR_RETURN(argv[i + 1], heightOffset, EXIT_FAILURE);
+      VTK_FROM_CHARS_IF_ERROR_RETURN(argv[i + 1], heightOffset, EXIT_FAILURE)
       interpolator->GetProjector()->SetHeightOffset(static_cast<int>(heightOffset));
       pointPlacer->SetHeightOffset(heightOffset);
     }

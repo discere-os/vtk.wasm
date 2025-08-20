@@ -52,7 +52,7 @@ void vtkSMPToolsImpl<BackendType::OpenMP>::Initialize(int numThreads)
     const char* vtkSmpNumThreads = std::getenv("VTK_SMP_MAX_THREADS");
     if (vtkSmpNumThreads)
     {
-      VTK_FROM_CHARS_IF_ERROR_BREAK(vtkSmpNumThreads, numThreads);
+      VTK_FROM_CHARS_IF_ERROR_BREAK(vtkSmpNumThreads, numThreads)
     }
     else if (specifiedNumThreadsOMP)
     {

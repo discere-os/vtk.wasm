@@ -819,7 +819,7 @@ void vtkXWebGPURenderWindow::SetWindowInfo(const char* info)
   this->EnsureDisplay();
 
   int tmp;
-  VTK_FROM_CHARS_IF_ERROR_BREAK(info, tmp);
+  VTK_FROM_CHARS_IF_ERROR_BREAK(info, tmp)
 
   this->SetWindowId(static_cast<Window>(tmp));
 }
@@ -829,7 +829,7 @@ void vtkXWebGPURenderWindow::SetWindowInfo(const char* info)
 void vtkXWebGPURenderWindow::SetNextWindowInfo(const char* info)
 {
   int tmp;
-  VTK_FROM_CHARS_IF_ERROR_BREAK(info, tmp);
+  VTK_FROM_CHARS_IF_ERROR_BREAK(info, tmp)
 
   this->SetNextWindowId(static_cast<Window>(tmp));
 }
@@ -842,7 +842,7 @@ void vtkXWebGPURenderWindow::SetParentInfo(const char* info)
   this->EnsureDisplay();
 
   int tmp;
-  VTK_FROM_CHARS_IF_ERROR_BREAK(info, tmp);
+  VTK_FROM_CHARS_IF_ERROR_BREAK(info, tmp)
 
   this->SetParentId(static_cast<Window>(tmp));
 }

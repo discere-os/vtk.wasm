@@ -455,7 +455,7 @@ void vtkBlueObeliskDataParser::ResizeAndSetValue(
 int vtkBlueObeliskDataParser::parseInt(const char* d)
 {
   int value;
-  VTK_FROM_CHARS_IF_ERROR_RETURN(d, value, 0);
+  VTK_FROM_CHARS_IF_ERROR_RETURN(d, value, 0)
   return value;
 }
 
@@ -484,7 +484,7 @@ void vtkBlueObeliskDataParser::parseFloat3(const char* str, float arr[3])
 
   for (auto&& tok : tokens)
   {
-    VTK_FROM_CHARS_IF_ERROR_RETURN(tok, arr[ind++], );
+    VTK_FROM_CHARS_IF_ERROR_RETURN(tok, arr[ind++], )
   }
 
   if (ind != 3)
@@ -497,7 +497,7 @@ void vtkBlueObeliskDataParser::parseFloat3(const char* str, float arr[3])
 unsigned short vtkBlueObeliskDataParser::parseUnsignedShort(const char* d)
 {
   unsigned short value;
-  VTK_FROM_CHARS_IF_ERROR_RETURN(d, value, 0);
+  VTK_FROM_CHARS_IF_ERROR_RETURN(d, value, 0)
   return value;
 }
 

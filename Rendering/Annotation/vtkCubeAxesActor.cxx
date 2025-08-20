@@ -179,7 +179,7 @@ void vtkCubeAxesActor::SetXLabelFormat(const char* formatArg)
     format = vtk::printf_to_std_format(format);
   }
   const char* formatStr = format.c_str();
-  vtkSetStringBodyMacro(XLabelFormat, formatStr);
+  vtkSetStringBodyMacro(XLabelFormat, formatStr)
 }
 
 //------------------------------------------------------------------------------
@@ -194,7 +194,7 @@ void vtkCubeAxesActor::SetYLabelFormat(const char* formatArg)
     format = vtk::printf_to_std_format(format);
   }
   const char* formatStr = format.c_str();
-  vtkSetStringBodyMacro(YLabelFormat, formatStr);
+  vtkSetStringBodyMacro(YLabelFormat, formatStr)
 }
 
 //------------------------------------------------------------------------------
@@ -209,7 +209,7 @@ void vtkCubeAxesActor::SetZLabelFormat(const char* formatArg)
     format = vtk::printf_to_std_format(format);
   }
   const char* formatStr = format.c_str();
-  vtkSetStringBodyMacro(ZLabelFormat, formatStr);
+  vtkSetStringBodyMacro(ZLabelFormat, formatStr)
 }
 
 //------------------------------------------------------------------------------

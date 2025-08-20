@@ -872,7 +872,7 @@ int vtkCGNSReader::vtkPrivate::getGridAndSolutionNames(int base, std::string& gr
         if (stepRe.find(solutionNames[cc]))
         {
           int stepNumber;
-          VTK_FROM_CHARS_IF_ERROR_BREAK(stepRe.match(1), stepNumber);
+          VTK_FROM_CHARS_IF_ERROR_BREAK(stepRe.match(1), stepNumber)
           stepNumbers.insert(stepNumber);
         }
       }
@@ -901,7 +901,7 @@ int vtkCGNSReader::vtkPrivate::getGridAndSolutionNames(int base, std::string& gr
           if (stepRe.find(nodeName))
           {
             int stepNumber;
-            VTK_FROM_CHARS_IF_ERROR_BREAK(stepRe.match(1), stepNumber);
+            VTK_FROM_CHARS_IF_ERROR_BREAK(stepRe.match(1), stepNumber)
             if (stepNumbers.find(stepNumber) != stepNumbers.end())
             {
               // the current nodeName ends with a number that matches the current timestep
@@ -4962,7 +4962,7 @@ int vtkCGNSReader::RequestData(vtkInformation* vtkNotUsed(request),
             continue;
 
           int zoneIdx;
-          VTK_FROM_CHARS_IF_ERROR_RETURN(zoneData.substr(0, colonPos), zoneIdx, );
+          VTK_FROM_CHARS_IF_ERROR_RETURN(zoneData.substr(0, colonPos), zoneIdx, )
           std::string surfacesStr = zoneData.substr(colonPos + 1);
 
           std::stringstream surfStream(surfacesStr);

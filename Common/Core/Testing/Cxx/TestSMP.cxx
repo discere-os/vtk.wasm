@@ -501,7 +501,7 @@ int TestSMP(int argc, char* argv[])
     std::size_t separator = argument.find('=');
     std::string backend = argument.substr(0, separator);
     int value;
-    VTK_FROM_CHARS_IF_ERROR_RETURN(argument.substr(separator + 1), value, EXIT_FAILURE);
+    VTK_FROM_CHARS_IF_ERROR_RETURN(argument.substr(separator + 1), value, EXIT_FAILURE)
     if (value)
     {
       vtkSMPTools::SetBackend(backend.c_str());

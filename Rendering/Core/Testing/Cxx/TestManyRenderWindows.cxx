@@ -17,7 +17,7 @@ int TestManyRenderWindows(int argc, char* argv[])
   {
     if (!strcmp(argv[i], "--count") && ++i < argc)
     {
-      VTK_FROM_CHARS_IF_ERROR_RETURN(argv[i], n, EXIT_FAILURE);
+      VTK_FROM_CHARS_IF_ERROR_RETURN(argv[i], n, EXIT_FAILURE)
       break;
     }
   }

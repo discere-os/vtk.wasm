@@ -20,7 +20,7 @@
 #include "vtkTDxWinDevice.h"
 #endif
 
-#if defined(VTK_USE_TDX) && defined(Q_OS_MAC)
+#if defined(VTK_USE_TDX) && defined(Q_OS_MACOS)
 #include "vtkTDxMacDevice.h"
 #endif
 

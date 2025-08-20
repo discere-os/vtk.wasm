@@ -4,6 +4,7 @@
 #ifndef vtkImplicitArray_h
 #define vtkImplicitArray_h
 
+#include "vtkArrayComponents.h"  // for enum
 #include "vtkCommonCoreModule.h" // for export macro
 #include "vtkGenericDataArray.h"
 #include "vtkImplicitArrayTraits.h" // for traits
@@ -499,6 +500,31 @@ VTK_ABI_NAMESPACE_END
 
 #endif // vtkImplicitArray_h
 
+namespace vtk
+{
+VTK_ABI_NAMESPACE_BEGIN
+
+/**\brief Return a new (implicit) array with a single component whose tuple-values
+ *       are either a component of the input array or a norm of each input tuple.
+ *
+ * The \a compOrNorm parameter must be either a non-negative integer (a component
+ * index) or a value from the vtkArrayComponents enumeration.
+ *
+ * When L₁ or L₂ norms are requested for integer-valued input arrays, the implicit
+ * array returned to you will have `double`-precision values.
+ * All other norm- and component-selections will return implicit arrays whose type
+ * matches the input array type. This was done since the L₁ and L₂ norms may run
+ * into overflow and/or precision issues if the storage type of component values
+ * is used to hold norm values.
+ *
+ * If you ask for a non-existent component, a null array will be returned.
+ */
+vtkSmartPointer<vtkDataArray> VTKCOMMONCORE_EXPORT ComponentOrNormAsArray(
+  vtkDataArray* array, int compOrNorm);
+
+VTK_ABI_NAMESPACE_END
+} // namespace vtk
+
 // See vtkGenericDataArray for similar section
 #ifdef VTK_USE_EXTERN_TEMPLATE
 
@@ -522,6 +548,16 @@ template <typename ValueType>
 class vtkStructuredPointBackend;
 template <typename ValueType>
 class vtkIndexedImplicitBackend;
+template <typename ValueType>
+class vtkComponentImplicitBackend;
+template <typename ValueType, vtkArrayComponents NormType>
+class vtkNormImplicitBackend;
+template <typename ValueType>
+using vtkL1NormImplicitBackend = vtkNormImplicitBackend<ValueType, vtkArrayComponents::L1Norm>;
+template <typename ValueType>
+using vtkL2NormImplicitBackend = vtkNormImplicitBackend<ValueType, vtkArrayComponents::L2Norm>;
+template <typename ValueType>
+using vtkLInfNormImplicitBackend = vtkNormImplicitBackend<ValueType, vtkArrayComponents::LInfNorm>;
 VTK_ABI_NAMESPACE_END
 #include <functional>
 
@@ -563,6 +599,13 @@ VTK_DECLARE_VALUERANGE_IMPLICIT_BACKENDTYPE(vtkConstantImplicitBackend)
 VTK_DECLARE_VALUERANGE_IMPLICIT_BACKENDTYPE(vtkCompositeImplicitBackend)
 VTK_DECLARE_VALUERANGE_IMPLICIT_BACKENDTYPE(vtkStructuredPointBackend)
 VTK_DECLARE_VALUERANGE_IMPLICIT_BACKENDTYPE(vtkIndexedImplicitBackend)
+VTK_DECLARE_VALUERANGE_IMPLICIT_BACKENDTYPE(vtkComponentImplicitBackend)
+// For vtkNormImplicitBackend, use type aliases.
+// Type aliases prevent the need for pre-processor wrangling of commas in
+// multi-parameter templates.
+VTK_DECLARE_VALUERANGE_IMPLICIT_BACKENDTYPE(vtkL1NormImplicitBackend)
+VTK_DECLARE_VALUERANGE_IMPLICIT_BACKENDTYPE(vtkL2NormImplicitBackend)
+VTK_DECLARE_VALUERANGE_IMPLICIT_BACKENDTYPE(vtkLInfNormImplicitBackend)
 
 VTK_DECLARE_VALUERANGE_ARRAYTYPE(vtkImplicitArray<std::function<float(int)>>, double)
 VTK_DECLARE_VALUERANGE_ARRAYTYPE(vtkImplicitArray<std::function<double(int)>>, double)

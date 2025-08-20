@@ -211,9 +211,11 @@ foreach (INSTANTIATION_VALUE_TYPE IN LISTS vtk_numeric_types)
   # Order of this list is important with bulk instantiation
   set(_list
     vtkAffineImplicitBackendInstantiate
+    vtkComponentImplicitBackendInstantiate
     vtkCompositeImplicitBackendInstantiate
     vtkConstantImplicitBackendInstantiate
     vtkIndexedImplicitBackendInstantiate
+    vtkNormImplicitBackendInstantiate
     vtkStructuredPointBackendInstantiate
     vtkAffineArrayInstantiate
     vtkCompositeArrayInstantiate
@@ -252,6 +254,7 @@ set(classes
   vtkAnimationCue
   vtkArchiver
   vtkArray
+  vtkArrayComponents
   vtkArrayCoordinates
   vtkArrayExtents
   vtkArrayExtentsList
@@ -386,9 +389,11 @@ set(template_classes
   vtkTypedDataArray)
 
 set(nowrap_template_classes
+  vtkComponentImplicitBackend
   vtkCompositeImplicitBackend
   vtkImplicitArray
   vtkIndexedImplicitBackend
+  vtkNormImplicitBackend
   vtkStructuredPointBackend
   vtkTypeList)
 
@@ -412,6 +417,7 @@ set(sources
   vtkGenericDataArray.cxx
   vtkStringFormatter.cxx
   vtkValueFromString.cxx
+  vtkImplicitArray.cxx
 
   vtkDataArray_CopyComponent.cxx
   vtkDataArray_DeepCopy.cxx

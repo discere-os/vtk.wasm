@@ -1,0 +1,7 @@
+// SPDX-FileCopyrightText: Copyright (c) Ken Martin, Will Schroeder, Bill Lorensen
+// SPDX-License-Identifier: BSD-3-Clause
+#define VTK_COMPONENT_BACKEND_INSTANTIATING
+#include "vtkComponentImplicitBackend.h"
+#include "vtkComponentImplicitBackend.txx"
+
+VTK_INSTANTIATE_COMPONENT_BACKEND(@INSTANTIATION_VALUE_TYPE@)

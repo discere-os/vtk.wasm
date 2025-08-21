@@ -23,8 +23,9 @@ from vtkmodules.util.misc import vtkGetDataRoot
 VTK_DATA_ROOT = vtkGetDataRoot()
 
 # Control problem size and set debugging parameters
-NPts = 1000
-#NPts = 1000000
+NPts = 1
+NPts = 5000000
+#NPts = 5000
 MaxTileClips = 10000
 PointsPerBucket = 2
 GenerateFlower = 1
@@ -49,18 +50,6 @@ while i < NPts:
     points.InsertPoint(i,math.Random(0,1),math.Random(0,1),0.0)
     i = i + 1
 
-#points.InsertPoint(0,0,0,0.0)
-#points.InsertPoint(1,0,-2,0.0)
-#points.InsertPoint(2,2,0,0.0)
-#points.InsertPoint(3,0,4,0.0)
-#points.InsertPoint(4,-6,0,0.0)
-
-#points.InsertPoint(0,0,0,0.0)
-#points.InsertPoint(1,0,-2,0.0)
-#points.InsertPoint(2,2,0,0.0)
-#points.InsertPoint(3,0,2,0.0)
-#points.InsertPoint(4,-2,0,0.0)
-
 profile = vtkPolyData()
 profile.SetPoints(points)
 
@@ -72,19 +61,18 @@ ptMapper.SetScaleFactor(0.0)
 ptActor = vtkActor()
 ptActor.SetMapper(ptMapper)
 ptActor.GetProperty().SetColor(0,0,0)
-ptActor.GetProperty().SetPointSize(2)
+ptActor.GetProperty().SetPointSize(3)
 
 # Tessellate them
 #
 voronoi = vtkVoronoi2D()
 voronoi.SetInputData(profile)
-voronoi.SetGenerateScalarsToNone()
-voronoi.SetGenerateScalarsToThreadIds()
 voronoi.SetGenerateScalarsToPointIds()
-voronoi.SetPointOfInterest(PointOfInterest)
-voronoi.SetMaximumNumberOfTileClips(MaxTileClips)
-voronoi.GetLocator().SetNumberOfPointsPerBucket(PointsPerBucket)
-voronoi.SetGenerateVoronoiFlower(GenerateFlower)
+voronoi.SetOutputTypeToVoronoiAndDelaunay()
+voronoi.SetOutputTypeToVoronoi()
+#voronoi.SetOutputTypeToDelaunay()
+voronoi.SetPadding(0.0001)
+#voronoi.ValidateOn()
 
 # Time execution
 timer = vtkTimerLog()
@@ -98,6 +86,7 @@ print("   Number of threads used: {0}".format(voronoi.GetNumberOfThreadsUsed()))
 
 mapper = vtkPolyDataMapper()
 mapper.SetInputConnection(voronoi.GetOutputPort())
+#mapper.SetInputConnection(voronoi.GetOutputPort(1))
 if voronoi.GetGenerateScalars() == 1:
     mapper.SetScalarRange(0,NPts)
 elif voronoi.GetGenerateScalars() == 2:

@@ -27,11 +27,11 @@ VTK_ABI_NAMESPACE_BEGIN
  */
 enum vtkArrayComponents : int
 {
-  L1Norm = -1,     // Compute the L₁ norm of all components and treat it as a virtual component.
-  L2Norm = -2,     // Compute the L₂ norm of all components and treat it as a virtual component.
-  LInfNorm = -99,  // Compute the L∞ norm of all components and treat it as a virtual component.
-  All = -100,      // Do not isolate a single component; use the entire tuple value.
-  Requested = -101 // Use whatever component(s) a filter was requested to process.
+  L1Norm = -1,          // Take the L₁ norm of all components and treat it as a virtual component.
+  L2Norm = -2,          // Take the L₂ norm of all components and treat it as a virtual component.
+  LInfNorm = -99,       // Take the L∞ norm of all components and treat it as a virtual component.
+  AllComponents = -100, // Do not isolate a single component; use the entire tuple value.
+  Requested = -101      // Use whatever component(s) a filter was requested to process.
 };
 
 VTK_ABI_NAMESPACE_END

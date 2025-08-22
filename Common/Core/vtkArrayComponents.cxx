@@ -1,9 +1,11 @@
+// SPDX-FileCopyrightText: Copyright (c) Ken Martin, Will Schroeder, Bill Lorensen
+// SPDX-License-Identifier: BSD-3-Clause
 #include "vtkArrayComponents.h"
-
-VTK_ABI_NAMESPACE_BEGIN
 
 namespace vtk
 {
+
+VTK_ABI_NAMESPACE_BEGIN
 
 int arrayComponents(const std::string& enumerantStr)
 {
@@ -22,10 +24,10 @@ int arrayComponents(const std::string& enumerantStr)
   {
     return static_cast<int>(vtkArrayComponents::LInfNorm);
   }
-  else if (enumerantStr == "vtkArrayComponents::All" || enumerantStr == "All" ||
-    enumerantStr == "all" || enumerantStr == "all components")
+  else if (enumerantStr == "vtkArrayComponents::AllComponents" || enumerantStr == "AllComponents" ||
+    enumerantStr == "all components")
   {
-    return static_cast<int>(vtkArrayComponents::All);
+    return static_cast<int>(vtkArrayComponents::AllComponents);
   }
   else if (enumerantStr == "vtkArrayComponents::Requested" || enumerantStr == "Requested" ||
     enumerantStr == "requested" || enumerantStr == "requested components")
@@ -40,8 +42,8 @@ std::string to_string(vtkArrayComponents enumerant)
 {
   switch (enumerant)
   {
-    case All:
-      return "all";
+    case AllComponents:
+      return "all components";
     case Requested:
       return "requested";
     case L1Norm:
@@ -56,6 +58,6 @@ std::string to_string(vtkArrayComponents enumerant)
   return std::to_string(static_cast<int>(enumerant));
 }
 
-} // namespace vtk
-
 VTK_ABI_NAMESPACE_END
+
+} // namespace vtk

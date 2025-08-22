@@ -16,6 +16,7 @@
 #include "vtkGarbageCollector.h"
 #include "vtkGraph.h"
 #include "vtkHyperTreeGrid.h"
+#include "vtkImplicitArray.h" // For vtk::ComponentOrNormAsArray().
 #include "vtkInformation.h"
 #include "vtkInformationExecutivePortKey.h"
 #include "vtkInformationExecutivePortVectorKey.h"
@@ -68,7 +69,7 @@ bool arrayComponentInfoMatches(vtkInformation* info, int component)
   {
     return info->Get(vtkDataObject::FIELD_ATTRIBUTE_COMPONENT()) == component;
   }
-  return component == vtkArrayComponents::All;
+  return component == vtkArrayComponents::AllComponents;
 }
 
 // Set or unset the vtkDataObject::FIELD_ATTRIBUTE_COMPONENT() value of \a info.
@@ -79,8 +80,8 @@ void setArrayComponentInfo(vtkInformation* info, int component)
     case vtkArrayComponents::Requested:
       vtkErrorWithObjectMacro(
         info, "SetInputArrayToProcess should never be called with 'requested' components.");
-      // Fall through
-    case vtkArrayComponents::All:
+      [[fallthrough]];
+    case vtkArrayComponents::AllComponents:
       // Remove the key since entire tuples should be processed rather than a component.
       info->Remove(vtkDataObject::FIELD_ATTRIBUTE_COMPONENT());
       break;
@@ -106,26 +107,22 @@ vtkSmartPointer<vtkAbstractArray> arrayWithRequestedComponent(
   // specified by SetInputArrayToProcess().
   // We also know that requestedComponent will never be vtkArrayComponents::Requested.
 
-  // We need to know which non-negative component indices are valid.
-  int numComponents = array->GetNumberOfComponents();
-
   vtkSmartPointer<vtkAbstractArray> result;
   switch (requestedComponent)
   {
-    case vtkArrayComponents::All:
+    case vtkArrayComponents::AllComponents:
       result = array;
       break;
     case vtkArrayComponents::L1Norm:
     case vtkArrayComponents::L2Norm:
-      // result = makeImplicitNormArray(array);
-      break;
-    default:
-      /*
-      if (requestedComponent >= 0 || requestedComponent < numComponents)
+      if (!vtkDataArray::SafeDownCast(array))
       {
-        result = makeImplicitComponentArray(array, requestedComponent);
+        vtkErrorWithObjectMacro(array, "String and variant arrays do not have a norm.");
+        break;
       }
-      */
+      [[fallthrough]];
+    default:
+      result = vtk::ComponentOrNormAsArray(array, requestedComponent);
       break;
   }
   return result;
@@ -424,7 +421,7 @@ void vtkAlgorithm::SetInputArrayToProcess(
   int idx, int port, int connection, int fieldAssociation, int attributeType)
 {
   this->SetInputArrayToProcess(
-    idx, port, connection, fieldAssociation, attributeType, vtkArrayComponents::All);
+    idx, port, connection, fieldAssociation, attributeType, vtkArrayComponents::AllComponents);
 }
 
 void vtkAlgorithm::SetInputArrayToProcess(
@@ -460,7 +457,7 @@ void vtkAlgorithm::SetInputArrayToProcess(int idx, int port, int connection,
   const char* fieldAssociation, const char* fieldAttributeTypeOrName)
 {
   this->SetInputArrayToProcess(
-    idx, port, connection, fieldAssociation, fieldAttributeTypeOrName, "All");
+    idx, port, connection, fieldAssociation, fieldAttributeTypeOrName, "AllComponents");
 }
 
 void vtkAlgorithm::SetInputArrayToProcess(int idx, int port, int connection,
@@ -528,7 +525,7 @@ void vtkAlgorithm::SetInputArrayToProcess(
   int idx, int port, int connection, int fieldAssociation, const char* name)
 {
   this->SetInputArrayToProcess(
-    idx, port, connection, fieldAssociation, name, vtkArrayComponents::All);
+    idx, port, connection, fieldAssociation, name, vtkArrayComponents::AllComponents);
 }
 
 void vtkAlgorithm::SetInputArrayToProcess(
@@ -610,33 +607,6 @@ int vtkAlgorithm::GetInputArrayComponent(
   int association;
   auto array = this->GetInputArray(idx, connection, inputVector, association);
   return association;
-#if 0
-  if (!inputVector)
-  {
-    vtkErrorMacro("Called with invalid inputVector argument.");
-    return vtkArrayComponents::All;
-  }
-
-  vtkInformationVector* inArrayVec = this->Information->Get(INPUT_ARRAYS_TO_PROCESS());
-  if (!inArrayVec)
-  {
-    vtkErrorMacro("Attempt to get an input array for an index that has not been specified");
-    return vtkArrayComponents::All;
-  }
-
-  vtkInformation* inArrayInfo = inArrayVec->GetInformationObject(idx);
-  if (!inArrayInfo)
-  {
-    vtkErrorMacro("Attempt to get an input array for an index that has not been specified");
-    return vtkArrayComponents::All;
-  }
-
-  if (inArrayInfo->Has(vtkDataObject::FIELD_ATTRIBUTE_COMPONENT()))
-  {
-    return inArrayInfo->Get(vtkDataObject::FIELD_ATTRIBUTE_COMPONENT());
-  }
-  return vtkArrayComponents::All;
-#endif
 }
 
 int vtkAlgorithm::GetInputArrayComponent(int idx, vtkDataObject* input)

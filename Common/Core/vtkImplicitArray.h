@@ -498,12 +498,11 @@ VTK_ABI_NAMESPACE_END
 
 #include "vtkImplicitArray.txx"
 
-#endif // vtkImplicitArray_h
-
 namespace vtk
 {
 VTK_ABI_NAMESPACE_BEGIN
 
+///@{
 /**\brief Return a new (implicit) array with a single component whose tuple-values
  *       are either a component of the input array or a norm of each input tuple.
  *
@@ -518,12 +517,29 @@ VTK_ABI_NAMESPACE_BEGIN
  * is used to hold norm values.
  *
  * If you ask for a non-existent component, a null array will be returned.
+ *
+ * The resulting array name will either exactly match the input array or – if
+ * a component or norm was extracted – have an underscore and the component (or
+ * norm) appended to it.
  */
-vtkSmartPointer<vtkDataArray> VTKCOMMONCORE_EXPORT ComponentOrNormAsArray(
-  vtkDataArray* array, int compOrNorm);
+vtkSmartPointer<vtkAbstractArray> VTKCOMMONCORE_EXPORT ComponentOrNormAsArray(
+  vtkAbstractArray* array, int compOrNorm);
+
+inline vtkSmartPointer<vtkDataArray> VTKCOMMONCORE_EXPORT ComponentOrNormAsDataArray(
+  vtkDataArray* array, int compOrNorm)
+{
+  // This variant only handles input data arrays, but returns a vtkDataArray
+  // rather than forcing you to cast it afterward.
+  auto intermediate = ComponentOrNormAsArray(array, compOrNorm);
+  vtkSmartPointer<vtkDataArray> final = vtkDataArray::SafeDownCast(intermediate.GetPointer());
+  return final;
+}
+///@}
 
 VTK_ABI_NAMESPACE_END
 } // namespace vtk
+
+#endif // vtkImplicitArray_h
 
 // See vtkGenericDataArray for similar section
 #ifdef VTK_USE_EXTERN_TEMPLATE

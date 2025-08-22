@@ -362,7 +362,7 @@ public:
    * @see void SetInputArrayToProcess(int, int, int, int, const char*)
    */
   void SetInputArrayToProcess(
-    const char* name, int fieldAssociation, int component = vtkArrayComponents::All);
+    const char* name, int fieldAssociation, int component = vtkArrayComponents::AllComponents);
   ///@{
   /**
    * Set the input data arrays that this algorithm will process.
@@ -984,7 +984,7 @@ protected:
    * This function may return
    * + an empty smart-pointer (for invalid arguments);
    * + the actual input array from an input data argument (when the \a component
-   *   requested is vtkArrayComponents::All or actual input array has a single
+   *   requested is vtkArrayComponents::AllComponents or actual input array has a single
    *   component and that component is requested); or
    * + a vtkImplicitArray that extracts a requested \a component from the
    *   specified array (either the one requested by SetInputArrayToProcess

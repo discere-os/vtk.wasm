@@ -2,19 +2,24 @@
 // SPDX-License-Identifier: BSD-3-Clause
 
 #include "vtkAffineImplicitBackend.h"
-#include "vtkAffineImplicitBackend.txx"
 #include "vtkComponentImplicitBackend.h"
-#include "vtkComponentImplicitBackend.txx"
 #include "vtkImplicitArray.h"
 #include "vtkNew.h"
 #include "vtkNormImplicitBackend.h"
-#include "vtkNormImplicitBackend.txx"
 
 #include "vtkCharArray.h"
 #include "vtkDoubleArray.h"
 #include "vtkFloatArray.h"
 #include "vtkIntArray.h"
+#include "vtkStringArray.h"
 #include "vtkTypeUInt64Array.h"
+#include "vtkVariantArray.h"
+
+#include <array>
+
+#if defined(_WIN32) || defined(_WIN64)
+#include <windows.h>
+#endif
 
 namespace
 {
@@ -24,8 +29,10 @@ bool TestNormValueType(vtkDataArray* baseArray, const std::array<ValueType, 4>& 
 {
   vtkNew<vtkImplicitArray<vtkNormImplicitBackend<ValueType, NormType>>> normArray;
   normArray->SetBackend(std::make_shared<vtkNormImplicitBackend<ValueType, NormType>>(baseArray));
+  normArray->SetName((std::string(baseArray->GetName()) + "_" + vtk::to_string(NormType)).c_str());
 
   std::cout << "  Testing " << vtk::to_string(NormType) << "\n";
+  std::cout << "    Array name \"" << normArray->GetName() << "\"\n";
   bool ok = true;
   for (vtkIdType ii = 0; ii < 4; ++ii)
   {
@@ -47,8 +54,10 @@ bool TestComponentArray(vtkDataArray* baseArray, int component)
   vtkNew<vtkImplicitArray<vtkComponentImplicitBackend<ValueType>>> compArray;
   compArray->SetBackend(
     std::make_shared<vtkComponentImplicitBackend<ValueType>>(baseArray, component));
+  compArray->SetName((std::string(baseArray->GetName()) + "_" + std::to_string(component)).c_str());
 
   std::cout << "  Testing component " << component << "\n";
+  std::cout << "    Array name \"" << compArray->GetName() << "\"\n";
   bool ok = true;
   bool componentIsValid = (component >= 0 && component < baseArray->GetNumberOfComponents());
   for (vtkIdType ii = 0; ii < 4; ++ii)
@@ -86,6 +95,7 @@ bool TestValueType(const std::array<ValueType, 4>& l1Norms, const std::array<Val
     {                 0 ,                 1 }
   }};
   // clang-format on
+  baseArray->SetName("test_data");
   baseArray->SetNumberOfComponents(2);
   baseArray->SetNumberOfTuples(static_cast<vtkIdType>(data.size()));
   vtkIdType ii = 0;
@@ -116,15 +126,25 @@ bool TestValueType(const std::array<ValueType, 4>& l1Norms, const std::array<Val
   affine->SetBackend(std::make_shared<vtkAffineImplicitBackend<ValueType>>(1, 1));
   affine->SetNumberOfComponents(3);
   affine->SetNumberOfTuples(4);
+  affine->SetName("affine");
+  affine->SetComponentName(2, "z");
   std::cout << "  Testing vtk::ComponentOrNormAsArray on affine backend\n";
-  auto affineNorm = vtk::ComponentOrNormAsArray(affine, vtkArrayComponents::L2Norm);
-  auto affineZ = vtk::ComponentOrNormAsArray(affine, 2);
+  auto affineNorm = vtk::ComponentOrNormAsDataArray(affine, vtkArrayComponents::L2Norm);
+  auto affineZ = vtk::ComponentOrNormAsDataArray(affine, 2);
   if (affineNorm && affineZ)
   {
+    std::cout << "    Arrays: \"" << affineZ->GetName() << "\""
+              << " \"" << affineNorm->GetName() << "\"\n";
+    if (std::string(affineZ->GetName()) != "affine_z" ||
+      std::string(affineNorm->GetName()) != "affine_L2Norm")
+    {
+      ok = false;
+      std::cerr << "      ERROR: Unexpected array names.\n";
+    }
     std::array<double, 3> tuple;
     double norm;
     double zz;
-    for (int ii = 0; ii < 4; ++ii)
+    for (ii = 0; ii < 4; ++ii)
     {
       affineNorm->GetTuple(ii, &norm);
       affineZ->GetTuple(ii, &zz);
@@ -134,7 +154,9 @@ bool TestValueType(const std::array<ValueType, 4>& l1Norms, const std::array<Val
       std::cout << "    tuple " << ii << " (" << tuple[0] << "," << tuple[1] << "," << tuple[2]
                 << ")"
                 << " norm " << norm << " z " << zz << "\n";
-      if (std::abs(norm - expectedNorm) > 1e-14)
+      // NB: The loose tolerance here (1e-6) allows float- (rather than double-) precision
+      //     computation by the array. This happens when the input is a vtkFloatArray.
+      if (std::abs(norm - expectedNorm) > 1e-6)
       {
         ok = false;
         std::cerr << "      ERROR! Norm differs by " << (expectedNorm - norm)
@@ -155,10 +177,112 @@ bool TestValueType(const std::array<ValueType, 4>& l1Norms, const std::array<Val
   return ok;
 }
 
+bool TestNonDataArrayComponentExtraction()
+{
+  bool ok = true;
+  std::string arrayName;
+
+  std::cout << "  Testing vtk::ComponentOrNormAsArray on variant array:\n";
+  vtkNew<vtkVariantArray> variantData;
+  variantData->SetName("variant3");
+  variantData->SetNumberOfComponents(3);
+  variantData->SetNumberOfTuples(3);
+  // Set a component name, but specifically not the component we extract
+  // so we can test the "empty component name" path:
+  variantData->SetComponentName(0, "x");
+  std::array<vtkVariant, 9> vv{ vtkVariant(0.), vtkVariant(1.), vtkVariant(2.), vtkVariant(true),
+    vtkVariant(1ULL << 42), vtkVariant(), vtkVariant("foo"), vtkVariant("bar"), vtkVariant("baz") };
+  for (int ii = 0; ii < 9; ++ii)
+  {
+    variantData->SetValue(ii, vv[ii]);
+  }
+  auto abstractVariantY = vtk::ComponentOrNormAsArray(variantData, 1);
+  auto variantY = vtkVariantArray::SafeDownCast(abstractVariantY);
+  if (variantY)
+  {
+    arrayName = variantY->GetName();
+    std::cout << "    Array name \"" << arrayName << "\"\n";
+    if (arrayName != std::string(variantData->GetName()) + std::string("_1"))
+    {
+      ok = false;
+      std::cerr << "    ERROR: Array name \"" << arrayName << "\" is not \"variant3_1\".\n";
+    }
+    for (int ii = 0; ii < 3; ++ii)
+    {
+      auto vyi = variantY->GetValue(ii);
+      auto vdi = variantData->GetValue(3 * ii + 1);
+      std::cout << "    " << ii << ": " << vyi.ToString() << " (" << vyi.GetTypeAsString() << ")"
+                << " " << vdi.ToString() << " (" << vdi.GetTypeAsString() << ")\n";
+      if (vyi != vdi)
+      {
+        std::cerr << "      ERROR: Mismatch\n";
+        ok = false;
+      }
+    }
+  }
+  else
+  {
+    std::cerr << "    ERROR: Result was null or not a variant array\n";
+    ok = false;
+  }
+
+  std::cout << "  Testing vtk::ComponentOrNormAsArray on string array:\n";
+  vtkNew<vtkStringArray> stringData;
+  stringData->SetName("string2");
+  stringData->SetNumberOfComponents(2);
+  stringData->SetNumberOfTuples(3);
+  stringData->SetComponentName(1, "y");
+  std::array<std::string, 6> ss{
+    "0.",
+    "1.",
+    "true",
+    "1<<42",
+    "foo",
+    "bar",
+  };
+  for (int ii = 0; ii < 6; ++ii)
+  {
+    stringData->SetValue(ii, ss[ii]);
+  }
+  auto abstractStringY = vtk::ComponentOrNormAsArray(stringData, 1);
+  auto stringY = vtkStringArray::SafeDownCast(abstractStringY);
+  if (stringY)
+  {
+    arrayName = stringY->GetName();
+    std::cout << "    Array name \"" << arrayName << "\"\n";
+    if (arrayName != std::string(stringData->GetName()) + std::string("_y"))
+    {
+      ok = false;
+      std::cerr << "    ERROR: Array name \"" << arrayName << "\" is not \"string2_y\".\n";
+    }
+    for (int ii = 0; ii < 3; ++ii)
+    {
+      auto syi = stringY->GetValue(ii);
+      auto sdi = stringData->GetValue(2 * ii + 1);
+      std::cout << "    " << ii << ": \"" << syi << "\" \"" << sdi << "\"\n";
+      if (syi != sdi)
+      {
+        std::cerr << "      ERROR: Mismatch\n";
+        ok = false;
+      }
+    }
+  }
+  else
+  {
+    std::cerr << "    ERROR: Result was null or not a string array\n";
+    ok = false;
+  }
+  return ok;
+}
+
 } // anonymous namespace
 
 int TestImplicitBackends(int vtkNotUsed(argc), char* vtkNotUsed(argv)[])
 {
+#if defined(_WIN32) || defined(_WIN64)
+  SetConsoleOutputCP(CP_UTF8); // Treat strings printed to std::cout as UTF-8.
+#endif
+
   std::array<double, 4> dbl_l2Norms{ 5, 13, 14.142135623730951, 1 };
   std::array<double, 4> dbl_l1Norms{ 7, 17, 20, 1 };
   std::array<double, 4> dbl_lInfNorms{ 4, 12, 10, 1 };
@@ -179,10 +303,7 @@ int TestImplicitBackends(int vtkNotUsed(argc), char* vtkNotUsed(argv)[])
   std::array<char, 4> sc_lInfNorms{ 4, 12, 10, 1 };
   ok &= TestValueType<vtkCharArray>(sc_l1Norms, sc_l2Norms, sc_lInfNorms);
 
-  if (!ok)
-  {
-    return EXIT_FAILURE;
-  }
+  ok &= TestNonDataArrayComponentExtraction();
 
-  return EXIT_SUCCESS;
+  return ok ? EXIT_SUCCESS : EXIT_FAILURE;
 }

@@ -14,6 +14,38 @@
 namespace
 {
 
+std::string arrayName(vtkAbstractArray* array)
+{
+  std::string aname;
+  if (array->GetName())
+  {
+    aname = array->GetName();
+  }
+  if (aname.empty())
+  {
+    aname = "unnamed";
+  }
+  return aname;
+}
+
+std::string componentName(vtkAbstractArray* array, int component)
+{
+  std::string cname;
+  if (array->HasAComponentName())
+  {
+    auto* compName = array->GetComponentName(component);
+    if (compName && compName[0])
+    {
+      cname = compName;
+    }
+  }
+  if (cname.empty())
+  {
+    cname = std::to_string(component);
+  }
+  return cname;
+}
+
 struct ComponentSelector
 {
   template <typename ArrayT>
@@ -44,6 +76,7 @@ struct ComponentSelector
 
             this->ArrayView = array;
           }
+          this->ArrayView->SetName((arrayName(source) + "_L1Norm").c_str());
         }
           return true;
 
@@ -67,6 +100,7 @@ struct ComponentSelector
               std::make_shared<vtkNormImplicitBackend<ArrayT, vtkArrayComponents::L2Norm>>(source));
             this->ArrayView = array;
           }
+          this->ArrayView->SetName((arrayName(source) + "_L2Norm").c_str());
         }
           return true;
 
@@ -78,10 +112,11 @@ struct ComponentSelector
           array->SetBackend(
             std::make_shared<vtkNormImplicitBackend<ArrayT, vtkArrayComponents::LInfNorm>>(source));
           this->ArrayView = array;
+          this->ArrayView->SetName((arrayName(source) + "_LInfNorm").c_str());
         }
           return true;
 
-        case vtkArrayComponents::All:
+        case vtkArrayComponents::AllComponents:
           this->ArrayView = source;
           return true;
 
@@ -95,6 +130,8 @@ struct ComponentSelector
           array->SetBackend(
             std::make_shared<vtkComponentImplicitBackend<ArrayT>>(source, sourceCompOrNorm));
           this->ArrayView = array;
+          array->SetName(
+            (arrayName(source) + "_" + componentName(source, sourceCompOrNorm)).c_str());
           return true;
         }
       }
@@ -111,18 +148,53 @@ namespace vtk
 {
 VTK_ABI_NAMESPACE_BEGIN
 
-vtkSmartPointer<vtkDataArray> ComponentOrNormAsArray(vtkDataArray* array, int compOrNorm)
+vtkSmartPointer<vtkAbstractArray> ComponentOrNormAsArray(vtkAbstractArray* array, int compOrNorm)
 {
-  // We use vtkTemplateMacro here as vtkArrayDispatch would require us to enumerate
-  // all possible vtkDataArray subclasses that we wish to handle (that might include
-  // other vtkImplicitArrays – which are not easily enumerated).
-  ComponentSelector componentSelector;
-  switch (array->GetDataType())
+  vtkSmartPointer<vtkAbstractArray> result;
+  if (auto dataArray = vtkDataArray::SafeDownCast(array))
   {
-    vtkTemplateMacro(componentSelector.Prepare<VTK_TT>(array, compOrNorm));
-  }
+    // We use vtkTemplateMacro here as vtkArrayDispatch would require us to enumerate
+    // all possible vtkDataArray subclasses that we wish to handle (that might include
+    // other vtkImplicitArrays – which are not easily enumerated).
+    ComponentSelector componentSelector;
+    switch (dataArray->GetDataType())
+    {
+      vtkTemplateMacro(componentSelector.Prepare<VTK_TT>(dataArray, compOrNorm));
+    }
 
-  return componentSelector.ArrayView;
+    result = componentSelector.ArrayView;
+  }
+  else
+  {
+    // Variant and string arrays do not provide a norm nor allow an out-of-range component.
+    if (compOrNorm < 0 || compOrNorm >= array->GetNumberOfComponents())
+    {
+      vtkErrorWithObjectMacro(
+        array, "Invalid component requested (or a norm on an array that does not support it.");
+      return result;
+    }
+
+    // If the input has only one component or all components are requested,
+    // the output is the input:
+    if (array->GetNumberOfComponents() == 1 || compOrNorm == vtkArrayComponents::AllComponents)
+    {
+      result = array;
+    }
+    else
+    {
+      // For variant and string arrays, we must create a new single-component array
+      // and perform a copy as vtkImplicitArray does not work for those types yet.
+      result = vtkSmartPointer<vtkAbstractArray>::Take(
+        vtkAbstractArray::CreateArray(array->GetDataType()));
+      std::string aname = arrayName(array);
+      std::string cname = componentName(array, compOrNorm);
+      result->SetName((aname + "_" + cname).c_str());
+      result->SetNumberOfComponents(1);
+      result->SetNumberOfTuples(array->GetNumberOfTuples());
+      result->CopyComponent(0, array, compOrNorm);
+    }
+  }
+  return result;
 }
 
 VTK_ABI_NAMESPACE_END

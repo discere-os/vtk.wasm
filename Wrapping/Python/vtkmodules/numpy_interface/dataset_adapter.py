@@ -607,29 +607,59 @@ class VTKCompositeDataArray(object):
         self.__init_from_composite()
 
         arrays = self._Arrays
+        empty = True
+        for a in arrays:
+            if a is not NoneArray:
+                empty = False
+                dtype = a.dtype
+                shp = a.shape[1:]
+                break
+        if len(arrays) == 0 or empty:
+            raise IndexError("Index out of bounds")
+
+        # If the index is a VTKCompositeDataArray, apply it
+        # one array at a time. The index and the array have
+        # to have the same number of arrays.
+        if isinstance(index, VTKCompositeDataArray):
+            res = []
+            for a, idx in zip(arrays, index.Arrays):
+                if a is not NoneArray:
+                    res.append(a.__getitem__(idx))
+                else:
+                    res.append(NoneArray)
+            return VTKCompositeDataArray(res, dataset=self.DataSet)
+
         partition_sizes = [len(a) if a is not NoneArray else 0 for a in arrays]
         offsets = numpy.cumsum([0] + partition_sizes)
         total_size = offsets[-1]
 
-        if isinstance(index, VTKCompositeDataArray):
-            # Suboptimal because it converts VTKCompositeDataArray input indices into numpy data
-            return self[numpy.concatenate([array for array in index.Arrays if array is not NoneArray])]
-
+        # If the index is a single numpy array, we assume
+        # global indices (starting from 0 for the first array
+        # and growing linearly afterwards).
         if isinstance(index, (numpy.ndarray, list)):
             index = numpy.asarray(index)
             if index.ndim == 0:
                 return self[int(index)]
             elif index.ndim == 1:
-                if index.dtype == bool:
-                    if len(index) != total_size:
-                        raise IndexError("Boolean index must be the same length as the array")
-                    # Convert boolean mask to integer indices
-                    index = numpy.nonzero(index)[0]
-                result = []
-                for idx in index:
-                    chunk_idx, local_idx = self._global_to_local_id(idx, total_size, offsets)
-                    result.append(arrays[chunk_idx][local_idx])
-                return numpy.asarray(result)
+                # This section finds the values that are in each
+                # array and assigns them to the output in the
+                # appropriate order. This prevents iterating over
+                # each element of the index. This approach is more
+                # efficient when the index array is large but much
+                # less efficient if the index array is small (which
+                # should be fast enough for most cases). One could
+                # switch between the two approaches depending on the
+                # number of input arrays and the size of the index
+                # array for best efficiency.
+                res = numpy.empty(index.shape + shp, dtype=dtype)
+                for i in range(len(arrays)):
+                    array = arrays[i]
+                    if array is NoneArray:
+                        continue
+                    idx_mask = numpy.logical_and(index >= offsets[i], index < offsets[i+1])
+                    whr = numpy.nonzero(idx_mask)
+                    res[whr] = array[index[whr]-offsets[i]]
+                return res
             else:
                 raise IndexError("Only 1D Numpy or list indexing is supported for now")
 
@@ -652,6 +682,7 @@ class VTKCompositeDataArray(object):
             i = 0
             for (array, offset, size) in zip(arrays, offsets, partition_sizes):
                 if array is NoneArray:
+                    i += 1
                     continue
                 local_slice = self._slice_intersection(global_index, offset, size, total_size)
                 if local_slice is not None:

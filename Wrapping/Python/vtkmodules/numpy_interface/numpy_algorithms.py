@@ -421,27 +421,8 @@ def flatnonzero(array):
     else:
         return numpy.flatnonzero(array)
 
-@dsa._override_numpy(numpy.nonzero)
-def nonzero(array):
-    """
-    Return the indices of the non-zero elements of the input array.
-    """
-    if array is dsa.NoneArray:
-        return dsa.NoneArray
-    elif type(array) == dsa.VTKCompositeDataArray:
-        res = []
-        offset = 0
-        for arr in array.Arrays:
-            if arr is not dsa.NoneArray:
-                nz_chunk = numpy.nonzero(arr)
-                if len(res) == 0:
-                    res = [numpy.array([])] * len(nz_chunk)
-                for i in range(len(nz_chunk)):
-                    res[i] = numpy.concatenate((res[i], nz_chunk[i] + (offset if i == 0 else 0)))
-                offset += arr.shape[0]
-        return tuple(numpy.asarray(coord, dtype=int) for coord in res)
-    else:
-        return numpy.nonzero(array)
+nonzero = (dsa._override_numpy(numpy.nonzero)(_make_ufunc(numpy.nonzero)))
+nonzero.__doc__ = "Return indices that are non-zero of the input array."
 
 @dsa._override_numpy(numpy.where)
 def where(*args):

@@ -4,13 +4,21 @@
  * Classes, structs, and typedefs in support of Voronoi processing. Names
  * have been chosen to avoid collisions when mixing both 2D and 3D
  * Voronoi algorithms in the same scope.
+ *
+ * Implementation note: perceptive reviewers will recognize that it is
+ * possible to template this Voronoi implmentation by the dimension of
+ * the points being processed (e.g., 2D,3D) including the tile/hull generation
+ * process. However, certain properties (like the angle of 2D tiles summing
+ * to 360, and optimal Delaunay triangulation qualities) suggest differing
+ * approaches in some situations. Also the clarity of the code is somewhat
+ * improved by creating separate 2D and 3D Voronoi-related classes. This of
+ * course may be changed in the future.
  */
 
 #ifndef vtkVoronoiCore_h
 #define vtkVoronoiCore_h
 
 #include <algorithm> // for std::sort
-#include <initializer_list>
 #include <vector>
 
 VTK_ABI_NAMESPACE_BEGIN
@@ -26,7 +34,7 @@ enum vtkSpokeClassification
 };
 
 /**
- * Support the adjacency graph (wheels and spokes data structure).
+ * Typedefs and classes in support of the adjacency graph.
  */
 struct vtkVoronoiSpoke
 {
@@ -45,12 +53,11 @@ struct vtkVoronoiSpoke
 }; // vtkVoronoiSpoke
 
 /**
- * Typedefs related to edge spoke structure. Note that the
- * vtkVoronoiWheelsType vector is used to keep track of the number of spokes
- * (and equivalently, the number of faces) in each Voronoi tile/hull (due to
- * dual property, there is a one-to-one correspondance between spoke and a
- * tile edge/hull face). The vtkVoronoiWheelsType vector is basically an
- * array of offsets into the spokes vector.
+ * The vtkVoronoiWheelsType vector is used to keep track of the number of
+ * spokes (and equivalently, the number of faces) in each Voronoi tile/hull
+ * (due to dual property, there is a one-to-one correspondance between spoke
+ * and a tile edge/hull face). The vtkVoronoiWheelsType vector is basically
+ * an array of offsets into the spokes vector.
  */
 using vtkVoronoiSpokesType = std::vector<vtkVoronoiSpoke>;
 using vtkVoronoiSpokesIterator = vtkVoronoiSpokesType::iterator;
@@ -61,27 +68,30 @@ using vtkVoronoiWheelsType = std::vector<vtkIdType>;
 // to the wheel and its associated spokes is via point id.
 struct vtkVoronoiWheel
 {
-  vtkVoronoiWheelsType& Wheels; // The array of wheels
-  vtkIdType Id;  // The associated point/tile id: so wheelId == pointId
+  vtkVoronoiWheelsType& Wheels; // The composited array of wheels
+  vtkVoronoiSpokesType& Spokes; // The composited array of spokes
+  vtkIdType Id;  // The associated point/tile id: with wheelId == pointId
   int NumSpokes; // The number of emanating spokes
-  vtkVoronoiSpoke* Spokes; // The array of spokes connected to this wheel
+  vtkVoronoiSpoke* LocalSpokes; // The array of spokes connected to this wheel
 
   // Default instantiation.
-  vtkVoronoiWheel(vtkVoronoiWheelsType& wheels)
+vtkVoronoiWheel(vtkVoronoiWheelsType& wheels, vtkVoronoiSpokesType& spokes)
     : Wheels(wheels)
-    , Id(0)
+    , Spokes(spokes)
+    , Id(-1)
     , NumSpokes(0)
-    , Spokes(nullptr)
+    , LocalSpokes(nullptr)
   {
   }
 
   // Setup the wheel for queries: an efficient form that does not require
   // repeated wheel instantiation.
-  void Initialize(vtkIdType id)
+  vtkVoronoiSpoke* Initialize(vtkIdType id, int& numSpokes)
   {
     this->Id = id;
-    this->NumSpokes = (this->Wheels[id + 1] - this->Wheels[id]);
-    this->Spokes = &this->Spokes[this->Wheels[id]];
+    this->NumSpokes = numSpokes = (this->Wheels[id + 1] - this->Wheels[id]);
+    this->LocalSpokes = &(this->Spokes[this->Wheels[id]]);
+    return this->LocalSpokes;
   }
 }; // vtkVoronoiWheel
 
@@ -89,12 +99,12 @@ struct vtkVoronoiWheel
  * The adjacency graph, a collection of wheels and spokes, is a topological
  * construct that connects Voronoi hull face neighbors.  Each n-dimensional
  * Voronoi hull is represented by a set of spokes, which correspond to the
- * (n-1) faces of the hull. Spokes are classified, and a dual construct of
- * the hull faces.
+ * (n-1) faces of the hull. Spokes are classified, and are a dual construct
+ * of the hull faces.
  */
 struct vtkVoronoiAdjacencyGraph
 {
-  vtkVoronoiWheelsType Wheels; // Wheel/spokes data structure: offset array to spokes
+  vtkVoronoiWheelsType Wheels; // Wheel/spokes data structure: offset array into spokes
   vtkVoronoiSpokesType Spokes; // Spokes / edges with classification
 
   void Initialize(vtkIdType numWheels, vtkIdType numSpokes);
@@ -102,7 +112,7 @@ struct vtkVoronoiAdjacencyGraph
   vtkVoronoiSpokesType& GetSpokes() { return this->Spokes; }
   const vtkIdType GetNumberOfWheels() { return (this->Wheels.size()-1); }
   const vtkIdType GetNumberOfSpokes() { return this->Spokes.size(); }
-  const bool IsValidSpoke(vtkIdType ptId0, vtkIdType ptId1);
+  const bool IsSpoke(vtkIdType pt0, vtkIdType pt1);
   const vtkIdType GetNumberOfSpokes(vtkIdType ptId); //#spokes for a specified wheel
   vtkVoronoiSpoke* GetSpokes(vtkIdType ptId, vtkIdType& numSpokes);
   static void CountFaces(const vtkVoronoiSpoke* spokes, int numSpokes,
@@ -110,15 +120,44 @@ struct vtkVoronoiAdjacencyGraph
 
   /**
    * Return true if the graph meets the conditions necessary to form a valid
-   * Voronoi tessellation.
+   * Voronoi tessellation. That is, each interior spoke is used exactly twice;
+   * each domain boundary edge is used exactly once. If prune is enabled, then
+   * each invalid spoke is marked "PRUNED".
    */
-  bool IsValid();
+  bool Validate(bool prune);
+
+  /**
+   * Threaded perform validity checking.
+   */
+  struct ValidateAdjacencyGraph
+  {
+    vtkVoronoiAdjacencyGraph& Graph;
+    vtkIdType NumInvalid;
+    bool AllValid;
+
+    ValidateAdjacencyGraph(vtkVoronoiAdjacencyGraph& graph)
+      : Graph(graph)
+      , NumInvalid(0)
+      , AllValid(false)
+    {
+    }
+
+    // Keep track whether threads are non-degenerate.
+    vtkSMPThreadLocal<vtkIdType> ThreadInvalid;
+    vtkSMPThreadLocal<unsigned char> ThreadAllValid;
+
+    // vtkSMPTools threaded interface
+    void Initialize();
+    void operator()(vtkIdType wheelId, vtkIdType endWheelId);
+    void Reduce();
+  }; // ValidateAdjacencyGraph
 }; // vtkVoronoiAdjacencyGraph
 
 /**
- * Define hull/tile vertex types.
+ * Define hull/tile vertex types. This is to represent generated points,
+ * including topological coordinates.
  */
-struct vtkVoronoiHullVertex
+struct vtkVoronoiHullVertex //3D hull vertices
 {
   double X[3];
   vtkVoronoiHullVertex(double x, double y, double z)
@@ -132,7 +171,7 @@ struct vtkVoronoiHullVertex
 };
 using vtkVoronoiHullVertexType = std::vector<vtkVoronoiHullVertex>;
 
-struct vtkVoronoiTileVertex
+struct vtkVoronoiTileVertex //2D tile vertices
 {
   double X[2];
   vtkVoronoiTileVertex(double x, double y)
@@ -257,12 +296,24 @@ struct vtkVoronoiMergeTuple2D : public vtkVoronoiTopoCoord2D
     { return (this->Ids != mt.Ids); }
 }; // vtkVoronoiMergeTuple2D
 
+/**
+ * Global tile/hull vertices, with duplicates, that are assigned a global id
+ * (if point merging is performed). Duplicate vertices are sorted to group
+ * them, and a merge map is built to assign global point ids without
+ * duplicates (i.e., a topological merge is performed).
+ */
 using vtkMergeTuples3DType = std::vector<vtkVoronoiMergeTuple3D>;
 using vtkMergeTuples2DType = std::vector<vtkVoronoiMergeTuple2D>;
+
+/**
+ * When merging points, the merge map is a vector that maps
+ * global tile/hull vertex ids (which contain duplicates) into
+ * global point ids (which have duplicate points merged).
+ */
 using vtkMergeMapType = std::vector<vtkIdType>;
 
 /**
- * Convenience type for cell connectivity.
+ * Convenience type for representing cell connectivity during compositing.
  */
 using vtkVoronoiCellConnType = std::vector<vtkIdType>;
 
@@ -296,53 +347,6 @@ struct vtkVoronoiBatchManager
  * over contiguous batches of points.
  */
 using vtkBatchIdsType = std::vector<vtkIdType>;
-
-/**
- * Functor class used to topologically merge (nearly) coincident points.  It
- * basically sorts topological coordinates, and then assigns a global point
- * id to each run (of identical topological coordinates).  The resulting
- * merge map can then be used to generate merged point ids when producing
- * global output. The class is templated on the compositor type, which
- * provides the topological coordinates and information about the number of
- * points produced by each hull; and merge tuples, which is the global array
- * that maps hull points into merged global points. The class also requires
- * the batch manager, which contains information about the points processed
- * by each thread. This class will treat both 2D and 3D merge tuples.
- * On output, this class produces the total number of merged points, and a
- * merge map that maps the tile/hull points into final point ids.
- */
-using MergeMapType = std::vector<vtkIdType>; // maps point ids
-
-template <class TCompositor, class TMergeTuples>
-struct TopologicalMerge
-{
-  TCompositor& Compositor;
-  TMergeTuples& MergeTuples;
-  vtkVoronoiBatchManager& Batcher;
-
-  vtkIdType NumMergedPts;   // after merging, the number of points remaining
-  vtkMergeMapType MergeMap; // maps tile/hull point ids to merged point ids
-
-  TopologicalMerge(TCompositor& compositor, TMergeTuples& mergeTuples,
-                   vtkVoronoiBatchManager& batcher)
-    : Compositor(compositor)
-    , MergeTuples(mergeTuples)
-    , Batcher(batcher) {}
-
-  /**
-   * Methods related to merging coincident points. The number of merged
-   * points is the number of remaining points after merging (ie., after
-   * removing duplicates). The MergeMap maps the hull point ids (which
-   * contain duplicates) to global point ids (no duplicates).
-   */
-  vtkIdType GetNumberOfMergedPoints() {return this->NumMergedPts; }
-  const vtkMergeMapType& GetMergeMap() { return this->MergeMap; }
-
-  // Provide methods in support of vtkSMPTools
-  void Initialize() {}
-  void operator()(vtkIdType threadId, vtkIdType endThreadId);
-  void Reduce();
-}; // TopologicalMerge
 
 VTK_ABI_NAMESPACE_END
 #include "vtkVoronoiCore.txx"

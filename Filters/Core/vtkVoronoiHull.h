@@ -333,7 +333,6 @@ public: // methods and data members purposely made public
   vtkIdType NumFaces;    // The number of valid faces in the faces array
   FacesArray Faces;      // A list of faces forming this polyhedron
 
-private:
   /**
    * Empty out the polyhedron: clear memory but leave allocation
    * intact.

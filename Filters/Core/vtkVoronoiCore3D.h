@@ -113,23 +113,23 @@ VTK_ABI_NAMESPACE_BEGIN
  * point regions as they are processed. It used in the vtkVoronoiCore3D
  * classes as the default TClassification template parameter.  It can be
  * specialized (via templating) for more complex spoke/region classification.
- * All classifiers must provide the method AddAdjacencyInformation() and
- * IsLabelValue() as defined below. Note that the vtkSpokeClassification
- * defined in vtkVoronoiCore.h specifies the possible classification values.
+ * All classifiers must provide the methods AddAdjacencyInformation(),
+ * IsInsideRegion(), IsSameRegion(), and operator= as defined below. Note
+ * that the vtkSpokeClassification specifies the possible classification
+ * values.
  */
 struct vtkVoronoiClassifier3D
 {
+  // Optional regions ids for point classification.
+  int *RegionIds;
+
   // Constructor
   vtkVoronoiClassifier3D() : RegionIds(nullptr) {}
 
-  // Region ids are optionally used.
-  int *RegionIds;
-  void SetRegionIds(vtkIntArray* regionIds)
+  // Method required by vtkVoronoiCore3D.
+  void Initialize(vtkVoronoiClassifier3D& c)
   {
-    if (regionIds)
-    {
-      this->RegionIds = regionIds->GetPointer(0);
-    }
+    this->RegionIds = c.RegionIds;
   }
 
   // Method required by vtkVoronoiCore3D.
@@ -161,20 +161,13 @@ struct vtkVoronoiClassifier3D
     return (!this->RegionIds ||
             this->RegionIds[ptId] != this->RegionIds[neiId]);
   }
-
-  // Method required by vtkVoronoiCore3D. It is used to initialize
-  // instances of the classifier.
-  void operator=(const vtkVoronoiClassifier3D& classifier)
-  {
-    this->RegionIds = classifier.RegionIds;
-  }
 }; // vtkVoronoiClassifier3D
 
 /**
  * The following thread local data is used to process and keep track of
  * information on a per-thread basis.
  */
-template <class TCompositor, class TClassifier=vtkVoronoiClassifier3D>
+template <class TCompositor, class TClassifier>
 struct vtkVoronoi3DLocalData
 {
   vtkIdType ThreadId;         // assign a thread id [0,NumThreadsUsed)
@@ -185,7 +178,7 @@ struct vtkVoronoi3DLocalData
   vtkVoronoiSpokesType LocalSpokes; // connecting edges/spokes for each hull
   vtkStaticPointLocator::vtkSphericalBinIterator* SIter; // iterator over locator
   vtkVoronoiHull Hull;        // computational 3D Voronoi hull algorithm
-  TCompositor Compositor;     // gather data from compositing operations
+  typename TCompositor::LocalData Compositor; // gather data from compositing operations
   TClassifier Classifier;     // Used to classify spokes (based on regions)
 
   vtkVoronoi3DLocalData()
@@ -284,12 +277,6 @@ public:
                    double padding, vtkIdType maxClips, vtkAlgorithm* filter,
                    bool pruneSpokes, double pruneTol);
 
-  /**
-   * This templated class is used to extend the API of this vtkVoronoiCore3D
-   * class, to implement the spoke classification process, to clone copies
-   * in multiple threads, and to initialize the classification instances.
-   */
-  TClassifier Classifier;
 
   ///@{
   /**
@@ -304,6 +291,35 @@ public:
   void Reduce();
   ///@}
 
+  /**
+   * The compositor enables this vtkVoronoiCore3D templated class to be used
+   * in different applications. It supports parallel gather/compute of
+   * specified information on a hull-by-hull basis, which can then
+   * combined/composited to produce output. Users of this class must define
+   * their own compositor.
+   */
+  TCompositor Compositor;
+
+  /**
+   * This templated class is used to extend the API of this vtkVoronoiCore3D
+   * class, to implement the spoke classification process, to clone copies
+   * in multiple threads, and to initialize the classification instances.
+   */
+  TClassifier Classifier;
+
+  /**
+   * Controls processing of batches of generating points. Thread local data is
+   * is available after generating the hulls.
+   */
+  vtkVoronoiBatchManager Batcher;
+  ThreadMapType<TCompositor,TClassifier> ThreadMap;
+
+  /**
+   * This is used to create the spokes and wheels adjacency graph used to
+   * validate the tessellation and produce a Delaunay triangulation.
+   */
+  vtkVoronoiAdjacencyGraph Graph;
+
 private:
   vtkIdType NPts;                 // The number of input (Voronoi hull generation) points
   vtkPoints* InPoints;            // Input points as data array
@@ -313,10 +329,6 @@ private:
   double Padding;                 // The padding distance around the bounding box
   double Bounds[6];               // locator bounds
   double PaddedBounds[6];         // the domain over which Voronoi is calculated
-
-  // Manage the threading process
-  vtkVoronoiBatchManager Batcher;       // Controls processing of batches of generating points
-  ThreadMapType<TCompositor,TClassifier> ThreadMap; // Track of local thread data for later access
 
   // Enable pruning of spokes (equivalent to deletion of a degenerate hull face)
   bool PruneSpokes;    // Indicate whether to prune small edges / spokes
@@ -333,21 +345,11 @@ private:
   int MaxPoints;       // Maximum numper of points in a generated Voronoi hull
   int MaxFaces;        // Maximum number of faces (i.e., spokes) in a generated Voronoi hull
 
-  // This is used to create the spokes and wheels adjacency graph used to
-  // validate the tessellation and produce a Delaunay triangulation.
-  vtkVoronoiAdjacencyGraph Graph;
-
-  // The compositor enables this templated class to be used in different
-  // applications. It supports parallel gather/compute of specified information
-  // on a hull-by-hull basis, which can then combined/composited to produce
-  // output. Users of this class must define their own compositor.
-  TCompositor Compositor;
-
   // Storage local to each thread, as well as working/scratch arrays. We
   // don't want to allocate working arrays on every thread invocation. Thread
   // local storage saves lots of new/delete (e.g. the locator tuples).
   vtkSMPThreadLocal<vtkDist2TupleArray> Dist2Tuples;
-  vtkSMPThreadLocal<vtkVoronoi3DLocalData<TCompositor>> LocalData;
+  vtkSMPThreadLocal<vtkVoronoi3DLocalData<TCompositor,TClassifier>> LocalData;
 
   /**
    * Driver method that coordinates the process of hull generation. It
@@ -357,6 +359,7 @@ private:
   bool BuildHull(vtkVoronoiHull& hull, vtkBinIterator* siter, const double* pts,
                  vtkIdType maxClips, vtkDist2TupleArray& results);
 
+public:
   /**
    * Produce the global adjacency graph / wheels and spokes data structure.
    * Implementation note: the wheels and spokes adjacency graph is always
@@ -370,7 +373,52 @@ private:
     vtkVoronoiCore3D<TCompositor,TClassifier>* VC;
     ProduceWheelsAndSpokes(vtkVoronoiCore3D<TCompositor,TClassifier>* vc);
     void operator()(vtkIdType threadId, vtkIdType endThreadId);
+
+    // Invoke the production of wheels and spokes
+    static void Execute(vtkVoronoiCore3D<TCompositor,TClassifier>* vc);
   }; // ProduceWheelsAndSpokes
+
+  /**
+   * Functor class used to topologically merge (nearly) coincident points.  It
+   * basically sorts topological coordinates, and then assigns a global point
+   * id to each run (of identical topological coordinates).  The resulting
+   * merge map can then be used to generate merged point ids when producing
+   * global output. The class is templated on the compositor type, which
+   * provides the topological coordinates and information about the number of
+   * points produced by each hull; and merge tuples, which is the global array
+   * that maps hull points into merged global points. The class also requires
+   * the batch manager, which contains information about the points processed
+   * by each thread. This class will treat both 2D and 3D merge tuples.
+   * On output, this class produces the total number of merged points, and a
+   * merge map that maps the tile/hull points into final point ids.
+   */
+  struct TopologicalMerge
+  {
+    vtkVoronoiCore3D<TCompositor,TClassifier>* VC;
+    TopologicalMerge(vtkVoronoiCore3D<TCompositor,TClassifier>* vc,
+                     vtkMergeMapType& mergeMap);
+
+    vtkMergeTuples3DType MergeTuples; // temporary array for merging points
+    vtkMergeMapType& MergeMap; // maps tile/hull point ids to merged point ids
+    vtkIdType NumMergedPts;    // after merging, the number of points remaining
+
+    /**
+     * Methods related to merging coincident points. The number of merged
+     * points is the number of remaining points after merging (ie., after
+     * removing duplicates). The MergeMap maps the hull point ids (which
+     * contain duplicates) to global point ids (no duplicates).
+     */
+    vtkIdType GetNumberOfMergedPoints() {return this->NumMergedPts; }
+
+    // Provide methods in support of vtkSMPTools
+    void Initialize() {}
+    void operator()(vtkIdType threadId, vtkIdType endThreadId);
+    void Reduce();
+
+    // Execute the topological merge to produce a merge map.
+    static std::unique_ptr<vtkMergeMapType>
+      Execute(vtkVoronoiCore3D<TCompositor,TClassifier>* vc, vtkIdType &numMergedPts);
+  }; // TopologicalMerge
 
 }; // vtkVoronoiCore3D
 

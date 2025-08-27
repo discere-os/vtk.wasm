@@ -19,6 +19,7 @@
 #include <string>
 #include <vector>
 
+#include "vtkAOSDataArrayTemplate.h"
 #include "vtkAlgorithm.h"
 #include "vtkCellData.h"
 #include "vtkDataArray.h"
@@ -104,8 +105,8 @@ bool CompareData(
   std::vector<T> Texpected(vtkInput->GetDataSize());
   TStep(Texpected, step, rank);
 
-  T* vtkInputData = reinterpret_cast<T*>(vtkInput->GetVoidPointer(0));
-  return std::equal(Texpected.begin(), Texpected.end(), vtkInputData);
+  T* ptr = vtkAOSDataArrayTemplate<T>::FastDownCast(vtkInput)->GetPointer(0);
+  return std::equal(Texpected.begin(), Texpected.end(), ptr);
 }
 } // end empty namespace
 

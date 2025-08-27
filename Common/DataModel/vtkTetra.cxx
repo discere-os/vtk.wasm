@@ -47,10 +47,6 @@ vtkTetra::~vtkTetra()
 int vtkTetra::EvaluatePosition(const double x[3], double closestPoint[3], int& subId,
   double pcoords[3], double& minDist2, double weights[])
 {
-  int i;
-  double rhs[3], c1[3], c2[3], c3[3];
-  double det, p4;
-
   subId = 0;
   pcoords[0] = pcoords[1] = pcoords[2] = 0.0;
 
@@ -62,70 +58,117 @@ int vtkTetra::EvaluatePosition(const double x[3], double closestPoint[3], int& s
     return 0;
   }
   const double* pts = pointsArray->GetPointer(0);
+  const double* pt0 = pts;
   const double* pt1 = pts + 3;
   const double* pt2 = pts + 6;
   const double* pt3 = pts + 9;
-  const double* pt4 = pts;
 
-  for (i = 0; i < 3; i++)
+  double c1[3], c2[3], c3[3], p[3];
+  for (unsigned int i = 0; i < 3; ++i)
   {
-    rhs[i] = x[i] - pt4[i];
-    c1[i] = pt1[i] - pt4[i];
-    c2[i] = pt2[i] - pt4[i];
-    c3[i] = pt3[i] - pt4[i];
+    c1[i] = pt1[i] - pt0[i];
+    c2[i] = pt2[i] - pt0[i];
+    c3[i] = pt3[i] - pt0[i];
+    p[i] = x[i] - pt0[i];
   }
 
-  if ((det = vtkMath::Determinant3x3(c1, c2, c3)) == 0.0)
+  double det = vtkMath::Determinant3x3(c1, c2, c3);
+  if (det == 0.0)
   {
     return -1;
   }
 
-  pcoords[0] = vtkMath::Determinant3x3(rhs, c2, c3) / det;
-  pcoords[1] = vtkMath::Determinant3x3(c1, rhs, c3) / det;
-  pcoords[2] = vtkMath::Determinant3x3(c1, c2, rhs) / det;
-  p4 = 1.0 - pcoords[0] - pcoords[1] - pcoords[2];
+  pcoords[0] = vtkMath::Determinant3x3(p, c2, c3) / det;
+  pcoords[1] = vtkMath::Determinant3x3(c1, p, c3) / det;
+  pcoords[2] = vtkMath::Determinant3x3(c1, c2, p) / det;
+  double rho0 = 1.0 - pcoords[0] - pcoords[1] - pcoords[2];
 
-  weights[0] = p4;
+  bool inside = (pcoords[0] >= 0.0 && pcoords[1] >= 0.0 && pcoords[2] >= 0.0 && rho0 >= 0.0);
+
+  if (closestPoint)
+  {
+    if (inside)
+    {
+      for (unsigned int i = 0; i < 3; ++i)
+      {
+        closestPoint[i] = x[i];
+      }
+      minDist2 = 0;
+    }
+    else
+    {
+      double rho1, rho2, rho3;
+      const double g11 = vtkMath::Dot(c1, c1);
+      const double g12 = vtkMath::Dot(c1, c2);
+      const double g13 = vtkMath::Dot(c1, c3);
+      const double g22 = vtkMath::Dot(c2, c2);
+      const double g23 = vtkMath::Dot(c2, c3);
+      const double g33 = vtkMath::Dot(c3, c3);
+      const double adjg11 = vtkMath::Determinant2x2(g22, g23, g23, g33);
+      const double adjg12 = -vtkMath::Determinant2x2(g12, g23, g13, g33);
+      const double adjg13 = vtkMath::Determinant2x2(g12, g22, g13, g23);
+      const double adjg22 = vtkMath::Determinant2x2(g11, g13, g13, g33);
+      const double adjg23 = -vtkMath::Determinant2x2(g11, g13, g12, g23);
+      const double adjg33 = vtkMath::Determinant2x2(g11, g12, g12, g22);
+      const double adjSum1 = adjg11 + adjg12 + adjg13;
+      const double adjSum2 = adjg12 + adjg22 + adjg23;
+      const double adjSum3 = adjg13 + adjg23 + adjg33;
+      const double adjSumTotal = adjSum1 + adjSum2 + adjSum3;
+      const double q12 = pcoords[0] * adjg22 - pcoords[1] * adjg12;
+      const double q13 = pcoords[0] * adjg33 - pcoords[2] * adjg13;
+      const double q10 = pcoords[0] * adjSumTotal + rho0 * adjSum1;
+      const double q23 = pcoords[1] * adjg33 - pcoords[2] * adjg23;
+      const double q20 = pcoords[1] * adjSumTotal + rho0 * adjSum2;
+      const double q30 = pcoords[2] * adjSumTotal + rho0 * adjSum3;
+      if (pcoords[0] < 0 && (pcoords[1] >= 0 || q12 <= 0) && (pcoords[2] >= 0 || q13 <= 0) &&
+        (rho0 >= 0 || q10 <= 0))
+      {
+        rho1 = 0;
+        const double q21 = pcoords[1] * adjg11 - pcoords[0] * adjg12;
+        const double q31 = pcoords[2] * adjg11 - pcoords[0] * adjg13;
+        rho2 = q21 / adjg11;
+        rho3 = q31 / adjg11;
+        vtkTriangle::ProjectPCoordsToTriangleBoundary(rho2, rho3, g22, g33, g23);
+      }
+      else if (pcoords[1] < 0 && (pcoords[2] >= 0 || q23 <= 0) && (rho0 >= 0 || q20 <= 0))
+      {
+        rho1 = q12 / adjg22;
+        rho2 = 0;
+        const double q32 = pcoords[2] * adjg22 - pcoords[1] * adjg23;
+        rho3 = q32 / adjg22;
+        vtkTriangle::ProjectPCoordsToTriangleBoundary(rho1, rho3, g11, g33, g13);
+      }
+      else if (pcoords[2] < 0 && (rho0 >= 0 || q30 <= 0))
+      {
+        rho1 = q13 / adjg33;
+        rho2 = q23 / adjg33;
+        rho3 = 0;
+        vtkTriangle::ProjectPCoordsToTriangleBoundary(rho1, rho2, g11, g22, g12);
+      }
+      else if (rho0 < 0)
+      {
+        const double h11 = g11 - 2 * g13 + g33;
+        const double h12 = g12 - g13 - g23 + g33;
+        const double h22 = g22 - 2 * g23 + g33;
+        rho1 = q10 / adjSumTotal;
+        rho2 = q20 / adjSumTotal;
+        vtkTriangle::ProjectPCoordsToTriangleBoundary(rho1, rho2, h11, h22, h12);
+        rho3 = 1 - rho1 - rho2;
+      }
+      for (unsigned int i = 0; i < 3; ++i)
+      {
+        closestPoint[i] = pt0[i] + rho1 * c1[i] + rho2 * c2[i] + rho3 * c3[i];
+      }
+      minDist2 = vtkMath::Distance2BetweenPoints(closestPoint, x);
+    }
+  }
+
+  weights[0] = rho0;
   weights[1] = pcoords[0];
   weights[2] = pcoords[1];
   weights[3] = pcoords[2];
 
-  if (pcoords[0] >= -0.001 && pcoords[0] <= 1.001 && pcoords[1] >= -0.001 && pcoords[1] <= 1.001 &&
-    pcoords[2] >= -0.001 && pcoords[2] <= 1.001 && p4 >= -0.001 && p4 <= 1.001)
-  {
-    if (closestPoint)
-    {
-      closestPoint[0] = x[0];
-      closestPoint[1] = x[1];
-      closestPoint[2] = x[2];
-      minDist2 = 0.0; // inside tetra
-    }
-    return 1;
-  }
-  else
-  { // could easily be sped up using parametric localization - next release
-    double dist2, w[3], closest[3], pc[3];
-    int sub;
-    vtkTriangle* triangle;
-
-    if (closestPoint)
-    {
-      for (minDist2 = VTK_DOUBLE_MAX, i = 0; i < 4; i++)
-      {
-        triangle = static_cast<vtkTriangle*>(this->GetFace(i));
-        triangle->EvaluatePosition(x, closest, sub, pc, dist2, static_cast<double*>(w));
-
-        if (dist2 < minDist2)
-        {
-          closestPoint[0] = closest[0];
-          closestPoint[1] = closest[1];
-          closestPoint[2] = closest[2];
-          minDist2 = dist2;
-        }
-      }
-    }
-    return 0;
-  }
+  return static_cast<int>(inside);
 }
 
 //------------------------------------------------------------------------------

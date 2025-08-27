@@ -199,7 +199,7 @@ public:
    * for the number of items requested. Set MaxId according to the number of
    * data values requested.
    */
-  ValueType* WritePointer(vtkIdType valueIdx, vtkIdType numValues);
+  ValueType* WritePointer(vtkIdType valueIdx, vtkIdType numValues) override;
   void* WriteVoidPointer(vtkIdType valueIdx, vtkIdType numValues) override;
   ///@}
 
@@ -211,7 +211,7 @@ public:
    * the array data in order to return a suitable pointer. See vtkArrayDispatch
    * for a safer alternative for fast data access.
    */
-  ValueType* GetPointer(vtkIdType valueIdx);
+  ValueType* GetPointer(vtkIdType valueIdx) override;
   void* GetVoidPointer(vtkIdType valueIdx) override;
   ///@}
 

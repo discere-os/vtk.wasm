@@ -1587,6 +1587,7 @@ vtkDataArray* vtkExodusIIReaderPrivate::GetCacheOrRead(vtkExodusIICacheKey key)
     if (ncomps == 1)
     {
       if (ex_get_var(exoid, key.Time + 1, static_cast<ex_entity_type>(key.ObjectType),
+            // NOLINTNEXTLINE(bugprone-unsafe-functions)
             ainfop->OriginalIndices[0], 0, arr->GetNumberOfTuples(), arr->GetVoidPointer(0)) < 0)
       {
         vtkErrorMacro("Could not read nodal result variable " << ainfop->Name << ".");
@@ -1689,6 +1690,7 @@ vtkDataArray* vtkExodusIIReaderPrivate::GetCacheOrRead(vtkExodusIICacheKey key)
       }
     }
     else if (ex_get_var_time(exoid, EX_GLOBAL, ainfop->OriginalIndices[0], key.ObjectId, 1,
+               // NOLINTNEXTLINE(bugprone-unsafe-functions)
                this->GetNumberOfTimeSteps(), arr->GetVoidPointer(0)) < 0)
     {
       vtkErrorMacro("Could not read global result variable " << ainfop->Name << ".");
@@ -1711,6 +1713,7 @@ vtkDataArray* vtkExodusIIReaderPrivate::GetCacheOrRead(vtkExodusIICacheKey key)
     if (ainfop->Components == 1)
     {
       if (ex_get_var_time(exoid, EX_NODAL, ainfop->OriginalIndices[0], key.ObjectId, 1,
+            // NOLINTNEXTLINE(bugprone-unsafe-functions)
             this->GetNumberOfTimeSteps(), arr->GetVoidPointer(0)) < 0)
       {
         vtkErrorMacro("Could not read nodal result variable " << ainfop->Name << ".");
@@ -1764,6 +1767,7 @@ vtkDataArray* vtkExodusIIReaderPrivate::GetCacheOrRead(vtkExodusIICacheKey key)
     if (ainfop->Components == 1)
     {
       if (ex_get_var_time(exoid, EX_ELEM_BLOCK, ainfop->OriginalIndices[0], key.ObjectId, 1,
+            // NOLINTNEXTLINE(bugprone-unsafe-functions)
             this->GetNumberOfTimeSteps(), arr->GetVoidPointer(0)) < 0)
       {
         vtkErrorMacro("Could not read element result variable " << ainfop->Name << ".");
@@ -1833,7 +1837,7 @@ vtkDataArray* vtkExodusIIReaderPrivate::GetCacheOrRead(vtkExodusIICacheKey key)
     {
       if (ex_get_var(exoid, key.Time + 1, static_cast<ex_entity_type>(key.ObjectType),
             ainfop->OriginalIndices[0], oinfop->Id, arr->GetNumberOfTuples(),
-            arr->GetVoidPointer(0)) < 0)
+            arr->GetVoidPointer(0)) < 0) // NOLINT(bugprone-unsafe-functions)
       {
         vtkErrorMacro("Could not read result variable "
           << ainfop->Name << " for " << objtype_names[otypidx] << " " << oinfop->Id << ".");

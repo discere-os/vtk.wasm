@@ -8,7 +8,7 @@ readonly name="viskores"
 readonly ownership="Viskores upstream <kwrobot@kitware.com>"
 readonly subtree="ThirdParty/$name/vtk$name/$name"
 readonly repo="https://github.com/Viskores/viskores.git"
-readonly tag="521f3b72aabe0bf37e9972975700df27adbbae71" # Commit just past v1.0.0
+readonly tag="v1.1.0-rc1"
 readonly paths="
 CMake/testing/ViskoresTestWrappers.cmake
 CMake/FindPyexpander.cmake
@@ -51,6 +51,8 @@ extract_source () {
     sed -i 's/include(ViskoresCMakeBackports)$/# XXX(kitware): removed by VTK: &/' CMake/ViskoresWrappers.cmake
     sed -i 'H;1h;$!d;x;s/install(\n[^(]*FindMPI.cmake[^)]*)/# XXX(kitware): removed by VTK\n/g' CMakeLists.txt
     sed -i 's/CACHE STRING/CACHE INTERNAL/g' CMake/ViskoresModules.cmake CMake/ViskoresCPUVectorization.cmake
+    sed -i '$a\' viskores/rendering/testing/RenderTestAlternateCoordinates.cxx
+    sed -i 's/\s\+$//g' CTestCustom.cmake.in
     popd
 }
 

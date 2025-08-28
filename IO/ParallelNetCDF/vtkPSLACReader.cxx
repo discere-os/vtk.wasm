@@ -858,6 +858,7 @@ vtkSmartPointer<vtkDataArray> vtkPSLACReader::ReadPointDataArray(int ncFD, int v
   count[1] = numComponents;
   dataArray->SetNumberOfComponents(static_cast<int>(count[1]));
   dataArray->SetNumberOfTuples(static_cast<vtkIdType>(count[0]));
+  // NOLINTNEXTLINE(bugprone-unsafe-functions)
   CALL_NETCDF_PTR(nc_get_vars(ncFD, varId, start, count, nullptr, dataArray->GetVoidPointer(0)));
 
   // We now need to redistribute the data.  Allocate an array to store the final
@@ -904,9 +905,10 @@ vtkSmartPointer<vtkDataArray> vtkPSLACReader::ReadPointDataArray(int ncFD, int v
       numComponents * this->PInternal->PointsExpectedFromProcessesLengths->GetValue(proc));
     vtkIdType destOffset = static_cast<vtkIdType>(
       numComponents * this->PInternal->PointsExpectedFromProcessesOffsets->GetValue(proc));
-    this->Controller->GetCommunicator()->ScatterVVoidArray(sendBuffer->GetVoidPointer(0),
-      finalDataArray->GetVoidPointer(destOffset), sendLengths->GetPointer(0),
-      sendOffsets->GetPointer(0), destLength, vtkType, proc);
+    this->Controller->GetCommunicator()
+      ->ScatterVVoidArray( // NOLINTNEXTLINE(bugprone-unsafe-functions)
+        sendBuffer->GetVoidPointer(0), finalDataArray->GetVoidPointer(destOffset),
+        sendLengths->GetPointer(0), sendOffsets->GetPointer(0), destLength, vtkType, proc);
   }
 
   return finalDataArray;

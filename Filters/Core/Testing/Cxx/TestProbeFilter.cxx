@@ -62,13 +62,8 @@ bool TestProbeFilterThreshold()
   line2->SetPoint2(10.4996, 0.0872654, 0);
   line2->SetResolution(11);
 
-  // vtkNew<vtkArrayCalculator> calc;
-  // calc->SetInputConnection(line1->GetOutputPort());
-  // calc->AddCoordinateScalarVariable("coordsX");
-  // calc->SetFunction("sin(coordsX)");
-
   vtkNew<vtkProbeFilter> probe;
-  probe->SetInputConnection(line1->GetOutputPort()); // calc->GetOutputPort());
+  probe->SetInputConnection(line1->GetOutputPort());
   probe->SetSourceConnection(line2->GetOutputPort());
   probe->Update();
 
@@ -131,6 +126,22 @@ bool TestProbeFilterWithOrientedImages()
 }
 
 // Test probing one image into an oriented one
+bool CompareArrayWithGT(vtkDataArray* array, const double valuesGT[])
+{
+  auto valuesArray = vtkDoubleArray::SafeDownCast(array);
+  bool allTestPassed = true;
+  for (vtkIdType i = 0; i < valuesArray->GetNumberOfValues(); ++i)
+  {
+    if (std::abs(valuesArray->GetValue(i) - valuesGT[i]) > 1e-8)
+    {
+      allTestPassed = false;
+      std::cerr << "Probed value is " << valuesArray->GetValue(i) << " but expected " << valuesGT[i]
+                << std::endl;
+    }
+  }
+  return allTestPassed;
+}
+
 bool TestProbeFilterWithPolyDataSource()
 {
   vtkNew<vtkSphereSource> sphere;
@@ -162,24 +173,22 @@ bool TestProbeFilterWithPolyDataSource()
 
   constexpr double valuesGT[7] = { -0.12365478, -0.01496942, 0.15683462, 0.35355338, 0.47838341,
     0.58565986, 0.61193030 };
-  auto valuesArray =
-    vtkDoubleArray::SafeDownCast(probe->GetOutput()->GetPointData()->GetArray("value"));
-  bool allTestPassed = true;
-  for (vtkIdType i = 0; i < 7; ++i)
-  {
-    if (std::abs(valuesArray->GetValue(i) - valuesGT[i]) > 1e-8)
-    {
-      allTestPassed = false;
-      std::cerr << "Probed value is " << valuesArray->GetValue(i) << " but expected " << valuesGT[i]
-                << std::endl;
-    }
-  }
+  bool allTestPassed =
+    CompareArrayWithGT(probe->GetOutput()->GetPointData()->GetArray("value"), valuesGT);
+
+  probe->SetSnappingRadius(0.1);
+  probe->Update();
+
+  constexpr double valuesWithRadiusGT[7] = { 0, 0, 0.15683462, 0.35355338, 0.47838341, 0, 0 };
+  allTestPassed &=
+    CompareArrayWithGT(probe->GetOutput()->GetPointData()->GetArray("value"), valuesWithRadiusGT);
 
   return allTestPassed;
 }
 
-// Currently only tests the ComputeThreshold and Threshold.  Other tests
-// should be added
+// Currently mostly tests the ComputeThreshold and Threshold.
+// Only TestProbeFilterWithPolyDataSource tests the probe output at some points.
+// Other tests should be added.
 int TestProbeFilter(int, char*[])
 {
   bool status = true;

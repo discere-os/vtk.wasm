@@ -492,7 +492,9 @@ std::string vtkJSONDataSetWriter::GetShortType(vtkDataArray* input, bool& needCo
 
 std::string vtkJSONDataSetWriter::GetUID(vtkDataArray* input, bool& needConversion)
 {
-  const unsigned char* content = (const unsigned char*)input->GetVoidPointer(0);
+  auto aosInput = input->ToAOSDataArray();
+  // NOLINTNEXTLINE(bugprone-unsafe-functions)
+  const unsigned char* content = (const unsigned char*)aosInput->GetVoidPointer(0);
   int size = input->GetNumberOfValues() * input->GetDataTypeSize();
   std::string hash;
   vtkJSONDataSetWriter::ComputeMD5(content, size, hash);

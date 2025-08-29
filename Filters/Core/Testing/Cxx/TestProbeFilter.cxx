@@ -2,14 +2,17 @@
 // SPDX-License-Identifier: BSD-3-Clause
 
 #include "vtkArrayCalculator.h"
+#include "vtkCellLocator.h"
 #include "vtkDataArray.h"
 #include "vtkDataSet.h"
+#include "vtkDoubleArray.h"
 #include "vtkImageData.h"
 #include "vtkLineSource.h"
 #include "vtkNew.h"
 #include "vtkPointData.h"
 #include "vtkProbeFilter.h"
 #include "vtkRTAnalyticSource.h"
+#include "vtkSphereSource.h"
 
 // Gets the number of points the probe filter counted as valid.
 // The parameter should be the output of the probe filter
@@ -59,13 +62,13 @@ bool TestProbeFilterThreshold()
   line2->SetPoint2(10.4996, 0.0872654, 0);
   line2->SetResolution(11);
 
-  vtkNew<vtkArrayCalculator> calc;
-  calc->SetInputConnection(line1->GetOutputPort());
-  calc->AddCoordinateScalarVariable("coordsX");
-  calc->SetFunction("sin(coordsX)");
+  // vtkNew<vtkArrayCalculator> calc;
+  // calc->SetInputConnection(line1->GetOutputPort());
+  // calc->AddCoordinateScalarVariable("coordsX");
+  // calc->SetFunction("sin(coordsX)");
 
   vtkNew<vtkProbeFilter> probe;
-  probe->SetInputConnection(calc->GetOutputPort());
+  probe->SetInputConnection(line1->GetOutputPort()); // calc->GetOutputPort());
   probe->SetSourceConnection(line2->GetOutputPort());
   probe->Update();
 
@@ -127,6 +130,54 @@ bool TestProbeFilterWithOrientedImages()
   return TestProbeFilterWithProvidedData(img, wavelet->GetOutput(), 1575);
 }
 
+// Test probing one image into an oriented one
+bool TestProbeFilterWithPolyDataSource()
+{
+  vtkNew<vtkSphereSource> sphere;
+  sphere->SetCenter(0., 0., 0.);
+  sphere->SetRadius(0.5);
+  sphere->SetThetaResolution(8);
+  sphere->SetPhiResolution(7);
+
+  vtkNew<vtkArrayCalculator> calc;
+  calc->SetInputConnection(sphere->GetOutputPort());
+  calc->AddCoordinateScalarVariable("coordsY", 1);
+  calc->AddCoordinateScalarVariable("coordsZ", 2);
+  calc->SetFunction("coordsY - coordsZ");
+  calc->SetResultArrayName("value");
+
+  vtkNew<vtkLineSource> line;
+  line->SetPoint1(0.4714045, 0.2357023, 0.45);
+  line->SetPoint2(0.2357023, 0.4714045, -0.45);
+  line->SetResolution(6);
+
+  vtkNew<vtkProbeFilter> probe;
+  probe->SetInputConnection(line->GetOutputPort());
+  probe->SetSourceConnection(calc->GetOutputPort());
+  probe->ComputeToleranceOff();
+  probe->SetTolerance(1e-6);
+  probe->SnapToCellWithClosestPointOn();
+  probe->SetCellLocatorPrototype(vtkNew<vtkCellLocator>());
+  probe->Update();
+
+  constexpr double valuesGT[7] = { -0.12365478, -0.01496942, 0.15683462, 0.35355338, 0.47838341,
+    0.58565986, 0.61193030 };
+  auto valuesArray =
+    vtkDoubleArray::SafeDownCast(probe->GetOutput()->GetPointData()->GetArray("value"));
+  bool allTestPassed = true;
+  for (vtkIdType i = 0; i < 7; ++i)
+  {
+    if (std::abs(valuesArray->GetValue(i) - valuesGT[i]) > 1e-8)
+    {
+      allTestPassed = false;
+      std::cerr << "Probed value is " << valuesArray->GetValue(i) << " but expected " << valuesGT[i]
+                << std::endl;
+    }
+  }
+
+  return allTestPassed;
+}
+
 // Currently only tests the ComputeThreshold and Threshold.  Other tests
 // should be added
 int TestProbeFilter(int, char*[])
@@ -135,5 +186,6 @@ int TestProbeFilter(int, char*[])
   status &= TestProbeFilterThreshold();
   status &= TestProbeFilterWithImages();
   status &= TestProbeFilterWithOrientedImages();
+  status &= TestProbeFilterWithPolyDataSource();
   return status ? EXIT_SUCCESS : EXIT_FAILURE;
 }

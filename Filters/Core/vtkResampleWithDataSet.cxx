@@ -147,6 +147,16 @@ bool vtkResampleWithDataSet::GetSnapToCellWithClosestPoint()
   return this->Prober->GetSnapToCellWithClosestPoint();
 }
 
+void vtkResampleWithDataSet::SetSnappingRadius(double arg)
+{
+  this->Prober->SetSnappingRadius(arg);
+}
+
+double vtkResampleWithDataSet::GetSnappingRadius()
+{
+  return this->Prober->GetSnappingRadius();
+}
+
 void vtkResampleWithDataSet::SetUseImplicitArrays(bool arg)
 {
   this->Prober->SetUseImplicitArrays(arg);

@@ -49,6 +49,7 @@ class vtkDataSet;
 class vtkTextMapper;
 class vtkTextProperty;
 class vtkTransform;
+struct vtkLabeledDataMapperFunctor;
 
 class VTKRENDERINGLABEL_EXPORT VTK_MARSHALAUTO vtkLabeledDataMapper : public vtkMapper2D
 {
@@ -265,6 +266,8 @@ protected:
 private:
   vtkLabeledDataMapper(const vtkLabeledDataMapper&) = delete;
   void operator=(const vtkLabeledDataMapper&) = delete;
+
+  friend struct vtkLabeledDataMapperFunctor;
 };
 
 VTK_ABI_NAMESPACE_END

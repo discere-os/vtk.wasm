@@ -29,24 +29,36 @@ configure_file(
   "${CMAKE_CURRENT_BINARY_DIR}/vtkmConfigDataModel.h"
   @ONLY)
 
-list(APPEND headers
+set(nowrap_headers
   "${CMAKE_CURRENT_BINARY_DIR}/vtkmConfigDataModel.h")
+
+# For some reason we have to re-find the Viskores package to make the
+# viskores::worklet target available, which is needed when compiling
+# device code.
+vtk_module_find_package(PACKAGE Viskores)
 
 vtk_module_add_module(VTK::AcceleratorsVTKmDataModel
   HEADER_DIRECTORIES
   SOURCES ${sources}
   HEADERS ${headers}
   CLASSES ${classes}
+  NOWRAP_HEADERS ${nowrap_headers}
   NOWRAP_CLASSES  ${nowrap_classes}
   PRIVATE_HEADERS ${private_headers})
 vtk_module_set_property(VTK::AcceleratorsVTKmDataModel
   PROPERTY  JOB_POOL_COMPILE
   VALUE     viskores_pool)
 _vtk_module_real_target(vtkm_accel_target VTK::AcceleratorsVTKmDataModel)
+
+list(TRANSFORM nowrap_classes APPEND ".cxx" OUTPUT_VARIABLE nowrap_sources)
+list(TRANSFORM classes APPEND ".cxx" OUTPUT_VARIABLE class_sources)
+set(device_sources ${sources} ${nowrap_sources} ${class_sources})
 viskores_add_target_information(${vtkm_accel_target}
                             EXTENDS_VISKORES
                             MODIFY_CUDA_FLAGS
-                            DEVICE_SOURCES ${sources})
+                            DEVICE_SOURCES ${device_sources})
+
+vtk_module_link(VTK::AcceleratorsVTKmDataModel PRIVATE viskores::worklet)
 
 if (TARGET viskores::cuda)
   # Temporarily suppress "has address taken but no possible call to it" warnings,
@@ -55,9 +67,7 @@ if (TARGET viskores::cuda)
   # individual warning types.
   string(APPEND CMAKE_CUDA_FLAGS " -Xnvlink -w")
 
-  list(TRANSFORM nowrap_classes APPEND ".cxx" OUTPUT_VARIABLE nowrap_sources)
-  set(cuda_impl ${nowrap_sources} vtkmDataSet.cxx)
-  set_source_files_properties(${cuda_impl} PROPERTIES LANGUAGE CUDA)
+  set_source_files_properties(${device_sources} PROPERTIES LANGUAGE CUDA)
 
   vtk_module_set_properties(VTK::AcceleratorsVTKmDataModel CUDA_SEPARABLE_COMPILATION ON)
 
@@ -65,10 +75,12 @@ if (TARGET viskores::cuda)
     PUBLIC $<$<COMPILE_LANGUAGE:CUDA>:-Xcudafe --diag_suppress=extra_semicolon>)
 
 elseif (TARGET viskores::kokkos_cuda)
-  list(TRANSFORM nowrap_classes APPEND ".cxx" OUTPUT_VARIABLE nowrap_sources)
-  set(cuda_impl ${nowrap_sources} vtkmDataSet.cxx)
-  set_source_files_properties(${cuda_impl} PROPERTIES LANGUAGE CUDA)
-  kokkos_compilation(SOURCE ${cuda_impl})
+  set_source_files_properties(${device_sources} PROPERTIES LANGUAGE CUDA)
+  kokkos_compilation(SOURCE ${device_sources})
+
+elseif (TARGET viskores::kokkos_hip)
+  set_source_files_properties(${device_sources} PROPERTIES LANGUAGE HIP)
+  kokkos_compilation(SOURCE ${device_sources})
 
 endif()
 

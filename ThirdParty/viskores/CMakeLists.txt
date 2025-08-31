@@ -16,7 +16,7 @@ vtk_module_third_party(
     STANDARD_INCLUDE_DIRS
   EXTERNAL
     PACKAGE Viskores
-    TARGETS viskores::cont viskores::cont_testing viskores::filter viskores::worklet
+    TARGETS viskores::cont viskores::cont_testing viskores::filter
     VERSION       "1.0.0"
     STANDARD_INCLUDE_DIRS)
 

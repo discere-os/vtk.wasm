@@ -13,21 +13,18 @@ set(nowrap_classes
   vtkmlib/Portals
   vtkmlib/vtkmInitializer)
 
-set(nowrap_headers
-  vtkmlib/vtkmDataArray.hxx)
-
 configure_file(
   "${CMAKE_CURRENT_SOURCE_DIR}/vtkmConfigCore.h.in"
   "${CMAKE_CURRENT_BINARY_DIR}/vtkmConfigCore.h"
   @ONLY)
 
-set(headers
+set(nowrap_headers
+  vtkmlib/vtkmDataArray.hxx
   "${CMAKE_CURRENT_BINARY_DIR}/vtkmConfigCore.h")
 
 vtk_module_add_module(VTK::AcceleratorsVTKmCore
   HEADER_DIRECTORIES
   SOURCES ${sources}
-  HEADERS ${headers}
   NOWRAP_HEADERS  ${nowrap_headers}
   NOWRAP_CLASSES  ${nowrap_classes}
   PRIVATE_HEADERS ${private_headers})
@@ -35,14 +32,15 @@ vtk_module_set_property(VTK::AcceleratorsVTKmCore
   PROPERTY  JOB_POOL_COMPILE
   VALUE     viskores_pool)
 
+list(TRANSFORM nowrap_classes APPEND ".cxx" OUTPUT_VARIABLE device_sources)
+
 _vtk_module_real_target(vtkm_accel_target VTK::AcceleratorsVTKmCore)
 viskores_add_target_information(${vtkm_accel_target}
                             DROP_UNUSED_SYMBOLS
                             EXTENDS_VISKORES
                             MODIFY_CUDA_FLAGS
-                            DEVICE_SOURCES ${sources})
+                            DEVICE_SOURCES ${device_sources})
 
-list(TRANSFORM nowrap_classes APPEND ".cxx" OUTPUT_VARIABLE device_sources)
 if(VTK_USE_KOKKOS)
   add_compile_definitions(VTK_USE_KOKKOS)
 endif()

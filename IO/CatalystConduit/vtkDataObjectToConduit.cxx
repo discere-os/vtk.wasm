@@ -74,9 +74,8 @@ bool IsMixedShape(vtkUnstructuredGrid* unstructured_grid)
 //----------------------------------------------------------------------------
 bool IsMixedShape(vtkPolyData* grid)
 {
-  return (grid->GetNumberOfVerts() > 0) + (grid->GetNumberOfLines() > 0) +
-    (grid->GetNumberOfPolys() > 0) + (grid->GetNumberOfStrips() > 0) >
-    1;
+  return ((grid->GetNumberOfVerts() > 0) + (grid->GetNumberOfLines() > 0) + (grid->GetNumberOfStrips() > 0) >
+    1) || (grid->GetNumberOfPolys() > 0);
 }
 
 //----------------------------------------------------------------------------

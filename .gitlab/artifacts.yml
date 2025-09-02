@@ -203,6 +203,7 @@
             annotations:
                 - build/annotations.json
         paths:
+            - build
             - build/CMakeCache.txt
             - build/CMakeFiles/CMakeError.log
             - build/CMakeFiles/CMakeOutput.log

@@ -13,10 +13,11 @@ endif()
 file (INSTALL "${install_prefix_dir}/bin/"
       DESTINATION "${install_prefix_dir}/${NATIVE_NAME}"
       FILES_MATCHING
-      PATTERN *.dll
       PATTERN *.cmake
-      PATTERN *.txt
+      PATTERN *.dll
       PATTERN *.in
+      PATTERN *.pdb
+      PATTERN *.txt
       PATTERN *Test* EXCLUDE
       PATTERN *test* EXCLUDE
 )
@@ -34,11 +35,12 @@ file (INSTALL
       DESTINATION "${install_prefix_dir}/${NATIVE_NAME}"
       FOLLOW_SYMLINK_CHAIN
       FILES_MATCHING
-      PATTERN *.dll
-      PATTERN *.so
-      PATTERN *.dylib
       PATTERN *.cmake
+      PATTERN *.dll
+      PATTERN *.dylib
       PATTERN *.in
+      PATTERN *.pdb
+      PATTERN *.so
       PATTERN *.txt
       PATTERN *Test* EXCLUDE
       PATTERN *test* EXCLUDE
@@ -51,8 +53,9 @@ if (install_jni_libs_separately)
         DESTINATION "${install_prefix_dir}/${NATIVE_NAME}/@CMAKE_INSTALL_JNILIBDIR@"
         FILES_MATCHING
         PATTERN *.dll
-        PATTERN *.so
         PATTERN *.dylib
+        PATTERN *.pdb
+        PATTERN *.so
         PATTERN *Test* EXCLUDE
         PATTERN *test* EXCLUDE
   )

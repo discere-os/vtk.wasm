@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: BSD-3-Clause
 #include "vtkDiscreteFlyingEdgesClipper2D.h"
 
+#include "vtkArrayDispatch.h"
 #include "vtkCellArray.h"
 #include "vtkCellData.h"
 #include "vtkFloatArray.h"
@@ -16,9 +17,7 @@
 #include "vtkStreamingDemandDrivenPipeline.h"
 
 #include <algorithm>
-#include <cmath>
 #include <limits>
-#include <set>
 #include <vector>
 
 VTK_ABI_NAMESPACE_BEGIN
@@ -1474,15 +1473,15 @@ void vtkDiscreteClipperAlgorithm<T>::ContourImage(vtkDiscreteFlyingEdgesClipper2
   vtkIdType totalPts = numOutXPts + numOutYPts;
   if (totalPts > 0)
   {
-    newPts->GetData()->WriteVoidPointer(0, 3 * totalPts);
-    algo.NewPoints = static_cast<float*>(newPts->GetVoidPointer(0));
+    newPts->GetData()->SetNumberOfTuples(totalPts);
+    algo.NewPoints = vtkAOSDataArrayTemplate<float>::FastDownCast(newPts->GetData())->GetPointer(0);
     newPolys->ResizeExact(numOutPolys, outConnLen - numOutPolys);
     newPolys->Visit(FinalizePolysImpl{}, numOutPolys, outConnLen - numOutPolys);
     algo.NewPolys = newPolys;
     if (newScalars)
     {
-      newScalars->WriteVoidPointer(0, numOutPolys);
-      algo.NewScalars = static_cast<T*>(newScalars->GetVoidPointer(0));
+      newScalars->SetNumberOfTuples(numOutPolys);
+      algo.NewScalars = vtkAOSDataArrayTemplate<T>::FastDownCast(newScalars)->GetPointer(0);
     }
 
     // PASS 4: Now process each x-pixel-row and produce the output
@@ -1497,6 +1496,17 @@ void vtkDiscreteClipperAlgorithm<T>::ContourImage(vtkDiscreteFlyingEdgesClipper2
   delete algo.LMap;
 }
 
+struct vtkDiscreteFlyingEdgesClipper2DWorker
+{
+  template <class TArray>
+  void operator()(TArray* array, vtkDiscreteFlyingEdgesClipper2D* filter, vtkPoints* newPts,
+    vtkDataArray* newScalars, vtkCellArray* newPolys, vtkImageData* input, int* updateExt)
+  {
+    using ValueType = typename TArray::ValueType;
+    vtkDiscreteClipperAlgorithm<ValueType>::ContourImage(
+      filter, array->GetPointer(0), newPts, newScalars, newPolys, input, updateExt);
+  }
+};
 } // anonymous namespace
 
 //============================================================================
@@ -1576,22 +1586,25 @@ int vtkDiscreteFlyingEdgesClipper2D::RequestData(vtkInformation* vtkNotUsed(requ
   vtkNew<vtkCellArray> newPolys;
   vtkNew<vtkPoints> newPts;
   newPts->SetDataTypeToFloat();
+  // ensure aos array to greatly simplify the whole algorithm
+  auto inScalarsAOS = inScalars->ToAOSDataArray();
   vtkSmartPointer<vtkDataArray> newScalars;
 
   if (this->ComputeScalars)
   {
-    newScalars.TakeReference(inScalars->NewInstance());
+    newScalars.TakeReference(inScalarsAOS->NewInstance());
     newScalars->SetNumberOfComponents(1);
-    newScalars->SetName(inScalars->GetName());
+    newScalars->SetName(inScalarsAOS->GetName());
   }
 
   // Check data type and execute appropriate function
-  void* scalars = inScalars->GetVoidPointer(0);
-  switch (inScalars->GetDataType())
+  vtkDiscreteFlyingEdgesClipper2DWorker worker;
+  if (!vtkArrayDispatch::DispatchByArray<vtkArrayDispatch::AoSArrays>::Execute(
+        inScalarsAOS, worker, this, newPts, newScalars, newPolys, input, ext))
   {
-    vtkTemplateMacro(vtkDiscreteClipperAlgorithm<VTK_TT>::ContourImage(
-      this, (VTK_TT*)scalars, newPts, newScalars, newPolys, input, ext));
-  } // switch
+    vtkErrorMacro("Execute: Unknown input array type: " << inScalarsAOS->GetClassName());
+    return 1;
+  }
 
   vtkDebugMacro(<< "Created: " << newPts->GetNumberOfPoints() << " points, "
                 << newPolys->GetNumberOfCells() << " polygons");

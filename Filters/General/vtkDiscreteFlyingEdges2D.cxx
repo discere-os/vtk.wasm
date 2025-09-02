@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: BSD-3-Clause
 #include "vtkDiscreteFlyingEdges2D.h"
 
+#include "vtkArrayDispatch.h"
 #include "vtkCellArray.h"
 #include "vtkDataArrayRange.h"
 #include "vtkFloatArray.h"
@@ -846,15 +847,16 @@ void vtkDiscreteFlyingEdges2DAlgorithm<T>::ContourImage(vtkDiscreteFlyingEdges2D
     vtkIdType totalPts = numOutXPts + numOutYPts;
     if (totalPts > 0)
     {
-      newPts->GetData()->WriteVoidPointer(0, 3 * totalPts);
-      algo.NewPoints = static_cast<float*>(newPts->GetVoidPointer(0));
+      newPts->GetData()->SetNumberOfTuples(totalPts);
+      algo.NewPoints =
+        vtkAOSDataArrayTemplate<float>::FastDownCast(newPts->GetData())->GetPointer(0);
       newLines->ResizeExact(numOutLines, 2 * numOutLines);
       newLines->Visit(FinalizeLinesImpl{}, numOutLines);
       algo.NewLines = newLines;
       if (newScalars)
       {
-        newScalars->WriteVoidPointer(0, numOutXPts + numOutYPts);
-        algo.NewScalars = static_cast<T*>(newScalars->GetVoidPointer(0));
+        newScalars->SetNumberOfTuples(numOutXPts + numOutYPts);
+        algo.NewScalars = vtkAOSDataArrayTemplate<T>::FastDownCast(newScalars)->GetPointer(0);
         T TValue = static_cast<T>(value);
         std::fill_n(algo.NewScalars, totalPts, TValue);
       }
@@ -874,6 +876,18 @@ void vtkDiscreteFlyingEdges2DAlgorithm<T>::ContourImage(vtkDiscreteFlyingEdges2D
   delete[] algo.XCases;
   delete[] algo.EdgeMetaData;
 }
+
+struct vtkDiscreteFlyingEdges2DWorker
+{
+  template <class TArray>
+  void operator()(TArray* array, vtkDiscreteFlyingEdges2D* filter, vtkPoints* newPts,
+    vtkDataArray* newScalars, vtkCellArray* newLines, vtkImageData* input, int* updateExt)
+  {
+    using ValueType = typename TArray::ValueType;
+    vtkDiscreteFlyingEdges2DAlgorithm<ValueType>::ContourImage(
+      filter, array->GetPointer(0), newPts, newScalars, newLines, input, updateExt);
+  }
+};
 
 //------------------------------------------------------------------------------
 // Here is the VTK class proper.
@@ -949,22 +963,25 @@ int vtkDiscreteFlyingEdges2D::RequestData(vtkInformation* vtkNotUsed(request),
   vtkNew<vtkCellArray> newLines;
   vtkNew<vtkPoints> newPts;
   newPts->SetDataTypeToFloat();
+  // ensure aos array to greatly simplify the whole algorithm
+  auto inScalarsAOS = inScalars->ToAOSDataArray();
   vtkSmartPointer<vtkDataArray> newScalars;
 
   if (this->ComputeScalars)
   {
-    newScalars.TakeReference(inScalars->NewInstance());
+    newScalars.TakeReference(inScalarsAOS->NewInstance());
     newScalars->SetNumberOfComponents(1);
-    newScalars->SetName(inScalars->GetName());
+    newScalars->SetName(inScalarsAOS->GetName());
   }
 
   // Check data type and execute appropriate function
-  void* scalars = inScalars->GetVoidPointer(0);
-  switch (inScalars->GetDataType())
+  vtkDiscreteFlyingEdges2DWorker worker;
+  if (!vtkArrayDispatch::DispatchByArray<vtkArrayDispatch::AoSArrays>::Execute(
+        inScalarsAOS, worker, this, newPts, newScalars, newLines, input, ext))
   {
-    vtkTemplateMacro(vtkDiscreteFlyingEdges2DAlgorithm<VTK_TT>::ContourImage(
-      this, (VTK_TT*)scalars, newPts, newScalars, newLines, input, ext));
-  } // switch
+    vtkErrorMacro("Execute: Unknown input array type: " << inScalarsAOS->GetClassName());
+    return 0;
+  }
 
   vtkDebugMacro(<< "Created: " << newPts->GetNumberOfPoints() << " points, "
                 << newLines->GetNumberOfCells() << " lines");

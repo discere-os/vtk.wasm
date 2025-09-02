@@ -197,6 +197,18 @@ public:
    */
   void ExportToVoidPointer(void* ptr) override;
 
+  /**
+   * Because we still need to support GetVoidPointer() for both reading from and writing
+   * to memory we may have the actual data stored in either this->Data or this->AoSData.
+   * This enum lets us know where our actual data buffer is stored.
+   */
+  enum StorageTypeEnum
+  {
+    AOS,
+    SOA
+  };
+  StorageTypeEnum GetStorageType() { return this->StorageType; }
+
 #ifndef __VTK_WRAP__
   ///@{
   /**
@@ -253,16 +265,6 @@ protected:
   std::vector<vtkBuffer<ValueType>*> Data;
   vtkBuffer<ValueType>* AoSData;
 
-  /**
-   * Because we still need to support GetVoidPointer() for both reading from and writing
-   * to memory we may have the actual data stored in either this->Data or this->AoSData.
-   * This enum lets us know where our actual data buffer is stored.
-   */
-  enum StorageTypeEnum
-  {
-    AOS,
-    SOA
-  };
   StorageTypeEnum StorageType;
 
   void ClearSOAData();

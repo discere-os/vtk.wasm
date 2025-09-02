@@ -803,7 +803,7 @@ void SurfaceNets<T>::ConfigureOutput(
     if (newScalars)
     {
       newScalars->SetNumberOfTuples(numOutLines);
-      this->NewScalars = static_cast<T*>(newScalars->GetVoidPointer(0));
+      this->NewScalars = vtkAOSDataArrayTemplate<T>::FastDownCast(newScalars)->GetPointer(0);
       // In the special case when there is just a single segmented
       // object extracted, the scalars are initialized with the
       // two labels: [LabelValues[0],BackgroundLabel].
@@ -1256,6 +1256,8 @@ int vtkSurfaceNets2D::RequestData(vtkInformation* vtkNotUsed(request),
     vtkNew<vtkCellArray> newLines;
     vtkNew<vtkPoints> newPts;
     newPts->SetDataTypeToFloat(); // hardwired to float
+    // ensure aos array to greatly simplify the whole algorithm
+    auto inScalarsAOS = inScalars->ToAOSDataArray();
     vtkSmartPointer<vtkDataArray> newScalars;
 
     // Produce boundary labels if requested, use the same type as the input
@@ -1264,7 +1266,7 @@ int vtkSurfaceNets2D::RequestData(vtkInformation* vtkNotUsed(request),
     {
       // Note that the output scalars are the same type T as the input
       // scalars due to the use of NewInstance().
-      newScalars.TakeReference(inScalars->NewInstance());
+      newScalars.TakeReference(inScalarsAOS->NewInstance());
       newScalars->SetNumberOfComponents(2);
       newScalars->SetName("BoundaryLabels");
     }
@@ -1278,12 +1280,11 @@ int vtkSurfaceNets2D::RequestData(vtkInformation* vtkNotUsed(request),
     // VTK types are processed, we don't need dispatch fallback to vtkDataArray. Note that
     // there is a fastpath when generating output scalars when only one segmented region
     // is being extracted.
-    using NetsDispatch = vtkArrayDispatch::DispatchByValueType<vtkArrayDispatch::AllTypes>;
     NetsWorker netsWorker;
-    if (!NetsDispatch::Execute(
-          inScalars, netsWorker, this, input, ext, newPts, newLines, newScalars, stencils))
+    if (!vtkArrayDispatch::DispatchByArray<vtkArrayDispatch::AoSArrays>::Execute(
+          inScalarsAOS, netsWorker, this, input, ext, newPts, newLines, newScalars, stencils))
     {
-      vtkLog(ERROR, "Unsupported data type"); // shouldn't happen because all types are supported
+      vtkLog(ERROR, "Unsupported array type: " << inScalarsAOS->GetDataType());
       return 1;
     }
 

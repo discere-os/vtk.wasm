@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: BSD-3-Clause
 #include "vtkFlyingEdges3D.h"
 
+#include "vtkArrayDispatch.h"
 #include "vtkArrayListTemplate.h" // For processing attribute data
 #include "vtkCellArray.h"
 #include "vtkCellData.h"
@@ -1459,8 +1460,9 @@ void vtkFlyingEdges3DAlgorithm<T>::Contour(vtkFlyingEdges3D* self, vtkImageData*
     vtkIdType totalPts = numOutXPts + numOutYPts + numOutZPts;
     if (totalPts > 0)
     {
-      newPts->GetData()->WriteVoidPointer(0, 3 * totalPts);
-      algo.NewPoints = static_cast<float*>(newPts->GetVoidPointer(0));
+      newPts->GetData()->SetNumberOfTuples(totalPts);
+      algo.NewPoints =
+        vtkAOSDataArrayTemplate<float>::FastDownCast(newPts->GetData())->GetPointer(0);
       newTris->ResizeExact(numOutTris, 3 * numOutTris);
       newTris->Visit(FinalizeTrisImpl{}, numOutTris);
       algo.NewTris = newTris;
@@ -1468,20 +1470,20 @@ void vtkFlyingEdges3DAlgorithm<T>::Contour(vtkFlyingEdges3D* self, vtkImageData*
       {
         vtkIdType numPrevPts = newScalars->GetNumberOfTuples();
         vtkIdType numNewPts = totalPts - numPrevPts;
-        newScalars->WriteVoidPointer(0, totalPts);
-        algo.NewScalars = static_cast<T*>(newScalars->GetVoidPointer(0));
+        newScalars->SetNumberOfTuples(totalPts);
+        algo.NewScalars = vtkAOSDataArrayTemplate<T>::FastDownCast(newScalars)->GetPointer(0);
         T TValue = static_cast<T>(value);
         std::fill_n(algo.NewScalars + numPrevPts, numNewPts, TValue);
       }
       if (newGradients)
       {
-        newGradients->WriteVoidPointer(0, 3 * totalPts);
-        algo.NewGradients = static_cast<float*>(newGradients->GetVoidPointer(0));
+        newGradients->SetNumberOfTuples(totalPts);
+        algo.NewGradients = newGradients->GetPointer(0);
       }
       if (newNormals)
       {
-        newNormals->WriteVoidPointer(0, 3 * totalPts);
-        algo.NewNormals = static_cast<float*>(newNormals->GetVoidPointer(0));
+        newNormals->SetNumberOfTuples(totalPts);
+        algo.NewNormals = newNormals->GetPointer(0);
       }
       if (algo.InterpolateAttributes)
       {
@@ -1528,7 +1530,18 @@ void vtkFlyingEdges3DAlgorithm<T>::Contour(vtkFlyingEdges3D* self, vtkImageData*
   delete[] algo.XCases;
   delete[] algo.EdgeMetaData;
 }
-
+struct vtkFlyingEdges3DWorker
+{
+  template <class TArray>
+  void operator()(TArray* inScalars, vtkFlyingEdges3D* self, vtkImageData* input, int extent[6],
+    vtkIdType* incs, vtkPolyData* output, vtkPoints* newPts, vtkCellArray* newTris,
+    vtkDataArray* newScalars, vtkFloatArray* newNormals, vtkFloatArray* newGradients)
+  {
+    auto inScalarsPtr = inScalars->GetPointer(input->GetArrayIndexForExtent(inScalars, extent));
+    vtkFlyingEdges3DAlgorithm<typename TArray::ValueType>::Contour(self, input, inScalars, extent,
+      incs, inScalarsPtr, output, newPts, newTris, newScalars, newNormals, newGradients);
+  };
+};
 } // anonymous namespace
 
 //------------------------------------------------------------------------------
@@ -1644,15 +1657,17 @@ int vtkFlyingEdges3D::RequestData(
   vtkNew<vtkCellArray> newTris;
   vtkNew<vtkPoints> newPts;
   newPts->SetDataTypeToFloat();
+  // ensure aos array to greatly simplify the whole algorithm
+  auto inScalarsAOS = inScalars->ToAOSDataArray();
   vtkSmartPointer<vtkDataArray> newScalars;
   vtkSmartPointer<vtkFloatArray> newNormals;
   vtkSmartPointer<vtkFloatArray> newGradients;
 
   if (this->ComputeScalars)
   {
-    newScalars.TakeReference(inScalars->NewInstance());
+    newScalars.TakeReference(inScalarsAOS->NewInstance());
     newScalars->SetNumberOfComponents(1);
-    newScalars->SetName(inScalars->GetName());
+    newScalars->SetName(inScalarsAOS->GetName());
   }
   if (this->ComputeNormals)
   {
@@ -1667,13 +1682,15 @@ int vtkFlyingEdges3D::RequestData(
     newGradients->SetName("Gradients");
   }
 
-  void* ptr = input->GetArrayPointerForExtent(inScalars, exExt);
   vtkIdType incs[3];
   input->GetIncrements(inScalars, incs);
-  switch (inScalars->GetDataType())
+  vtkFlyingEdges3DWorker worker;
+  if (!vtkArrayDispatch::DispatchByValueTypeUsingArrays<vtkArrayDispatch::AoSArrays,
+        vtkArrayDispatch::AllTypes>::Execute(inScalarsAOS, worker, this, input, exExt, incs, output,
+        newPts, newTris, newScalars, newNormals, newGradients))
   {
-    vtkTemplateMacro(vtkFlyingEdges3DAlgorithm<VTK_TT>::Contour(this, input, inScalars, exExt, incs,
-      (VTK_TT*)ptr, output, newPts, newTris, newScalars, newNormals, newGradients));
+    vtkErrorMacro("Execute: Unknown input array type: " << inScalarsAOS->GetClassName());
+    return 0;
   }
 
   vtkDebugMacro(<< "Created: " << newPts->GetNumberOfPoints() << " points, "

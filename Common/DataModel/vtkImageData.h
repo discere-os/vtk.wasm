@@ -434,6 +434,16 @@ public:
    */
   void* GetArrayPointerForExtent(vtkDataArray* array, int extent[6]);
   void* GetArrayPointer(vtkDataArray* array, int coordinates[3]);
+  void* GetArrayPointer(vtkDataArray* array, int x, int y, int z);
+  ///@}
+
+  ///@{
+  /**
+   * Access the value index (considering number of components) for the given data array
+   */
+  virtual vtkIdType GetArrayIndexForExtent(vtkDataArray* array, int extent[6]);
+  virtual vtkIdType GetArrayIndex(vtkDataArray* array, int coordinates[3]);
+  virtual vtkIdType GetArrayIndex(vtkDataArray* array, int x, int y, int z);
   ///@}
 
   ///@{

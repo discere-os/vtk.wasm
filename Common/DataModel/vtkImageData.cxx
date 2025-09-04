@@ -965,11 +965,7 @@ void vtkImageData::SetScalarComponentFromFloat(int x, int y, int z, int comp, fl
 // image origin.
 void* vtkImageData::GetScalarPointer(int x, int y, int z)
 {
-  int tmp[3];
-  tmp[0] = x;
-  tmp[1] = y;
-  tmp[2] = z;
-  return this->GetScalarPointer(tmp);
+  return this->GetArrayPointer(this->GetPointData()->GetScalars(), x, y, z);
 }
 
 //------------------------------------------------------------------------------
@@ -978,58 +974,21 @@ void* vtkImageData::GetScalarPointer(int x, int y, int z)
 // image origin.
 void* vtkImageData::GetScalarPointerForExtent(int extent[6])
 {
-  int tmp[3];
-  tmp[0] = extent[0];
-  tmp[1] = extent[2];
-  tmp[2] = extent[4];
-  return this->GetScalarPointer(tmp);
+  return this->GetArrayPointerForExtent(this->GetPointData()->GetScalars(), extent);
 }
 
 //------------------------------------------------------------------------------
 void* vtkImageData::GetScalarPointer(int coordinate[3])
 {
-  vtkDataArray* scalars = this->GetPointData()->GetScalars();
-
-  // Make sure the array has been allocated.
-  if (scalars == nullptr)
-  {
-    // vtkDebugMacro("Allocating scalars in ImageData");
-    // abort();
-    // this->AllocateScalars();
-    // scalars = this->PointData->GetScalars();
-    return nullptr;
-  }
-
-  const int* extent = this->GetExtent();
-  // error checking: since most access will be from pointer arithmetic.
-  // this should not waste much time.
-  for (int idx = 0; idx < 3; ++idx)
-  {
-    if (coordinate[idx] < extent[idx * 2] || coordinate[idx] > extent[idx * 2 + 1])
-    {
-      vtkErrorMacro(<< "GetScalarPointer: Pixel (" << coordinate[0] << ", " << coordinate[1] << ", "
-                    << coordinate[2] << ") not in memory.\n Current extent= (" << extent[0] << ", "
-                    << extent[1] << ", " << extent[2] << ", " << extent[3] << ", " << extent[4]
-                    << ", " << extent[5] << ")");
-      return nullptr;
-    }
-  }
-
-  return this->GetArrayPointer(scalars, coordinate);
+  return this->GetArrayPointer(this->GetPointData()->GetScalars(), coordinate);
 }
 
 //------------------------------------------------------------------------------
 // This method returns a pointer to the origin of the vtkImageData.
 void* vtkImageData::GetScalarPointer()
 {
-  if (this->PointData->GetScalars() == nullptr)
-  {
-    // vtkDebugMacro("Allocating scalars in ImageData");
-    // abort();
-    // this->AllocateScalars();
-    return nullptr;
-  }
-  return this->PointData->GetScalars()->GetVoidPointer(0);
+  auto array = this->GetPointData()->GetScalars();
+  return array ? array->GetVoidPointer(0) : nullptr;
 }
 
 //------------------------------------------------------------------------------
@@ -1038,11 +997,13 @@ void* vtkImageData::GetScalarPointer()
 // image origin.
 vtkIdType vtkImageData::GetScalarIndex(int x, int y, int z)
 {
-  int tmp[3];
-  tmp[0] = x;
-  tmp[1] = y;
-  tmp[2] = z;
-  return this->GetScalarIndex(tmp);
+  return this->GetArrayIndex(this->GetPointData()->GetScalars(), x, y, z);
+}
+//------------------------------------------------------------------------------
+vtkIdType vtkImageData::GetArrayIndex(vtkDataArray* array, int x, int y, int z)
+{
+  int tmp[3] = { x, y, z };
+  return this->GetArrayIndex(array, tmp);
 }
 
 //------------------------------------------------------------------------------
@@ -1051,40 +1012,26 @@ vtkIdType vtkImageData::GetScalarIndex(int x, int y, int z)
 // image origin.
 vtkIdType vtkImageData::GetScalarIndexForExtent(int extent[6])
 {
-  int tmp[3];
-  tmp[0] = extent[0];
-  tmp[1] = extent[2];
-  tmp[2] = extent[4];
-  return this->GetScalarIndex(tmp);
+  return this->GetArrayIndexForExtent(this->GetPointData()->GetScalars(), extent);
+}
+//------------------------------------------------------------------------------
+vtkIdType vtkImageData::GetArrayIndexForExtent(vtkDataArray* array, int extent[6])
+{
+  int tmp[3] = { extent[0], extent[2], extent[3] };
+  return this->GetArrayIndex(array, tmp);
 }
 
 //------------------------------------------------------------------------------
 vtkIdType vtkImageData::GetScalarIndex(int coordinate[3])
 {
-  vtkDataArray* scalars = this->GetPointData()->GetScalars();
+  return this->GetArrayIndex(this->GetPointData()->GetScalars(), coordinate);
+}
 
-  // Make sure the array has been allocated.
-  if (scalars == nullptr)
-  {
-    return -1;
-  }
-
-  const int* extent = this->GetExtent();
-  // error checking: since most access will be from pointer arithmetic.
-  // this should not waste much time.
-  for (int idx = 0; idx < 3; ++idx)
-  {
-    if (coordinate[idx] < extent[idx * 2] || coordinate[idx] > extent[idx * 2 + 1])
-    {
-      vtkErrorMacro(<< "GetScalarIndex: Pixel (" << coordinate[0] << ", " << coordinate[1] << ", "
-                    << coordinate[2] << ") not in memory.\n Current extent= (" << extent[0] << ", "
-                    << extent[1] << ", " << extent[2] << ", " << extent[3] << ", " << extent[4]
-                    << ", " << extent[5] << ")");
-      return -1;
-    }
-  }
-
-  return this->GetTupleIndex(scalars, coordinate);
+//------------------------------------------------------------------------------
+vtkIdType vtkImageData::GetArrayIndex(vtkDataArray* array, int coordinate[3])
+{
+  vtkIdType tupleIndex = this->GetTupleIndex(array, coordinate);
+  return tupleIndex >= 0 ? tupleIndex * array->GetNumberOfComponents() : -1;
 }
 
 //------------------------------------------------------------------------------
@@ -1555,10 +1502,7 @@ void vtkImageData::GetArrayIncrements(vtkDataArray* array, vtkIdType increments[
 //------------------------------------------------------------------------------
 void* vtkImageData::GetArrayPointerForExtent(vtkDataArray* array, int extent[6])
 {
-  int tmp[3];
-  tmp[0] = extent[0];
-  tmp[1] = extent[2];
-  tmp[2] = extent[4];
+  int tmp[3] = { extent[0], extent[2], extent[4] };
   return this->GetArrayPointer(array, tmp);
 }
 
@@ -1621,8 +1565,14 @@ vtkIdType vtkImageData::GetTupleIndex(vtkDataArray* array, int coordinate[3])
 // image origin.
 void* vtkImageData::GetArrayPointer(vtkDataArray* array, int coordinate[3])
 {
-  return array->GetVoidPointer(
-    array->GetNumberOfComponents() * this->GetTupleIndex(array, coordinate));
+  vtkIdType valueIndex = this->GetArrayIndex(array, coordinate);
+  return valueIndex >= 0 ? array->GetVoidPointer(valueIndex) : nullptr;
+}
+//------------------------------------------------------------------------------
+void* vtkImageData::GetArrayPointer(vtkDataArray* array, int x, int y, int z)
+{
+  int temp[3] = { x, y, z };
+  return this->GetArrayPointer(array, temp);
 }
 
 //------------------------------------------------------------------------------

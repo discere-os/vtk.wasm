@@ -123,6 +123,18 @@ public:
   void DeepCopy(vtkCellTypes* src);
 
   /**
+   * Return a display name for the given cell type,
+   * or an empty string if the id is not recognized.
+   */
+  static std::string GetTypeAsString(int typeId);
+
+  /**
+   * Return a cell type (as defined in vtkCellType.h) from the given display name.
+   * Return VTK_EMPTY_CELL if display name is not recognized.
+   */
+  static int GetTypeIdFromName(const std::string& name);
+
+  /**
    * Given an int (as defined in vtkCellType.h) identifier for a class
    * return it's classname.
    */

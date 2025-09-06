@@ -813,6 +813,28 @@ void vtkCameraOrientationRepresentation::RegisterPickers()
   }
 }
 
+//------------------------------------------------------------------------------
+void vtkCameraOrientationRepresentation::SetColor(
+  double xyzPlusBgColor[3][3], double xyzMinusBgColor[3][3])
+{
+  for (int ax = 0; ax < 3; ++ax)
+  {
+    this->AxesColors->SetTypedTuple(ax, xyzPlusBgColor[ax]);
+    for (int dir = 0; dir < 2; ++dir)
+    {
+      const auto& labelTextProperty = this->AxisVectorTextProperties[ax][dir];
+      if (dir == to_underlying(HandleDirType::Minus))
+      {
+        labelTextProperty->SetBackgroundColor(xyzMinusBgColor[ax]);
+      }
+      else if (dir == to_underlying(HandleDirType::Plus))
+      {
+        labelTextProperty->SetBackgroundColor(xyzPlusBgColor[ax]);
+      }
+    }
+  }
+}
+
 //-----------------------------------------------------------------------------
 void vtkCameraOrientationRepresentation::PrintSelf(ostream& os, vtkIndent indent)
 {

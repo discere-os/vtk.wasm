@@ -39,7 +39,7 @@ VTK_ABI_NAMESPACE_BEGIN
 class vtkDataSetAttributes;
 class vtkImageData;
 class vtkIdTypeArray;
-class vtkMultiBlockDataSet;
+class vtkPartitionedDataSetCollection;
 
 class VTKFILTERSIMAGING_EXPORT vtkExtractHistogram2D : public vtkStatisticsAlgorithm
 {
@@ -158,7 +158,7 @@ public:
   /**
    * Given a collection of models, calculate aggregate model. Not used.
    */
-  void Aggregate(vtkDataObjectCollection*, vtkMultiBlockDataSet*) override {}
+  void Aggregate(vtkDataObjectCollection*, vtkPartitionedDataSetCollection*) override {}
 
 protected:
   vtkExtractHistogram2D();
@@ -180,22 +180,22 @@ protected:
    * Execute the calculations required by the Learn option.
    * This is what actually does the histogram computation.
    */
-  void Learn(vtkTable* inData, vtkTable* inParameters, vtkMultiBlockDataSet* outMeta) override;
+  void Learn(vtkTable* inData, vtkTable* inParameters, vtkPartitionedDataSetCollection* outMeta) override;
 
   /**
    * Execute the calculations required by the Derive option. Not used.
    */
-  void Derive(vtkMultiBlockDataSet*) override {}
+  void Derive(vtkPartitionedDataSetCollection*) override {}
 
   /**
    * Execute the calculations required by the Test option.
    */
-  void Test(vtkTable*, vtkMultiBlockDataSet*, vtkTable*) override {}
+  void Test(vtkTable*, vtkPartitionedDataSetCollection*, vtkTable*) override {}
 
   /**
    * Execute the calculations required by the Assess option.
    */
-  void Assess(vtkTable*, vtkMultiBlockDataSet*, vtkTable*) override {}
+  void Assess(vtkTable*, vtkPartitionedDataSetCollection*, vtkTable*) override {}
 
   /**
    * Provide the appropriate assessment functor. Not used.

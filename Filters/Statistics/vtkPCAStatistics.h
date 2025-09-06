@@ -239,17 +239,17 @@ protected:
   /**
    * Execute the calculations required by the Derive option.
    */
-  void Derive(vtkMultiBlockDataSet*) override;
+  void Derive(vtkPartitionedDataSetCollection*) override;
 
   /**
    * Execute the calculations required by the Test option.
    */
-  void Test(vtkTable*, vtkMultiBlockDataSet*, vtkTable*) override;
+  void Test(vtkTable*, vtkPartitionedDataSetCollection*, vtkTable*) override;
 
   /**
    * Execute the calculations required by the Assess option.
    */
-  void Assess(vtkTable*, vtkMultiBlockDataSet*, vtkTable*) override;
+  void Assess(vtkTable*, vtkPartitionedDataSetCollection*, vtkTable*) override;
 
   /**
    * Calculate p-value. This will be overridden using the object factory with an

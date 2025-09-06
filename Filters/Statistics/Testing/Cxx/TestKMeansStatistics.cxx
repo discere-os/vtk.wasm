@@ -5,12 +5,13 @@
 // Thanks to Janine Bennett, Philippe Pebay, and David Thompson from Sandia National Laboratories
 // for implementing this test.
 
+#include "vtkDataAssembly.h"
 #include "vtkDataSetAttributes.h"
 #include "vtkDoubleArray.h"
 #include "vtkIdTypeArray.h"
 #include "vtkKMeansStatistics.h"
 #include "vtkMath.h"
-#include "vtkMultiBlockDataSet.h"
+#include "vtkPartitionedDataSetCollection.h"
 #include "vtkStringArray.h"
 #include "vtkTable.h"
 #include "vtkTimerLog.h"
@@ -135,11 +136,13 @@ int TestKMeansStatistics(int, char*[])
   haruspex->Update();
 
   // Get output data and meta tables
-  vtkMultiBlockDataSet* outputMetaDS = vtkMultiBlockDataSet::SafeDownCast(
+  auto* outputMetaDS = vtkPartitionedDataSetCollection::SafeDownCast(
     haruspex->GetOutputDataObject(vtkStatisticsAlgorithm::OUTPUT_MODEL));
-  for (unsigned int b = 0; b < outputMetaDS->GetNumberOfBlocks(); ++b)
+  vtkIndent indent(2);
+  std::cout << "Model structure\n" << outputMetaDS->GetDataAssembly()->SerializeToXML(indent) << "\n";
+  for (unsigned int b = 0; b < outputMetaDS->GetNumberOfPartitionedDataSets(); ++b)
   {
-    vtkTable* outputMeta = vtkTable::SafeDownCast(outputMetaDS->GetBlock(b));
+    vtkTable* outputMeta = vtkTable::SafeDownCast(outputMetaDS->GetPartitionAsDataObject(b, 0));
     if (!b)
     {
 
@@ -182,11 +185,11 @@ int TestKMeansStatistics(int, char*[])
   haruspex->SetAssessOption(false);
 
   haruspex->Update();
-  outputMetaDS = vtkMultiBlockDataSet::SafeDownCast(
+  outputMetaDS = vtkPartitionedDataSetCollection::SafeDownCast(
     haruspex->GetOutputDataObject(vtkStatisticsAlgorithm::OUTPUT_MODEL));
-  for (unsigned int b = 0; b < outputMetaDS->GetNumberOfBlocks(); ++b)
+  for (unsigned int b = 0; b < outputMetaDS->GetNumberOfPartitionedDataSets(); ++b)
   {
-    vtkTable* outputMeta = vtkTable::SafeDownCast(outputMetaDS->GetBlock(b));
+    vtkTable* outputMeta = vtkTable::SafeDownCast(outputMetaDS->GetPartitionAsDataObject(b, 0));
     if (b == 0)
     {
       vtkIdType r = 0;
@@ -228,7 +231,7 @@ int TestKMeansStatistics(int, char*[])
   }
 
   cout << "=================== ASSESS ==================== " << endl;
-  vtkMultiBlockDataSet* paramsTables = vtkMultiBlockDataSet::New();
+  auto* paramsTables = vtkPartitionedDataSetCollection::New();
   paramsTables->ShallowCopy(outputMetaDS);
 
   haruspex->SetInputData(vtkStatisticsAlgorithm::INPUT_MODEL, paramsTables);

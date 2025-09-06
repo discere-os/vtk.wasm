@@ -89,7 +89,7 @@ class vtkIdTypeArray;
 class vtkIntArray;
 class vtkDoubleArray;
 class vtkKMeansDistanceFunctor;
-class vtkMultiBlockDataSet;
+class vtkPartitionedDataSetCollection;
 
 class VTKFILTERSSTATISTICS_EXPORT vtkKMeansStatistics : public vtkStatisticsAlgorithm
 {
@@ -144,7 +144,7 @@ public:
    * Given a collection of models, calculate aggregate model
    * NB: not implemented
    */
-  void Aggregate(vtkDataObjectCollection*, vtkMultiBlockDataSet*) override {}
+  void Aggregate(vtkDataObjectCollection*, vtkPartitionedDataSetCollection*) override {}
 
   /**
    * A convenience method for setting properties by name.
@@ -175,22 +175,22 @@ protected:
   /**
    * Execute the calculations required by the Learn option.
    */
-  void Learn(vtkTable*, vtkTable*, vtkMultiBlockDataSet*) override;
+  void Learn(vtkTable*, vtkTable*, vtkPartitionedDataSetCollection*) override;
 
   /**
    * Execute the calculations required by the Derive option.
    */
-  void Derive(vtkMultiBlockDataSet*) override;
+  void Derive(vtkPartitionedDataSetCollection*) override;
 
   /**
    * Execute the calculations required by the Assess option.
    */
-  void Assess(vtkTable*, vtkMultiBlockDataSet*, vtkTable*) override;
+  void Assess(vtkTable*, vtkPartitionedDataSetCollection*, vtkTable*) override;
 
   /**
    * Execute the calculations required by the Test option.
    */
-  void Test(vtkTable*, vtkMultiBlockDataSet*, vtkTable*) override {}
+  void Test(vtkTable*, vtkPartitionedDataSetCollection*, vtkTable*) override {}
 
   /**
    * Provide the appropriate assessment functor.

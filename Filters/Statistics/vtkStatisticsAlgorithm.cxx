@@ -4,12 +4,13 @@
 
 #include "vtkStatisticsAlgorithm.h"
 
+#include "vtkDataAssembly.h"
 #include "vtkDataObjectCollection.h"
 #include "vtkDataSetAttributes.h"
 #include "vtkDoubleArray.h"
 #include "vtkInformation.h"
 #include "vtkInformationVector.h"
-#include "vtkMultiBlockDataSet.h"
+#include "vtkPartitionedDataSetCollection.h"
 #include "vtkObjectFactory.h"
 #include "vtkSmartPointer.h"
 #include "vtkStatisticsAlgorithmPrivate.h"
@@ -22,6 +23,29 @@
 
 VTK_ABI_NAMESPACE_BEGIN
 vtkCxxSetObjectMacro(vtkStatisticsAlgorithm, AssessNames, vtkStringArray);
+
+namespace
+{
+
+bool tableAttributesMatch(vtkDataAssembly* modelAssy, int node,
+  const std::vector<std::pair<std::string, std::string>>& tableAttributes)
+{
+  for (const auto& attributeEntry : tableAttributes)
+  {
+    const char* value;
+    if (!modelAssy->GetAttribute(node, attributeEntry.first.c_str(), value))
+    {
+      return false;
+    }
+    if (!value || attributeEntry.second != value)
+    {
+      return false;
+    }
+  }
+  return true;
+}
+
+} // anonymous namespace
 
 //------------------------------------------------------------------------------
 vtkStatisticsAlgorithm::vtkStatisticsAlgorithm()
@@ -75,7 +99,7 @@ int vtkStatisticsAlgorithm::FillInputPortInformation(int port, vtkInformation* i
   else if (port == INPUT_MODEL)
   {
     info->Set(vtkAlgorithm::INPUT_IS_OPTIONAL(), 1);
-    info->Set(vtkAlgorithm::INPUT_REQUIRED_DATA_TYPE(), "vtkMultiBlockDataSet");
+    info->Set(vtkAlgorithm::INPUT_REQUIRED_DATA_TYPE(), "vtkPartitionedDataSetCollection");
     return 1;
   }
   else if (port == LEARN_PARAMETERS)
@@ -98,7 +122,7 @@ int vtkStatisticsAlgorithm::FillOutputPortInformation(int port, vtkInformation* 
   }
   else if (port == OUTPUT_MODEL)
   {
-    info->Set(vtkDataObject::DATA_TYPE_NAME(), "vtkMultiBlockDataSet");
+    info->Set(vtkDataObject::DATA_TYPE_NAME(), "vtkPartitionedDataSetCollection");
     return 1;
   }
   else if (port == OUTPUT_TEST)
@@ -189,17 +213,90 @@ bool vtkStatisticsAlgorithm::SetParameter(
 }
 
 //------------------------------------------------------------------------------
+int vtkStatisticsAlgorithm::InsertOrReplaceModelTable(
+  vtkPartitionedDataSetCollection* model,
+  const std::string& modelPath, const std::string& modelTypeAttribute,
+  const std::string& tableName, int tableIndex,
+  const std::vector<std::pair<std::string, std::string>>& tableAttributes,
+  int modelRoot)
+{
+  if (!model)
+  {
+    return -1;
+  }
+  auto* modelAssy = model->GetDataAssembly();
+  if (!modelAssy)
+  {
+    modelAssy = vtkDataAssembly::New();
+    model->SetDataAssembly(modelAssy);
+    modelAssy->FastDelete();
+  }
+  auto parentNode = modelAssy->GetFirstNodeByPath(modelPath.c_str());
+  if (parentNode < 0)
+  {
+    auto parentNodes = vtksys::SystemTools::SplitString(modelPath);
+    parentNode = 0;
+    for (const auto& node : parentNodes)
+    {
+      parentNode = modelAssy->AddNode(node.c_str(), parentNode);
+    }
+  }
+  modelAssy->SetAttribute(parentNode, "type", modelTypeAttribute.c_str());
+  int node = -1;
+  for (int ii = 0; ii < modelAssy->GetNumberOfChildren(parentNode); ++ii)
+  {
+    if (tableName == modelAssy->GetNodeName(ii))
+    {
+      if (!tableAttributesMatch(modelAssy, ii, tableAttributes))
+      {
+        // There may be multiple assembly nodes with the same name but different attributes.
+        // This node matches the name but not the attributes.
+        continue;
+      }
+      // Replace this node's data indices with the given one.
+      node = ii;
+      modelAssy->RemoveAllDataSetIndices(ii, false);
+      break;
+    }
+  }
+  if (node < 0)
+  {
+    node = modelAssy->AddNode(tableName.c_str(), parentNode);
+    for (const auto& attPair : tableAttributes)
+    {
+      modelAssy->SetAttribute(node, attPair.first.c_str(), attPair.second.c_str());
+    }
+  }
+  modelAssy->AddDataSetIndex(node, tableIndex);
+  return node;
+}
+
+bool vtkStatisticsAlgorithm::CopyRequests(vtkStatisticsAlgorithmPrivate* requests)
+{
+  if (!requests)
+  {
+    return false;
+  }
+  if (this->Internals->Copy(*requests))
+  {
+    this->Modified();
+    return true;
+  }
+  return false;
+}
+
+//------------------------------------------------------------------------------
 int vtkStatisticsAlgorithm::RequestData(
   vtkInformation*, vtkInformationVector** inputVector, vtkInformationVector* outputVector)
 {
   // Extract inputs
   vtkTable* inData = vtkTable::GetData(inputVector[INPUT_DATA], 0);
-  vtkMultiBlockDataSet* inModel = vtkMultiBlockDataSet::GetData(inputVector[INPUT_MODEL], 0);
+  auto* inModel = vtkPartitionedDataSetCollection::GetData(inputVector[INPUT_MODEL], 0);
   vtkTable* inParameters = vtkTable::GetData(inputVector[LEARN_PARAMETERS], 0);
 
   // Extract outputs
   vtkTable* outData = vtkTable::GetData(outputVector, OUTPUT_DATA);
-  vtkMultiBlockDataSet* outModel = vtkMultiBlockDataSet::GetData(outputVector, OUTPUT_MODEL);
+  auto* outModel = vtkPartitionedDataSetCollection::GetData(outputVector, OUTPUT_MODEL);
   vtkTable* outTest = vtkTable::GetData(outputVector, OUTPUT_TEST);
 
   // If input data table is not null then shallow copy it to output
@@ -270,7 +367,7 @@ int vtkStatisticsAlgorithm::RequestData(
 
 //------------------------------------------------------------------------------
 void vtkStatisticsAlgorithm::Assess(
-  vtkTable* inData, vtkMultiBlockDataSet* inMeta, vtkTable* outData, int numVariables)
+  vtkTable* inData, vtkPartitionedDataSetCollection* inMeta, vtkTable* outData, int numVariables)
 {
   if (!inData)
   {

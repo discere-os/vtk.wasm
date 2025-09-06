@@ -10,7 +10,7 @@
 #include "vtkGraph.h"
 #include "vtkInformation.h"
 #include "vtkInformationVector.h"
-#include "vtkMultiBlockDataSet.h"
+#include "vtkPartitionedDataSetCollection.h"
 #include "vtkNew.h"
 #include "vtkObjectFactory.h"
 #include "vtkOrderStatistics.h"
@@ -181,10 +181,10 @@ void vtkComputeQuantiles::ComputeTable(
 
   // Get the output table of the descriptive statistics that contains quantiles
   // of the input data series.
-  vtkMultiBlockDataSet* outputModelDS = vtkMultiBlockDataSet::SafeDownCast(
+  auto* outputModelDS = vtkPartitionedDataSetCollection::SafeDownCast(
     os->GetOutputDataObject(vtkStatisticsAlgorithm::OUTPUT_MODEL));
-  unsigned nbq = outputModelDS->GetNumberOfBlocks() - 1;
-  vtkTable* outputNtiles = vtkTable::SafeDownCast(outputModelDS->GetBlock(nbq));
+  unsigned nbq = outputModelDS->GetNumberOfPartitionedDataSets() - 1;
+  vtkTable* outputNtiles = vtkTable::SafeDownCast(outputModelDS->GetPartitionAsDataObject(nbq, 0));
   if (!outputNtiles || outputNtiles->GetNumberOfColumns() < 2)
   {
     return;

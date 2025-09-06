@@ -550,6 +550,7 @@ protected:
   int ReadGlobalIds(vtkDataSetAttributes* a, vtkIdType num);
   int ReadPedigreeIds(vtkDataSetAttributes* a, vtkIdType num);
   int ReadEdgeFlags(vtkDataSetAttributes* a, vtkIdType num);
+  bool ReadFileRank(vtkIdType& fileRank);
 
   /**
    * Format is detailed at

@@ -434,6 +434,32 @@ int vtkDataReader::Read(double* result)
 }
 
 //------------------------------------------------------------------------------
+bool vtkDataReader::ReadFileRank(vtkIdType& fileRank)
+{
+  char rankLine[128];
+  auto peekSize = this->Peek(rankLine, 128);
+  if (peekSize < 10)
+  {
+    fileRank = -1;
+    return false;
+  }
+  auto* found = strstr(rankLine, "FILERANK");
+  if (!found)
+  {
+    return false;
+  }
+  // Skip to end of "FILERANK"
+  this->IS->seekg(found - rankLine + 8, std::ios_base::cur);
+  // Read rank
+  if (!this->Read(&fileRank))
+  {
+    vtkErrorMacro("FILERANK keyword found but could not read rank.");
+    return false;
+  };
+  return true;
+}
+
+//------------------------------------------------------------------------------
 size_t vtkDataReader::Peek(char* str, size_t n)
 {
   if (n == 0)
@@ -3350,8 +3376,13 @@ vtkFieldData* vtkDataReader::ReadFieldData(FieldType fieldType)
   int i, numArrays = 0, skipField = 0;
   vtkFieldData* f;
   char name[256], type[256];
-  vtkIdType numComp, numTuples;
+  vtkIdType numComp, numTuples, fileRank = -1;
   vtkAbstractArray* data;
+
+  if (this->FileVersion >= 52)
+  {
+    this->ReadFileRank(fileRank);
+  }
 
   if (!(this->ReadString(name) && this->Read(&numArrays)))
   {
@@ -3369,6 +3400,10 @@ vtkFieldData* vtkDataReader::ReadFieldData(FieldType fieldType)
 
   f = vtkFieldData::New();
   f->AllocateArrays(numArrays);
+  if (fileRank >= 0)
+  {
+    f->SetRank(fileRank);
+  }
 
   // Read the number of arrays specified
   for (i = 0; i < numArrays; i++)

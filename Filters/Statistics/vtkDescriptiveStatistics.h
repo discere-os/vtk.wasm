@@ -90,7 +90,7 @@
 #include "vtkStatisticsAlgorithm.h"
 
 VTK_ABI_NAMESPACE_BEGIN
-class vtkMultiBlockDataSet;
+class vtkPartitionedDataSetCollection;
 class vtkStringArray;
 class vtkTable;
 class vtkVariant;
@@ -112,7 +112,7 @@ public:
    * variance, the population standard deviation, the population skewness and the population
    * kurtosis are estimated instead.
    *
-   * In short, if the input data is a full description of the population being studied,
+   * Put another way, if the input data is a full description of the population being studied,
    * `SampleEstimate` should be turned off. If the input data is a sample of the population being
    * studied, then `SampleEstimate` should be turned on. By default, `SampleEstimate` is turned
    * on, as it is the most likely case.
@@ -120,7 +120,7 @@ public:
    * Please see class description for a full description of the formulas.
    *
    * @note For large data, the difference between the population estimate and the sample
-   * estimate becomes thin, so this parameter becomes of less worry.
+   * estimate becomes small, so this parameter becomes of less worry.
    */
   vtkSetMacro(SampleEstimate, bool);
   vtkGetMacro(SampleEstimate, bool);
@@ -141,7 +141,7 @@ public:
   ///@{
   /**
    * If there is a ghost array in the input, then ghosts matching `GhostsToSkip` mask
-   * will be skipped. It is set to 0xff by default (every ghosts types are skipped).
+   * will be skipped. It is set to 0xff by default (every ghost type is skipped).
    *
    * @sa
    * vtkDataSetAttributes
@@ -156,7 +156,24 @@ public:
   /**
    * Given a collection of models, calculate aggregate model
    */
-  void Aggregate(vtkDataObjectCollection*, vtkMultiBlockDataSet*) override;
+  void Aggregate(vtkDataObjectCollection*, vtkPartitionedDataSetCollection*) override;
+
+  ///@{
+  /**
+   * Return the mean, variance, standard deviation, skewness, and kurtosis for the given variable.
+   *
+   * This is a helper function that may be called **after** you have Update()'ed this filter with
+   * both LearnOption and DerivedOption enabled; it uses the output model tables to fetch results
+   * into a form more easily used for scripts that wish to use the model.
+   *
+   * This method returns false if a variable named \a fieldName is unavailable. In that
+   * case, the other parameters (passed by reference) will be untouched. If true is returned,
+   * then their values will be updated for the given \a fieldName.
+   */
+  bool GetDistributionForField(
+    const std::string& fieldName,
+    double& mean, double& variance, double& stdev, double& skewness, double& kurtosis);
+  ///@}
 
 protected:
   vtkDescriptiveStatistics();
@@ -166,22 +183,22 @@ protected:
    * Execute the calculations required by the Learn option, given some input Data
    * NB: input parameters are unused.
    */
-  void Learn(vtkTable*, vtkTable*, vtkMultiBlockDataSet*) override;
+  void Learn(vtkTable*, vtkTable*, vtkPartitionedDataSetCollection*) override;
 
   /**
    * Execute the calculations required by the Derive option.
    */
-  void Derive(vtkMultiBlockDataSet*) override;
+  void Derive(vtkPartitionedDataSetCollection*) override;
 
   /**
    * Execute the calculations required by the Test option.
    */
-  void Test(vtkTable*, vtkMultiBlockDataSet*, vtkTable*) override;
+  void Test(vtkTable*, vtkPartitionedDataSetCollection*, vtkTable*) override;
 
   /**
    * Execute the calculations required by the Assess option.
    */
-  void Assess(vtkTable* inData, vtkMultiBlockDataSet* inMeta, vtkTable* outData) override
+  void Assess(vtkTable* inData, vtkPartitionedDataSetCollection* inMeta, vtkTable* outData) override
   {
     this->Superclass::Assess(inData, inMeta, outData, 1);
   }

@@ -20,6 +20,7 @@
 #ifndef vtkAlgorithm_h
 #define vtkAlgorithm_h
 
+#include "vtkArrayComponents.h"            // For enum
 #include "vtkCommonExecutionModelModule.h" // For export macro
 #include "vtkObject.h"
 #include "vtkWrappingHints.h" // For VTK_MARSHALMANUAL
@@ -352,9 +353,17 @@ public:
    * @param fieldAssociation: the field in the data object where the array is stored.
    * See vtkDataObject::FieldAssociations for detail.
    *
+   * The value of \a component determines how tuple values from the array
+   * should be processed. You may choose whether a single component of the array
+   * should be considered in isolation, a norm of each tuple value be computed, or
+   * the entire tuple value should be used.
+   * The default is for the entire tuple to be used.
+   *
    * @see void SetInputArrayToProcess(int, int, int, int, const char*)
    */
-  void SetInputArrayToProcess(const char* name, int fieldAssociation);
+  void SetInputArrayToProcess(
+    const char* name, int fieldAssociation, int component = vtkArrayComponents::AllComponents);
+  ///@{
   /**
    * Set the input data arrays that this algorithm will process.
    *
@@ -373,9 +382,16 @@ public:
    * @param fieldAssociation: the field in the data object where the array is stored.
    * See vtkDataObject::FieldAssociations for detail.
    * @param name: the name of the array to process
+   * @param component: the component of the array to process.
+   * See vtkArrayComponents.h for special values to indicate norms, etc.
    */
   virtual void SetInputArrayToProcess(
     int idx, int port, int connection, int fieldAssociation, const char* name);
+  virtual void SetInputArrayToProcess(
+    int idx, int port, int connection, int fieldAssociation, const char* name, int component);
+  ///@}
+
+  ///@{
   /**
    * Set the input data arrays that this algorithm will process.
    * Full signature with attribute type.
@@ -389,9 +405,14 @@ public:
    * See vtkDataObject::FieldAssociations for detail.
    * @param fieldAttributeType: the attribute type related to the array to use.
    * See vtkDataSetAttributes::AttributeTypes for possible values.
+   * @param component: the component of the array to process.
+   * See vtkArrayComponents.h for special values to indicate norms, etc.
    */
   virtual void SetInputArrayToProcess(
     int idx, int port, int connection, int fieldAssociation, int fieldAttributeType);
+  virtual void SetInputArrayToProcess(
+    int idx, int port, int connection, int fieldAssociation, int fieldAttributeType, int component);
+  ///@}
 
   /**
    * Set the input data arrays that this algorithm will process.
@@ -400,6 +421,7 @@ public:
    */
   virtual void SetInputArrayToProcess(int idx, vtkInformation* info);
 
+  ///@{
   /**
    * Set the input data arrays that this algorithm will process.
    * String based version of SetInputArrayToProcess(). Because
@@ -421,12 +443,20 @@ public:
    * - vtkDataSetAttributes::TCOORDS
    * - vtkDataSetAttributes::TENSORS
    *
-   * If the last argument is not an attribute type, it is assumed to
-   * be an array name.
-   * @see void SetInputArrayToProcess(int, int, int, int, int)
+   * If the \a attributeTypeOrName argument is not an attribute type above,
+   * it is assumed to be an array name.
+   *
+   * If the \a component argument is not "All", "L1Norm", or "L2Norm" (see
+   * the enum in `vtkArrayComponents.h`), then its string should be convertible
+   * to a non-negative integer component index.
+   *
+   * @see void SetInputArrayToProcess(int, int, int, int, int, int)
    */
   virtual void SetInputArrayToProcess(int idx, int port, int connection,
     const char* fieldAssociation, const char* attributeTypeorName);
+  virtual void SetInputArrayToProcess(int idx, int port, int connection,
+    const char* fieldAssociation, const char* attributeTypeorName, const char* component);
+  ///@}
   ///@}
 
   /**
@@ -868,6 +898,31 @@ protected:
   int GetInputArrayAssociation(int idx, vtkDataObject* input);
   ///@}
 
+  /**
+   * Get the component to process of the actual data array for the input
+   * array specified by idx, this is only reasonable during the REQUEST_DATA pass.
+   *
+   * This value may either be a component index (when non-negative) or a
+   * special value from the vtkArrayComponents enumeration.
+   */
+  int GetInputArrayComponent(int idx, vtkInformationVector** inputVector);
+
+  ///@{
+  /**
+   * Filters that have multiple connections on one port can use
+   * this signature. This will override the connection id that the
+   * user set in SetInputArrayToProcess() with the connection id
+   * passed. This way, the user specifies one array/component to process
+   * and that information is used to obtain arrays for all the connection
+   * on the port with the appropriate connection id substituted.
+   *
+   * This value may either be a component index (when non-negative) or a
+   * special value from the vtkArrayComponents enumeration.
+   */
+  int GetInputArrayComponent(int idx, int connection, vtkInformationVector** inputVector);
+  int GetInputArrayComponent(int idx, vtkDataObject* input);
+  ///@}
+
   ///@{
   /**
    * Get the actual data array for the input array specified by idx, this is
@@ -919,6 +974,30 @@ protected:
     int idx, int connection, vtkInformationVector** inputVector, int& association);
   vtkAbstractArray* GetInputAbstractArrayToProcess(int idx, vtkDataObject* input);
   vtkAbstractArray* GetInputAbstractArrayToProcess(int idx, vtkDataObject* input, int& association);
+  ///@}
+
+  ///@{
+  /**
+   * Get the an array from the input at \a idx.
+   * This is only reasonable during the REQUEST_DATA pass
+   *
+   * This function may return
+   * + an empty smart-pointer (for invalid arguments);
+   * + the actual input array from an input data argument (when the \a component
+   *   requested is vtkArrayComponents::AllComponents or actual input array has a single
+   *   component and that component is requested); or
+   * + a vtkImplicitArray that extracts a requested \a component from the
+   *   specified array (either the one requested by SetInputArrayToProcess
+   *   or an override provided by \a component here).
+   *
+   * Upon success, the \a association argument is set to an enumerant
+   * from vtkDataObject::FieldAssociations.
+   */
+  vtkSmartPointer<vtkAbstractArray> GetInputArray(int idx, int connection,
+    vtkInformationVector** inputVector, int& association,
+    int requestedComponent = vtkArrayComponents::Requested);
+  vtkSmartPointer<vtkAbstractArray> GetInputArray(int idx, vtkDataObject* input, int& association,
+    int requestedComponent = vtkArrayComponents::Requested);
   ///@}
 
   /**

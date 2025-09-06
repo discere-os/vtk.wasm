@@ -11,7 +11,7 @@
 #include "vtkInformation.h"
 #include "vtkIntArray.h"
 #include "vtkMath.h"
-#include "vtkMultiBlockDataSet.h"
+#include "vtkPartitionedDataSetCollection.h"
 #include "vtkObjectFactory.h"
 #include "vtkSMPTools.h"
 #include "vtkStringArray.h"
@@ -160,7 +160,7 @@ bool vtkOrderStatistics::SetParameter(
 
 //------------------------------------------------------------------------------
 void vtkOrderStatistics::Learn(
-  vtkTable* inData, vtkTable* vtkNotUsed(inParameters), vtkMultiBlockDataSet* outMeta)
+  vtkTable* inData, vtkTable* vtkNotUsed(inParameters), vtkPartitionedDataSetCollection* outMeta)
 {
   if (!inData)
   {
@@ -350,10 +350,11 @@ void vtkOrderStatistics::Learn(
     } // else
 
     // Resize output meta so histogram table can be appended
-    unsigned int nBlocks = outMeta->GetNumberOfBlocks();
-    outMeta->SetNumberOfBlocks(nBlocks + 1);
-    outMeta->GetMetaData(nBlocks)->Set(vtkCompositeDataSet::NAME(), col);
-    outMeta->SetBlock(nBlocks, histogramTab);
+    unsigned int nParts = outMeta->GetNumberOfPartitionedDataSets();
+    outMeta->SetPartition(nParts, 0, histogramTab);
+    outMeta->GetMetaData(nParts)->Set(vtkCompositeDataSet::NAME(), col);
+    this->InsertOrReplaceModelTable(outMeta, "statistics", "order", "learned", nParts,
+      {{ "request", col }});
 
     // Clean up
     histogramTab->Delete();
@@ -362,9 +363,9 @@ void vtkOrderStatistics::Learn(
 }
 
 //------------------------------------------------------------------------------
-void vtkOrderStatistics::Derive(vtkMultiBlockDataSet* inMeta)
+void vtkOrderStatistics::Derive(vtkPartitionedDataSetCollection* inMeta)
 {
-  if (!inMeta || inMeta->GetNumberOfBlocks() < 1)
+  if (!inMeta || inMeta->GetNumberOfPartitionedDataSets() < 1)
   {
     return;
   }
@@ -433,10 +434,10 @@ void vtkOrderStatistics::Derive(vtkMultiBlockDataSet* inMeta)
   row->SetNumberOfValues(2);
 
   // Iterate over primary tables
-  unsigned int nBlocks = inMeta->GetNumberOfBlocks();
-  for (unsigned int b = 0; b < nBlocks; ++b)
+  unsigned int nParts = inMeta->GetNumberOfPartitionedDataSets();
+  for (unsigned int b = 0; b < nParts; ++b)
   {
-    vtkTable* histogramTab = vtkTable::SafeDownCast(inMeta->GetBlock(b));
+    vtkTable* histogramTab = vtkTable::SafeDownCast(inMeta->GetPartitionAsDataObject(b, 0));
     if (!histogramTab)
     {
       continue;
@@ -462,7 +463,7 @@ void vtkOrderStatistics::Derive(vtkMultiBlockDataSet* inMeta)
       cdf[r] = n;
     }
 
-    // Get block variable name
+    // Get partition variable name
     vtkStdString varName = inMeta->GetMetaData(b)->Get(vtkCompositeDataSet::NAME());
 
     // Store cardinality
@@ -680,20 +681,24 @@ void vtkOrderStatistics::Derive(vtkMultiBlockDataSet* inMeta)
       continue;
     } // else
 
-  } // for ( unsigned int b = 0; b < nBlocks; ++ b )
+  } // for ( unsigned int b = 0; b < nParts; ++ b )
 
   // Resize output meta so cardinality and quantile tables can be appended
-  nBlocks = inMeta->GetNumberOfBlocks();
-  inMeta->SetNumberOfBlocks(nBlocks + 2);
+  nParts = inMeta->GetNumberOfPartitionedDataSets();
+  inMeta->SetNumberOfPartitionedDataSets(nParts + 2);
 
-  // Append cardinality table at block nBlocks
-  inMeta->GetMetaData(nBlocks)->Set(vtkCompositeDataSet::NAME(), "Cardinalities");
-  inMeta->SetBlock(nBlocks, cardinalityTab);
+  // Append cardinality table at partition nParts
+  inMeta->GetMetaData(nParts)->Set(vtkCompositeDataSet::NAME(), "Cardinalities");
+  inMeta->SetPartition(nParts, 0, cardinalityTab);
+  this->InsertOrReplaceModelTable(inMeta, "statistics", "order", "derived", nParts,
+    {{ "type", "cardinalities" }});
 
-  // Increment number of blocks and append quantile table at the end
-  ++nBlocks;
-  inMeta->GetMetaData(nBlocks)->Set(vtkCompositeDataSet::NAME(), "Quantiles");
-  inMeta->SetBlock(nBlocks, quantileTab);
+  // Increment number of partitions and append quantile table at the end
+  ++nParts;
+  inMeta->GetMetaData(nParts)->Set(vtkCompositeDataSet::NAME(), "Quantiles");
+  inMeta->SetPartition(nParts, 0, quantileTab);
+  this->InsertOrReplaceModelTable(inMeta, "statistics", "order", "derived", nParts,
+    {{ "type", "quantiles" }});
 
   // Clean up
   row->Delete();
@@ -702,22 +707,22 @@ void vtkOrderStatistics::Derive(vtkMultiBlockDataSet* inMeta)
 }
 
 //------------------------------------------------------------------------------
-void vtkOrderStatistics::Test(vtkTable* inData, vtkMultiBlockDataSet* inMeta, vtkTable* outMeta)
+void vtkOrderStatistics::Test(vtkTable* inData, vtkPartitionedDataSetCollection* inMeta, vtkTable* outMeta)
 {
   if (!inMeta)
   {
     return;
   }
 
-  unsigned nBlocks = inMeta->GetNumberOfBlocks();
-  if (nBlocks < 1)
+  unsigned nParts = inMeta->GetNumberOfPartitionedDataSets();
+  if (nParts < 1)
   {
     return;
   }
 
-  vtkTable* quantileTab = vtkTable::SafeDownCast(inMeta->GetBlock(nBlocks - 1));
+  vtkTable* quantileTab = vtkTable::SafeDownCast(inMeta->GetPartitionAsDataObject(nParts - 1, 0));
   if (!quantileTab ||
-    inMeta->GetMetaData(nBlocks - 1)->Get(vtkCompositeDataSet::NAME()) != vtkStdString("Quantiles"))
+    inMeta->GetMetaData(nParts - 1)->Get(vtkCompositeDataSet::NAME()) != vtkStdString("Quantiles"))
   {
     return;
   }
@@ -982,21 +987,21 @@ void vtkOrderStatistics::SelectAssessFunctor(
   vtkTable* outData, vtkDataObject* inMetaDO, vtkStringArray* rowNames, AssessFunctor*& dfunc)
 {
   dfunc = nullptr;
-  vtkMultiBlockDataSet* inMeta = vtkMultiBlockDataSet::SafeDownCast(inMetaDO);
+  auto* inMeta = vtkPartitionedDataSetCollection::SafeDownCast(inMetaDO);
   if (!inMeta)
   {
     return;
   }
 
-  unsigned nBlocks = inMeta->GetNumberOfBlocks();
-  if (nBlocks < 1)
+  unsigned nParts = inMeta->GetNumberOfPartitionedDataSets();
+  if (nParts < 1)
   {
     return;
   }
 
-  vtkTable* quantileTab = vtkTable::SafeDownCast(inMeta->GetBlock(nBlocks - 1));
+  auto* quantileTab = vtkTable::SafeDownCast(inMeta->GetPartitionAsDataObject(nParts - 1, 0));
   if (!quantileTab ||
-    inMeta->GetMetaData(nBlocks - 1)->Get(vtkCompositeDataSet::NAME()) != vtkStdString("Quantiles"))
+    inMeta->GetMetaData(nParts - 1)->Get(vtkCompositeDataSet::NAME()) != vtkStdString("Quantiles"))
   {
     return;
   }

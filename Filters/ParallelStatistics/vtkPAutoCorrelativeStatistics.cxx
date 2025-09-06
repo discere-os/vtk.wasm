@@ -5,7 +5,7 @@
 #include "vtkCommunicator.h"
 #include "vtkInformation.h"
 #include "vtkInformationVector.h"
-#include "vtkMultiBlockDataSet.h"
+#include "vtkPartitionedDataSetCollection.h"
 #include "vtkMultiProcessController.h"
 #include "vtkObjectFactory.h"
 #include "vtkTable.h"
@@ -36,7 +36,7 @@ void vtkPAutoCorrelativeStatistics::PrintSelf(ostream& os, vtkIndent indent)
 
 //------------------------------------------------------------------------------
 void vtkPAutoCorrelativeStatistics::Learn(
-  vtkTable* inData, vtkTable* inParameters, vtkMultiBlockDataSet* outMeta)
+  vtkTable* inData, vtkTable* inParameters, vtkPartitionedDataSetCollection* outMeta)
 {
   if (!outMeta)
   {
@@ -46,7 +46,7 @@ void vtkPAutoCorrelativeStatistics::Learn(
   // First calculate correlative statistics on local data set
   this->Superclass::Learn(inData, inParameters, outMeta);
 
-  vtkTable* primaryTab = vtkTable::SafeDownCast(outMeta->GetBlock(0));
+  vtkTable* primaryTab = vtkTable::SafeDownCast(outMeta->GetPartitionAsDataObject(0, 0));
   if (!primaryTab)
   {
     return;
@@ -151,7 +151,7 @@ void vtkPAutoCorrelativeStatistics::Learn(
 
 //------------------------------------------------------------------------------
 void vtkPAutoCorrelativeStatistics::Test(
-  vtkTable* inData, vtkMultiBlockDataSet* inMeta, vtkTable* outMeta)
+  vtkTable* inData, vtkPartitionedDataSetCollection* inMeta, vtkTable* outMeta)
 {
   if (this->Controller->GetNumberOfProcesses() > 1)
   {

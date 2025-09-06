@@ -24,7 +24,7 @@
  * * 3 optional input ports:
  *   * Data (vtkTable)
  *   * Parameters to the learn operation (vtkTable)
- *   * Input model (vtkMultiBlockDataSet)
+ *   * Input model (vtkPartitionedDataSetCollection)
  * * 3 output ports:
  *   * Data (input annotated with assessments when the Assess operation is ON).
  *   * Output model (identical to the input model when Learn operation is OFF).
@@ -45,7 +45,7 @@
 
 VTK_ABI_NAMESPACE_BEGIN
 class vtkDataObjectCollection;
-class vtkMultiBlockDataSet;
+class vtkPartitionedDataSetCollection;
 class vtkStdString;
 class vtkStringArray;
 class vtkVariant;
@@ -121,6 +121,7 @@ public:
    */
   vtkSetMacro(LearnOption, bool);
   vtkGetMacro(LearnOption, bool);
+  vtkBooleanMacro(LearnOption, bool);
   ///@}
 
   ///@{
@@ -129,6 +130,7 @@ public:
    */
   vtkSetMacro(DeriveOption, bool);
   vtkGetMacro(DeriveOption, bool);
+  vtkBooleanMacro(DeriveOption, bool);
   ///@}
 
   ///@{
@@ -137,6 +139,7 @@ public:
    */
   vtkSetMacro(AssessOption, bool);
   vtkGetMacro(AssessOption, bool);
+  vtkBooleanMacro(AssessOption, bool);
   ///@}
 
   ///@{
@@ -145,6 +148,7 @@ public:
    */
   vtkSetMacro(TestOption, bool);
   vtkGetMacro(TestOption, bool);
+  vtkBooleanMacro(TestOption, bool);
   ///@}
 
   ///@{
@@ -270,7 +274,46 @@ public:
   /**
    * Given a collection of models, calculate aggregate model
    */
-  virtual void Aggregate(vtkDataObjectCollection*, vtkMultiBlockDataSet*) = 0;
+  virtual void Aggregate(vtkDataObjectCollection*, vtkPartitionedDataSetCollection*) = 0;
+
+  ///@{
+  /// A utility to insert a model table into the data assembly of a statistical model.
+  ///
+  /// The \a modelPath is the path of the parent entry to create in the model's
+  /// vtkDataAssembly if it does not already exist.
+  /// The \a modelTypeAttribute is a string holding the type of model the table
+  /// at the given \a tableIndex holds (e.g., "descriptive", "order", etc.);
+  /// this is added to the leaf node in \a modelPath as the "type" attribute.
+  /// The \a tableName is the name of the node which should reference the table,
+  /// and \a tableIndex is the index of the PartitionedDataSet (in the collection)
+  /// where the model table has been inserted.
+  ///
+  /// If \a modelRoot is provided, the \a modelPath is assumed to be a path
+  /// relative to the \a modelRoot node-id.
+  ///
+  /// If \a tableName already exists in the assembly at the given \a modelPath,
+  /// then all existing dataset indices are removed from that node and \a tableIndex
+  /// is added (thus replacing pre-existing tables with \a tableIndex).
+  ///
+  /// This method will return -1 on failure and the ID of the node to which
+  /// \a tableIndex was added otherwise.
+  virtual int InsertOrReplaceModelTable(
+    vtkPartitionedDataSetCollection* model,
+    const std::string& modelPath, const std::string& modelTypeAttribute,
+    const std::string& tableName, int tableIndex,
+    const std::vector<std::pair<std::string, std::string>>& tableAttributes = {},
+    int modelRoot = 0);
+  ///@}
+
+  ///@{
+  /**
+   * Copy requests for analysis from another container into this algorithm.
+   *
+   * This method will return true if the algorithm is marked as modified
+   * because the requests were different and false otherwise.
+   */
+  bool CopyRequests(vtkStatisticsAlgorithmPrivate* requests);
+  ///@}
 
 protected:
   vtkStatisticsAlgorithm();
@@ -284,27 +327,27 @@ protected:
   /**
    * Execute the calculations required by the Learn option, given some input Data
    */
-  virtual void Learn(vtkTable*, vtkTable*, vtkMultiBlockDataSet*) = 0;
+  virtual void Learn(vtkTable*, vtkTable*, vtkPartitionedDataSetCollection*) = 0;
 
   /**
    * Execute the calculations required by the Derive option.
    */
-  virtual void Derive(vtkMultiBlockDataSet*) = 0;
+  virtual void Derive(vtkPartitionedDataSetCollection*) = 0;
 
   /**
    * Execute the calculations required by the Assess option.
    */
-  virtual void Assess(vtkTable*, vtkMultiBlockDataSet*, vtkTable*) = 0;
+  virtual void Assess(vtkTable*, vtkPartitionedDataSetCollection*, vtkTable*) = 0;
 
   /**
    * A convenience implementation for generic assessment with variable number of variables.
    */
-  void Assess(vtkTable*, vtkMultiBlockDataSet*, vtkTable*, int);
+  void Assess(vtkTable*, vtkPartitionedDataSetCollection*, vtkTable*, int);
 
   /**
    * Execute the calculations required by the Test option.
    */
-  virtual void Test(vtkTable*, vtkMultiBlockDataSet*, vtkTable*) = 0;
+  virtual void Test(vtkTable*, vtkPartitionedDataSetCollection*, vtkTable*) = 0;
 
   /**
    * A pure virtual method to select the appropriate assessment functor.

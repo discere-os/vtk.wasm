@@ -10,7 +10,7 @@
 #include "vtkIdTypeArray.h"
 #include "vtkInformation.h"
 #include "vtkMath.h"
-#include "vtkMultiBlockDataSet.h"
+#include "vtkPartitionedDataSetCollection.h"
 #include "vtkNew.h"
 #include "vtkObjectFactory.h"
 #include "vtkOrderStatistics.h"
@@ -20,6 +20,8 @@
 #include "vtkTable.h"
 #include "vtkUnsignedCharArray.h"
 #include "vtkVariantArray.h"
+
+#include "vtksys/SystemTools.hxx"
 
 #include <map>
 #include <sstream>
@@ -70,6 +72,19 @@ struct GhostsCounter
   vtkIdType GlobalNumberOfGhosts;
   vtkSMPThreadLocal<vtkIdType> NumberOfGhosts;
 };
+
+// Since vtkPCAStatistics inherits vtkMultiCorrelativeStatistics, we
+// compute the "statistics" model type from the class name by
+// removing "vtk" from the start of the string and "Statistics" from
+// the end, then downcasing the result.
+std::string modelTypeForClass(const std::string& className)
+{
+  std::string modelType = className;
+  vtksys::SystemTools::ReplaceString(modelType, "vtk", "");
+  vtksys::SystemTools::ReplaceString(modelType, "Statistics", "");
+  modelType = vtksys::SystemTools::LowerCase(modelType);
+  return modelType;
+}
 } // anonymous namespace
 
 //------------------------------------------------------------------------------
@@ -208,7 +223,7 @@ void vtkMultiCorrelativeAssessFunctor::operator()(vtkDoubleArray* result, vtkIdT
 
 //------------------------------------------------------------------------------
 void vtkMultiCorrelativeStatistics::Aggregate(
-  vtkDataObjectCollection* inMetaColl, vtkMultiBlockDataSet* outMeta)
+  vtkDataObjectCollection* inMetaColl, vtkPartitionedDataSetCollection* outMeta)
 {
   if (!outMeta)
   {
@@ -220,15 +235,15 @@ void vtkMultiCorrelativeStatistics::Aggregate(
   inMetaColl->InitTraversal(it);
   vtkDataObject* inMetaDO = inMetaColl->GetNextDataObject(it);
 
-  // Verify that the first input model is indeed contained in a multiblock data set
-  vtkMultiBlockDataSet* inMeta = vtkMultiBlockDataSet::SafeDownCast(inMetaDO);
+  // Verify that the first input model is indeed contained in a partitioned dataset collection
+  vtkPartitionedDataSetCollection* inMeta = vtkPartitionedDataSetCollection::SafeDownCast(inMetaDO);
   if (!inMeta)
   {
     return;
   }
 
   // Verify that the first covariance matrix is indeed contained in a table
-  vtkTable* inCov = vtkTable::SafeDownCast(inMeta->GetBlock(0));
+  vtkTable* inCov = vtkTable::SafeDownCast(inMeta->GetPartitionAsDataObject(0, 0));
   if (!inCov)
   {
     return;
@@ -248,8 +263,8 @@ void vtkMultiCorrelativeStatistics::Aggregate(
   // Now, loop over all remaining models and update aggregated each time
   while ((inMetaDO = inMetaColl->GetNextDataObject(it)))
   {
-    // Verify that the current model is indeed contained in a multiblock data set
-    inMeta = vtkMultiBlockDataSet::SafeDownCast(inMetaDO);
+    // Verify that the current model is indeed contained in a partitioned dataset collection
+    inMeta = vtkPartitionedDataSetCollection::SafeDownCast(inMetaDO);
     if (!inMeta)
     {
       outCov->Delete();
@@ -258,7 +273,7 @@ void vtkMultiCorrelativeStatistics::Aggregate(
     }
 
     // Verify that the current covariance matrix is indeed contained in a table
-    inCov = vtkTable::SafeDownCast(inMeta->GetBlock(0));
+    inCov = vtkTable::SafeDownCast(inMeta->GetPartitionAsDataObject(0, 0));
     if (!inCov)
     {
       outCov->Delete();
@@ -331,8 +346,8 @@ void vtkMultiCorrelativeStatistics::Aggregate(
     }
   }
 
-  // Replace covariance block of output model with updated one
-  outMeta->SetBlock(0, outCov);
+  // Replace covariance partition of output model with updated one
+  outMeta->SetPartition(0, 0, outCov);
 
   // Clean up
   outCov->Delete();
@@ -340,7 +355,7 @@ void vtkMultiCorrelativeStatistics::Aggregate(
 
 //------------------------------------------------------------------------------
 void vtkMultiCorrelativeStatistics::Learn(
-  vtkTable* inData, vtkTable* vtkNotUsed(inParameters), vtkMultiBlockDataSet* outMeta)
+  vtkTable* inData, vtkTable* vtkNotUsed(inParameters), vtkPartitionedDataSetCollection* outMeta)
 {
   if (!inData)
   {
@@ -559,10 +574,12 @@ void vtkMultiCorrelativeStatistics::Learn(
     }
   }
 
-  outMeta->SetNumberOfBlocks(1);
-  outMeta->SetBlock(0, sparseCov);
+  outMeta->SetNumberOfPartitionedDataSets(1);
+  outMeta->SetPartition(0, 0, sparseCov);
   outMeta->GetMetaData(static_cast<unsigned>(0))
     ->Set(vtkCompositeDataSet::NAME(), "Raw Sparse Covariance Data");
+  std::string modelType = modelTypeForClass(this->GetClassName());
+  this->InsertOrReplaceModelTable(outMeta, "statistics", modelType, "learned", 0);
   sparseCov->Delete();
 }
 
@@ -603,13 +620,13 @@ static void vtkMultiCorrelativeCholesky(std::vector<double*>& a, vtkIdType m)
 }
 
 //------------------------------------------------------------------------------
-void vtkMultiCorrelativeStatistics::Derive(vtkMultiBlockDataSet* outMeta)
+void vtkMultiCorrelativeStatistics::Derive(vtkPartitionedDataSetCollection* outMeta)
 {
   vtkTable* sparseCov;
   vtkStringArray* col1;
   vtkStringArray* col2;
   vtkDoubleArray* col3;
-  if (!outMeta || !(sparseCov = vtkTable::SafeDownCast(outMeta->GetBlock(0))) ||
+  if (!outMeta || !(sparseCov = vtkTable::SafeDownCast(outMeta->GetPartitionAsDataObject(0, 0))) ||
     !(col1 = vtkArrayDownCast<vtkStringArray>(
         sparseCov->GetColumnByName(VTK_MULTICORRELATIVE_KEYCOLUMN1))) ||
     !(col2 = vtkArrayDownCast<vtkStringArray>(
@@ -645,11 +662,12 @@ void vtkMultiCorrelativeStatistics::Derive(vtkMultiBlockDataSet* outMeta)
   // Create an output table for each request and fill it in using the col3 array (the first table in
   // outMeta and which is presumed to exist upon entry to Derive).
   // Note that these tables are normalized by the number of samples.
-  outMeta->SetNumberOfBlocks(1 + static_cast<unsigned int>(this->Internals->Requests.size()));
+  outMeta->SetNumberOfPartitionedDataSets(1 + static_cast<unsigned int>(this->Internals->Requests.size()));
 
-  // Keep track of last current block
+  // Keep track of last current partition
   unsigned int b = 1;
 
+  std::string modelType = modelTypeForClass(this->GetClassName());
   // Loop over requests
   double scale = 1. / (n - 1); // n -1 for unbiased variance estimators
   for (reqIt = this->Internals->Requests.begin(); reqIt != this->Internals->Requests.end();
@@ -699,12 +717,14 @@ void vtkMultiCorrelativeStatistics::Derive(vtkMultiBlockDataSet* outMeta)
     vtkIdType reqCovSize = colNames->GetNumberOfTuples();
     colAvgs->SetNumberOfTuples(reqCovSize);
 
-    // Prepare covariance table and store it as last current block
+    // Prepare covariance table and store it as last current partition
     vtkTable* covariance = vtkTable::New();
     covariance->AddColumn(colNames);
     covariance->AddColumn(colAvgs);
     outMeta->GetMetaData(b)->Set(vtkCompositeDataSet::NAME(), reqNameStr.str().c_str());
-    outMeta->SetBlock(b, covariance);
+    outMeta->SetPartition(b, 0, covariance);
+    this->InsertOrReplaceModelTable(outMeta, "statistics", modelType, "derived", b,
+      {{ "request", reqNameStr.str() }});
 
     // Clean up
     covariance->Delete();
@@ -745,7 +765,7 @@ void vtkMultiCorrelativeStatistics::Derive(vtkMultiBlockDataSet* outMeta)
 
 //------------------------------------------------------------------------------
 void vtkMultiCorrelativeStatistics::Assess(
-  vtkTable* inData, vtkMultiBlockDataSet* inMeta, vtkTable* outData)
+  vtkTable* inData, vtkPartitionedDataSetCollection* inMeta, vtkTable* outData)
 {
   if (!inData)
   {
@@ -766,11 +786,11 @@ void vtkMultiCorrelativeStatistics::Assess(
   // The output columns will be named "this->AssessNames->GetValue(0)(A,B,C)",
   // where "A", "B", and "C" are the column names specified in the per-request metadata tables.
   vtkIdType nRow = inData->GetNumberOfRows();
-  int nb = static_cast<int>(inMeta->GetNumberOfBlocks());
+  int nb = static_cast<int>(inMeta->GetNumberOfPartitionedDataSets());
   AssessFunctor* dfunc = nullptr;
   for (int req = 1; req < nb; ++req)
   {
-    vtkTable* reqModel = vtkTable::SafeDownCast(inMeta->GetBlock(req));
+    vtkTable* reqModel = vtkTable::SafeDownCast(inMeta->GetPartitionAsDataObject(req, 0));
     if (!reqModel)
     {
       // Silently skip invalid entries
@@ -854,10 +874,11 @@ void vtkMultiCorrelativeStatistics::ComputeMedian(vtkTable* inData, vtkTable* ou
   orderStats->Update();
 
   // Get the Median
-  vtkMultiBlockDataSet* outputOrderStats = vtkMultiBlockDataSet::SafeDownCast(
+  vtkPartitionedDataSetCollection* outputOrderStats = vtkPartitionedDataSetCollection::SafeDownCast(
     orderStats->GetOutputDataObject(vtkStatisticsAlgorithm::OUTPUT_MODEL));
   outData->ShallowCopy(
-    vtkTable::SafeDownCast(outputOrderStats->GetBlock(outputOrderStats->GetNumberOfBlocks() - 1)));
+    vtkTable::SafeDownCast(outputOrderStats->GetPartitionAsDataObject(
+        outputOrderStats->GetNumberOfPartitionedDataSets() - 1, 0)));
 
   orderStats->Delete();
 }

@@ -9,7 +9,7 @@
 #include "vtkDataObjectCollection.h"
 #include "vtkDoubleArray.h"
 #include "vtkMath.h"
-#include "vtkMultiBlockDataSet.h"
+#include "vtkPartitionedDataSetCollection.h"
 #include "vtkStringArray.h"
 #include "vtkTable.h"
 #include "vtkTimerLog.h"
@@ -173,10 +173,10 @@ int TestCorrelativeStatistics(int, char*[])
 
   // Get output data and meta tables
   vtkTable* outputData1 = cs1->GetOutput(vtkStatisticsAlgorithm::OUTPUT_DATA);
-  vtkMultiBlockDataSet* outputMetaDS1 = vtkMultiBlockDataSet::SafeDownCast(
+  auto* outputMetaDS1 = vtkPartitionedDataSetCollection::SafeDownCast(
     cs1->GetOutputDataObject(vtkStatisticsAlgorithm::OUTPUT_MODEL));
-  vtkTable* outputPrimary1 = vtkTable::SafeDownCast(outputMetaDS1->GetBlock(0));
-  vtkTable* outputDerived1 = vtkTable::SafeDownCast(outputMetaDS1->GetBlock(1));
+  vtkTable* outputPrimary1 = vtkTable::SafeDownCast(outputMetaDS1->GetPartitionAsDataObject(0, 0));
+  vtkTable* outputDerived1 = vtkTable::SafeDownCast(outputMetaDS1->GetPartitionAsDataObject(1, 0));
   vtkTable* outputTest1 = cs1->GetOutput(vtkStatisticsAlgorithm::OUTPUT_TEST);
 
   cout << "## Calculated the following primary statistics for first data set:\n";
@@ -378,9 +378,9 @@ int TestCorrelativeStatistics(int, char*[])
   cs2->Update();
 
   // Get output meta tables
-  vtkMultiBlockDataSet* outputMetaDS2 = vtkMultiBlockDataSet::SafeDownCast(
+  auto* outputMetaDS2 = vtkPartitionedDataSetCollection::SafeDownCast(
     cs2->GetOutputDataObject(vtkStatisticsAlgorithm::OUTPUT_MODEL));
-  vtkTable* outputPrimary2 = vtkTable::SafeDownCast(outputMetaDS2->GetBlock(0));
+  vtkTable* outputPrimary2 = vtkTable::SafeDownCast(outputMetaDS2->GetPartitionAsDataObject(0, 0));
 
   cout << "\n## Calculated the following primary statistics for second data set:\n";
   for (vtkIdType r = 0; r < outputPrimary2->GetNumberOfRows(); ++r)
@@ -396,7 +396,7 @@ int TestCorrelativeStatistics(int, char*[])
 
   // Test model aggregation by adding new data to engine which already has a model
   cs1->SetInputData(vtkStatisticsAlgorithm::INPUT_DATA, datasetTable2);
-  vtkMultiBlockDataSet* model = vtkMultiBlockDataSet::New();
+  auto* model = vtkPartitionedDataSetCollection::New();
   model->ShallowCopy(outputMetaDS1);
   cs1->SetInputData(vtkStatisticsAlgorithm::INPUT_MODEL, model);
 
@@ -425,10 +425,10 @@ int TestCorrelativeStatistics(int, char*[])
   double correlations0[] = { 0.895327, 0. };
 
   // Get output meta tables
-  outputMetaDS1 = vtkMultiBlockDataSet::SafeDownCast(
+  outputMetaDS1 = vtkPartitionedDataSetCollection::SafeDownCast(
     cs1->GetOutputDataObject(vtkStatisticsAlgorithm::OUTPUT_MODEL));
-  outputPrimary1 = vtkTable::SafeDownCast(outputMetaDS1->GetBlock(0));
-  outputDerived1 = vtkTable::SafeDownCast(outputMetaDS1->GetBlock(1));
+  outputPrimary1 = vtkTable::SafeDownCast(outputMetaDS1->GetPartitionAsDataObject(0, 0));
+  outputDerived1 = vtkTable::SafeDownCast(outputMetaDS1->GetPartitionAsDataObject(1, 0));
 
   cout << "\n## Calculated the following primary statistics for aggregated (first + second) data "
           "set:\n";
@@ -598,10 +598,10 @@ int TestCorrelativeStatistics(int, char*[])
   cs4->Update();
 
   // Get output data and meta tables
-  vtkMultiBlockDataSet* outputMetaCS4 = vtkMultiBlockDataSet::SafeDownCast(
+  auto* outputMetaCS4 = vtkPartitionedDataSetCollection::SafeDownCast(
     cs4->GetOutputDataObject(vtkStatisticsAlgorithm::OUTPUT_MODEL));
-  vtkTable* outputPrimary4 = vtkTable::SafeDownCast(outputMetaCS4->GetBlock(0));
-  vtkTable* outputDerived4 = vtkTable::SafeDownCast(outputMetaCS4->GetBlock(1));
+  vtkTable* outputPrimary4 = vtkTable::SafeDownCast(outputMetaCS4->GetPartitionAsDataObject(0, 0));
+  vtkTable* outputDerived4 = vtkTable::SafeDownCast(outputMetaCS4->GetPartitionAsDataObject(1, 0));
   vtkTable* outputTest4 = cs4->GetOutput(vtkStatisticsAlgorithm::OUTPUT_TEST);
 
   cout << "\n## Calculated the following primary statistics for pseudo-random variables (n="

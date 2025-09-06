@@ -31,7 +31,7 @@
 #include "vtkStatisticsAlgorithm.h"
 
 VTK_ABI_NAMESPACE_BEGIN
-class vtkMultiBlockDataSet;
+class vtkPartitionedDataSetCollection;
 class vtkStringArray;
 class vtkTable;
 class vtkVariant;
@@ -49,7 +49,7 @@ public:
    * Given a collection of models, calculate aggregate model
    * NB: not implemented
    */
-  void Aggregate(vtkDataObjectCollection*, vtkMultiBlockDataSet*) override {}
+  void Aggregate(vtkDataObjectCollection*, vtkPartitionedDataSetCollection*) override {}
 
 protected:
   vtkContingencyStatistics();
@@ -58,22 +58,22 @@ protected:
   /**
    * Execute the calculations required by the Learn option.
    */
-  void Learn(vtkTable*, vtkTable*, vtkMultiBlockDataSet*) override;
+  void Learn(vtkTable*, vtkTable*, vtkPartitionedDataSetCollection*) override;
 
   /**
    * Execute the calculations required by the Derive option.
    */
-  void Derive(vtkMultiBlockDataSet*) override;
+  void Derive(vtkPartitionedDataSetCollection*) override;
 
   /**
    * Execute the calculations required by the Test option.
    */
-  void Test(vtkTable*, vtkMultiBlockDataSet*, vtkTable*) override;
+  void Test(vtkTable*, vtkPartitionedDataSetCollection*, vtkTable*) override;
 
   /**
    * Execute the calculations required by the Assess option.
    */
-  void Assess(vtkTable*, vtkMultiBlockDataSet*, vtkTable*) override;
+  void Assess(vtkTable*, vtkPartitionedDataSetCollection*, vtkTable*) override;
 
   /**
    * Calculate p-value. This will be overridden using the object factory with an
@@ -92,7 +92,7 @@ protected:
    * Provide the appropriate assessment functor.
    * This one is the one that is actually used.
    */
-  virtual void SelectAssessFunctor(vtkTable* outData, vtkMultiBlockDataSet* inMeta,
+  virtual void SelectAssessFunctor(vtkTable* outData, vtkPartitionedDataSetCollection* inMeta,
     vtkIdType pairKey, vtkStringArray* rowNames, AssessFunctor*& dfunc);
 
 private:

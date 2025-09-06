@@ -5,6 +5,7 @@
 #include "vtkDescriptiveStatistics.h"
 #include "vtkStatisticsAlgorithmPrivate.h"
 
+#include "vtkDataAssembly.h"
 #include "vtkDataObjectCollection.h"
 #include "vtkDataSetAttributes.h"
 #include "vtkDoubleArray.h"
@@ -12,7 +13,7 @@
 #include "vtkInformation.h"
 #include "vtkLegacy.h"
 #include "vtkMath.h"
-#include "vtkMultiBlockDataSet.h"
+#include "vtkPartitionedDataSetCollection.h"
 #include "vtkObjectFactory.h"
 #include "vtkStdString.h"
 #include "vtkStringArray.h"
@@ -54,7 +55,7 @@ void vtkDescriptiveStatistics::PrintSelf(ostream& os, vtkIndent indent)
 
 //------------------------------------------------------------------------------
 void vtkDescriptiveStatistics::Aggregate(
-  vtkDataObjectCollection* inMetaColl, vtkMultiBlockDataSet* outMeta)
+  vtkDataObjectCollection* inMetaColl, vtkPartitionedDataSetCollection* outMeta)
 {
   if (!outMeta)
   {
@@ -66,15 +67,15 @@ void vtkDescriptiveStatistics::Aggregate(
   inMetaColl->InitTraversal(it);
   vtkDataObject* inMetaDO = inMetaColl->GetNextDataObject(it);
 
-  // Verify that the first input model is indeed contained in a multiblock data set
-  vtkMultiBlockDataSet* inMeta = vtkMultiBlockDataSet::SafeDownCast(inMetaDO);
+  // Verify that the first input model is indeed contained in a partitioned dataset collection
+  vtkPartitionedDataSetCollection* inMeta = vtkPartitionedDataSetCollection::SafeDownCast(inMetaDO);
   if (!inMeta)
   {
     return;
   }
 
   // Verify that the first primary statistics are indeed contained in a table
-  vtkTable* primaryTab = vtkTable::SafeDownCast(inMeta->GetBlock(0));
+  vtkTable* primaryTab = vtkTable::SafeDownCast(inMeta->GetPartitionAsDataObject(0, 0));
   if (!primaryTab)
   {
     return;
@@ -105,8 +106,8 @@ void vtkDescriptiveStatistics::Aggregate(
   // Now, loop over all remaining models and update aggregated each time
   while ((inMetaDO = inMetaColl->GetNextDataObject(it)))
   {
-    // Verify that the current model is indeed contained in a multiblock data set
-    inMeta = vtkMultiBlockDataSet::SafeDownCast(inMetaDO);
+    // Verify that the current model is indeed contained in a partitioned dataset collection
+    inMeta = vtkPartitionedDataSetCollection::SafeDownCast(inMetaDO);
     if (!inMeta)
     {
       aggregatedTab->Delete();
@@ -115,7 +116,7 @@ void vtkDescriptiveStatistics::Aggregate(
     }
 
     // Verify that the current primary statistics are indeed contained in a table
-    primaryTab = vtkTable::SafeDownCast(inMeta->GetBlock(0));
+    primaryTab = vtkTable::SafeDownCast(inMeta->GetPartitionAsDataObject(0, 0));
 
     vtkDataArray* primCardinality =
       vtkArrayDownCast<vtkDataArray>(primaryTab->GetColumnByName("Cardinality"));
@@ -216,11 +217,12 @@ void vtkDescriptiveStatistics::Aggregate(
     }
   }
 
-  // Finally set first block of aggregated model to primary statistics table
-  outMeta->SetNumberOfBlocks(1);
-  outMeta->GetMetaData(static_cast<unsigned>(0))
+  // Finally set primary statistics table to the output tree.
+  const int primaryTableIndex = 0; // outMeta->GetNumberOfPartitionedDataSets(); to append
+  outMeta->SetPartition(primaryTableIndex, 0, aggregatedTab);
+  outMeta->GetMetaData(static_cast<unsigned>(primaryTableIndex))
     ->Set(vtkCompositeDataSet::NAME(), "Primary Statistics");
-  outMeta->SetBlock(0, aggregatedTab);
+  this->InsertOrReplaceModelTable(outMeta, "statistics", "descriptive", "learned", primaryTableIndex);
 
   // Clean up
   aggregatedTab->Delete();
@@ -228,7 +230,7 @@ void vtkDescriptiveStatistics::Aggregate(
 
 //------------------------------------------------------------------------------
 void vtkDescriptiveStatistics::Learn(
-  vtkTable* inData, vtkTable* vtkNotUsed(inParameters), vtkMultiBlockDataSet* outMeta)
+  vtkTable* inData, vtkTable* vtkNotUsed(inParameters), vtkPartitionedDataSetCollection* outMeta)
 {
   if (!inData)
   {
@@ -385,25 +387,26 @@ void vtkDescriptiveStatistics::Learn(
     row->Delete();
   } // rit
 
-  // Finally set first block of output meta port to primary statistics table
-  outMeta->SetNumberOfBlocks(1);
-  outMeta->GetMetaData(static_cast<unsigned>(0))
+  // Finally set first partition of output meta port to primary statistics table
+  const int primaryTableIndex = 0; // outMeta->GetNumberOfPartitionedDataSets(); to append
+  outMeta->SetPartition(primaryTableIndex, 0, primaryTab);
+  outMeta->GetMetaData(static_cast<unsigned>(primaryTableIndex))
     ->Set(vtkCompositeDataSet::NAME(), "Primary Statistics");
-  outMeta->SetBlock(0, primaryTab);
+  this->InsertOrReplaceModelTable(outMeta, "statistics", "descriptive", "learned", primaryTableIndex);
 
   // Clean up
   primaryTab->Delete();
 }
 
 //------------------------------------------------------------------------------
-void vtkDescriptiveStatistics::Derive(vtkMultiBlockDataSet* inMeta)
+void vtkDescriptiveStatistics::Derive(vtkPartitionedDataSetCollection* modelData)
 {
-  if (!inMeta || inMeta->GetNumberOfBlocks() < 1)
+  if (!modelData || modelData->GetNumberOfPartitionedDataSets() < 1)
   {
     return;
   }
 
-  vtkTable* primaryTab = vtkTable::SafeDownCast(inMeta->GetBlock(0));
+  vtkTable* primaryTab = vtkTable::SafeDownCast(modelData->GetPartitionAsDataObject(0, 0));
   if (!primaryTab)
   {
     return;
@@ -540,11 +543,12 @@ void vtkDescriptiveStatistics::Derive(vtkMultiBlockDataSet* inMeta)
     }
   }
 
-  // Finally set second block of output meta port to derived statistics table
-  inMeta->SetNumberOfBlocks(2);
-  inMeta->GetMetaData(static_cast<unsigned>(1))
+  // Finally append the derived statistics table to the partitioned dataset and data assembly.
+  int derivedTableIndex = 1; // modelData->GetNumberOfPartitionedDataSets(); to append
+  modelData->SetPartition(derivedTableIndex, 0, derivedTab);
+  modelData->GetMetaData(static_cast<unsigned>(derivedTableIndex))
     ->Set(vtkCompositeDataSet::NAME(), "Derived Statistics");
-  inMeta->SetBlock(1, derivedTab);
+  this->InsertOrReplaceModelTable(modelData, "statistics", "descriptive", "derived", derivedTableIndex);
 
   // Clean up
   derivedTab->Delete();
@@ -570,20 +574,20 @@ vtkDoubleArray* vtkDescriptiveStatistics::CalculatePValues(vtkDoubleArray* statC
 
 //------------------------------------------------------------------------------
 void vtkDescriptiveStatistics::Test(
-  vtkTable* inData, vtkMultiBlockDataSet* inMeta, vtkTable* outMeta)
+  vtkTable* inData, vtkPartitionedDataSetCollection* inMeta, vtkTable* outMeta)
 {
   if (!inMeta)
   {
     return;
   }
 
-  vtkTable* primaryTab = vtkTable::SafeDownCast(inMeta->GetBlock(0));
+  vtkTable* primaryTab = vtkTable::SafeDownCast(inMeta->GetPartitionAsDataObject(0, 0));
   if (!primaryTab)
   {
     return;
   }
 
-  vtkTable* derivedTab = vtkTable::SafeDownCast(inMeta->GetBlock(1));
+  vtkTable* derivedTab = vtkTable::SafeDownCast(inMeta->GetPartitionAsDataObject(1, 0));
   if (!derivedTab)
   {
     return;
@@ -745,19 +749,19 @@ void vtkDescriptiveStatistics::SelectAssessFunctor(
   vtkTable* outData, vtkDataObject* inMetaDO, vtkStringArray* rowNames, AssessFunctor*& dfunc)
 {
   dfunc = nullptr;
-  vtkMultiBlockDataSet* inMeta = vtkMultiBlockDataSet::SafeDownCast(inMetaDO);
+  vtkPartitionedDataSetCollection* inMeta = vtkPartitionedDataSetCollection::SafeDownCast(inMetaDO);
   if (!inMeta)
   {
     return;
   }
 
-  vtkTable* primaryTab = vtkTable::SafeDownCast(inMeta->GetBlock(0));
+  vtkTable* primaryTab = vtkTable::SafeDownCast(inMeta->GetPartitionAsDataObject(0, 0));
   if (!primaryTab)
   {
     return;
   }
 
-  vtkTable* derivedTab = vtkTable::SafeDownCast(inMeta->GetBlock(1));
+  vtkTable* derivedTab = vtkTable::SafeDownCast(inMeta->GetPartitionAsDataObject(1, 0));
   if (!derivedTab)
   {
     return;
@@ -828,4 +832,36 @@ void vtkDescriptiveStatistics::SelectAssessFunctor(
 
   // If arrived here it means that the variable of interest was not found in the parameter table
 }
+
+bool vtkDescriptiveStatistics::GetDistributionForField(
+  const std::string& fieldName,
+  double& mean, double& variance, double& stdev, double& skewness, double& kurtosis)
+{
+  auto* model =
+    vtkPartitionedDataSetCollection::SafeDownCast(this->GetOutputDataObject(OUTPUT_MODEL));
+  if (!model)
+  {
+    return false;
+  }
+  auto* primary = vtkTable::SafeDownCast(model->GetPartitionAsDataObject(0, 0));
+  auto* derived = vtkTable::SafeDownCast(model->GetPartitionAsDataObject(1, 0));
+  if (!primary || !derived)
+  {
+    return false;
+  }
+  for (vtkIdType ii = 0; ii < primary->GetNumberOfRows(); ++ii)
+  {
+    if (fieldName == primary->GetValueByName(ii, "Variable").ToString())
+    {
+      mean = primary->GetValueByName(ii, "Mean").ToDouble();
+      variance = derived->GetValueByName(ii, "Variance").ToDouble();
+      stdev = derived->GetValueByName(ii, "Standard Deviation").ToDouble();
+      skewness = derived->GetValueByName(ii, "Skewness").ToDouble();
+      kurtosis = derived->GetValueByName(ii, "Kurtosis").ToDouble();
+      return true;
+    }
+  }
+  return false;
+}
+
 VTK_ABI_NAMESPACE_END

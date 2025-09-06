@@ -15,6 +15,7 @@
 #include "vtkInformation.h"
 #include "vtkInformationVector.h"
 #include "vtkMultiBlockDataSet.h"
+#include "vtkPartitionedDataSetCollection.h"
 #include "vtkNew.h"
 #include "vtkObjectFactory.h"
 #include "vtkOrderStatistics.h"
@@ -439,11 +440,11 @@ vtkSmartPointer<vtkDataObject> vtkExtractDataArraysOverTime::vtkInternal::Summar
     orderStats->ResetRequests();
     orderStats->AddColumn(cname);
     orderStats->Update();
-    vtkMultiBlockDataSet* order = vtkMultiBlockDataSet::SafeDownCast(
+    auto* order = vtkPartitionedDataSetCollection::SafeDownCast(
       orderStats->GetOutputDataObject(vtkStatisticsAlgorithm::OUTPUT_MODEL));
-    if (order && order->GetNumberOfBlocks() >= 3)
+    if (order && order->GetNumberOfPartitionedDataSets() >= 3)
     {
-      vtkTable* model = vtkTable::SafeDownCast(order->GetBlock(2));
+      vtkTable* model = vtkTable::SafeDownCast(order->GetPartitionAsDataObject(2, 0));
       std::ostringstream minName;
       std::ostringstream medName;
       std::ostringstream maxName;
@@ -465,12 +466,12 @@ vtkSmartPointer<vtkDataObject> vtkExtractDataArraysOverTime::vtkInternal::Summar
       descrStats->ResetRequests();
       descrStats->AddColumn(cname);
       descrStats->Update();
-      vtkMultiBlockDataSet* descr = vtkMultiBlockDataSet::SafeDownCast(
+      auto* descr = vtkPartitionedDataSetCollection::SafeDownCast(
         descrStats->GetOutputDataObject(vtkStatisticsAlgorithm::OUTPUT_MODEL));
-      if (descr && descr->GetNumberOfBlocks() >= 2)
+      if (descr && descr->GetNumberOfPartitionedDataSets() >= 2)
       { // block 0: raw model; block 1: derived model
-        vtkTable* rawModel = vtkTable::SafeDownCast(descr->GetBlock(0));
-        vtkTable* drvModel = vtkTable::SafeDownCast(descr->GetBlock(1));
+        vtkTable* rawModel = vtkTable::SafeDownCast(descr->GetPartitionAsDataObject(0, 0));
+        vtkTable* drvModel = vtkTable::SafeDownCast(descr->GetPartitionAsDataObject(1, 0));
         std::ostringstream avgName;
         std::ostringstream stdName;
         std::ostringstream sumName;

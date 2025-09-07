@@ -232,8 +232,18 @@ if (VTK_JAVA_SWT_COMPONENT)
 endif ()
 string(REPLACE ";" "${classpath_separator}" java_classpath "${java_classpath}")
 
-add_library(vtkjava STATIC
-  ${java_input_files})
+# Source files are put into a response file passed as a compile option,
+# otherwise the compiler is invoked for each source file individually.
+file(GENERATE
+  OUTPUT  "java_input_files.args"
+  CONTENT "$<JOIN:${java_input_files},\n>")
+add_custom_target(vtkjava-java-sources
+  SOURCES ${java_input_files})
+
+# Create an empty source file for the add_library call
+file(GENERATE OUTPUT "vtk/vtkjava.java" CONTENT "")
+add_library(vtkjava STATIC "vtk/vtkjava.java")
+add_dependencies(vtkjava vtkjava-java-sources)
 set_source_files_properties(${java_input_files} PROPERTIES GENERATED TRUE)
 add_library(VTK::vtkjava ALIAS vtkjava)
 set_property(TARGET vtkjava
@@ -249,7 +259,8 @@ target_compile_options(vtkjava
   PRIVATE
     # TODO(java): Why does adding this to the include directories not work?
     "SHELL:-classpath \"${java_classpath}\""
-    "SHELL:--release ${VTK_JAVA_RELEASE_VERSION}")
+    "SHELL:--release ${VTK_JAVA_RELEASE_VERSION}"
+    "SHELL:@${CMAKE_CURRENT_BINARY_DIR}/java_input_files.args")
 target_link_libraries(vtkjava
   PRIVATE
     $<$<BOOL:${VTK_JAVA_SWT_COMPONENT}>:${SWT_ECLIPSE_LIBRARIES}>

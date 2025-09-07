@@ -26,6 +26,10 @@
  *        << endl;
  *   }
  * \endcode
+ * @sa
+ * vtkNew vtkSmartPointer
+ * [A Tour of VTK Pointer
+ * Classes](https://docs.vtk.org/en/latest/design_documents/pointer_classes.html)
  */
 
 #ifndef vtkWeakPointer_h

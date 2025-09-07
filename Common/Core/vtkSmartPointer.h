@@ -6,6 +6,10 @@
  *
  * vtkSmartPointer is a class template that provides automatic casting
  * for objects held by the vtkSmartPointerBase superclass.
+ * @sa
+ * vtkNew vtkWeakPointer
+ * [A Tour of VTK Pointer
+ * Classes](https://docs.vtk.org/en/latest/design_documents/pointer_classes.html)
  */
 
 #ifndef vtkSmartPointer_h

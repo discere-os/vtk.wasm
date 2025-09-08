@@ -74,7 +74,7 @@ orientation = [
   0, 1, 0,
   sin(angle), 0, cos(angle),
 ]
-blobImage.SetDirectionMatrix(orientation)
+# blobImage.SetDirectionMatrix(orientation)
 
 # Extract labeled blobs with no smoothing
 snets = vtk.vtkSurfaceNets3D()
@@ -93,7 +93,7 @@ print("Time to generate Surface Net: {0}".format(time))
 w = vtk.vtkPolyDataWriter()
 w.SetInputConnection(snets.GetOutputPort())
 w.SetFileName("out.vtk")
-#w.Write()
+w.Write()
 
 mapper = vtk.vtkPolyDataMapper()
 mapper.SetInputConnection(snets.GetOutputPort())
@@ -123,7 +123,11 @@ snets2.GetSmoother().SetRelaxationFactor(0.5)
 snets2.GetSmoother().SetConstraintDistance(1)
 snets2.SetOutputMeshTypeToQuads()
 snets2.SetOutputMeshTypeToTriangles()
-snets2.SetOutputStyleToBoundary()
+# snets2.SetOutputStyleToBoundary()
+
+w.SetInputConnection(snets2.GetOutputPort())
+w.SetFileName("out2.vtk")
+w.Write()
 
 timer = vtk.vtkTimerLog()
 timer.StartTimer()

@@ -12,6 +12,7 @@
 #include "vtkInformationVector.h"
 #include "vtkLabelMapLookup.h"
 #include "vtkLogger.h"
+#include "vtkPointData.h"
 #include "vtkObjectFactory.h"
 #include "vtkPolyData.h"
 #include "vtkSMPThreadLocalObject.h"
@@ -992,13 +993,13 @@ struct SurfaceNets
       map[edgeCase][0] = map[edgeCase][1] = { edgeCase, 0, 0, 0 };
     }
     // --------------------------------------------------------------------
-    // Case 1 with # Voxel-configurations = 4:
+    // Case 1 with # Voxel-configurations = 4: TODO needs work in stencils
     map[2457][0] = map[2457][1] = { 273, 2184, 0, 0 }; // 129
     map[1641][0] = map[1641][1] = { 545, 1096, 0, 0 }; // 66
     map[1686][0] = map[1686][1] = { 1042, 644, 0, 0 }; // 36
     map[2406][0] = map[2406][1] = { 2082, 324, 0, 0 }; // 24
     //--------------------------------------------------------------------
-    // Case 2 with # Voxel-configurations = 16:
+    // Case 2 with # Voxel-configurations = 16: TODO: this is great
     map[2355][0] = map[2355][1] = { 273, 2082, 0, 0 };  // 9
     map[917][0] = map[917][1] = { 273, 644, 0, 0 };     // 33
     map[1369][0] = map[1369][1] = { 273, 1096, 0, 0 };  // 65
@@ -1311,6 +1312,7 @@ struct SurfaceNets
   float* NewPts;             // output points
   vtkCellArray* NewQuads;    // output quad polygons
   T* NewScalars;             // output 2-component cell scalars if requested
+  vtkIntArray* EdgeCases;    // output edge case array
   vtkCellArray* NewStencils; // output smoothing stencils
 
   // Internal variable to handle label processing.
@@ -1637,6 +1639,7 @@ struct SurfaceNets
         const uint8_t numPoints4_1 = SurfaceNets::ExtractNumberOfPoints(triadPtrs[4][i - 1]);
         const uint8_t numPoints3_1 = SurfaceNets::ExtractNumberOfPoints(triadPtrs[3][i - 1]);
         const uint8_t numPoints3 = SurfaceNets::ExtractNumberOfPoints(triadPtrs[3][i]);
+        /*
         // (i, row, slice)
         const vtkIdType c0 = numPoints4 == 1
           ? pointIds[4]
@@ -1656,6 +1659,42 @@ struct SurfaceNets
                                        : pointIds[3] +
             SurfaceNets::GetNonManiFoldPointIndex<10>(snet->GetEdgeCase(triadPtrs[3] + i),
               snet->GetVoxelForTriad(i, row - 1, slice) == backgroundLabel);
+        //*/
+        // (i, row, slice)
+        int8_t c0Index = SurfaceNets::GetNonManiFoldPointIndex<8>(edgeCase, s0IsBackground);
+        const vtkIdType c0 = numPoints4 == 1 ? pointIds[4] : pointIds[4] + c0Index;
+        // (i - 1, row, slice)
+        int8_t c1Index =
+          SurfaceNets::GetNonManiFoldPointIndex<9>(snet->GetEdgeCase(triadPtrs[4] + i - 1),
+            snet->GetVoxelForTriad(i - 1, row, slice) == backgroundLabel);
+        vtkIdType c1 = numPoints4_1 == 1 ? pointIds[4] - 1 : pointIds[4] - numPoints4_1 + c1Index;
+        // (i - 1, row - 1, slice)
+        int8_t c2Index =
+          SurfaceNets::GetNonManiFoldPointIndex<11>(snet->GetEdgeCase(triadPtrs[3] + i - 1),
+            snet->GetVoxelForTriad(i - 1, row - 1, slice) == backgroundLabel);
+        const vtkIdType c2 =
+          numPoints3_1 == 1 ? pointIds[3] - 1 : pointIds[3] - numPoints3_1 + c2Index;
+        // (i, row - 1, slice)
+        int8_t c3Index =
+          SurfaceNets::GetNonManiFoldPointIndex<10>(snet->GetEdgeCase(triadPtrs[3] + i),
+            snet->GetVoxelForTriad(i, row - 1, slice) == backgroundLabel);
+        vtkIdType c3 = numPoints3 == 1 ? pointIds[3] : pointIds[3] + c3Index;
+        if (c0Index == -1)
+        {
+          vtkGenericWarningMacro("0) Bad non-manifold c0Index index");
+        }
+        if (c1Index == -1)
+        {
+          vtkGenericWarningMacro("0) Bad non-manifold c1Index index");
+        }
+        if (c2Index == -1)
+        {
+          vtkGenericWarningMacro("0) Bad non-manifold c2Index index");
+        }
+        if (c3Index == -1)
+        {
+          vtkGenericWarningMacro("0) Bad non-manifold c3Index index");
+        }
 
         T s0 = s0Origin;
         T s1 = snet->GetVoxelForTriad(i, row, slice + 1);
@@ -1679,6 +1718,7 @@ struct SurfaceNets
         const uint8_t numPoints1 = SurfaceNets::ExtractNumberOfPoints(triadPtrs[1][i]);
         const uint8_t numPoints1_1 = SurfaceNets::ExtractNumberOfPoints(triadPtrs[1][i - 1]);
         const uint8_t numPoints4_1 = SurfaceNets::ExtractNumberOfPoints(triadPtrs[4][i - 1]);
+        /*
         // (i, row, slice)
         const vtkIdType& c0 = numPoints4 == 1
           ? pointIds[4]
@@ -1698,6 +1738,42 @@ struct SurfaceNets
                                          : pointIds[4] - numPoints4_1 +
             SurfaceNets::GetNonManiFoldPointIndex<5>(snet->GetEdgeCase(triadPtrs[4] + i - 1),
               snet->GetVoxelForTriad(i - 1, row, slice) == backgroundLabel);
+        //*/
+        // (i, row, slice)
+        int8_t c0Index = SurfaceNets::GetNonManiFoldPointIndex<4>(edgeCase, s0IsBackground);
+        const vtkIdType& c0 = numPoints4 == 1 ? pointIds[4] : pointIds[4] + c0Index;
+        // (i, row, slice - 1)
+        int8_t c1Index =
+          SurfaceNets::GetNonManiFoldPointIndex<6>(snet->GetEdgeCase(triadPtrs[1] + i),
+            snet->GetVoxelForTriad(i, row, slice - 1) == backgroundLabel);
+        vtkIdType c1 = numPoints1 == 1 ? pointIds[1] : pointIds[1] + c1Index;
+        // (i - 1, row, slice - 1)
+        int8_t c2Index =
+          SurfaceNets::GetNonManiFoldPointIndex<7>(snet->GetEdgeCase(triadPtrs[1] + i - 1),
+            snet->GetVoxelForTriad(i - 1, row, slice - 1) == backgroundLabel);
+        const vtkIdType c2 =
+          numPoints1_1 == 1 ? pointIds[1] - 1 : pointIds[1] - numPoints1_1 + c2Index;
+        // (i - 1, row, slice)
+        int8_t c3Index =
+          SurfaceNets::GetNonManiFoldPointIndex<5>(snet->GetEdgeCase(triadPtrs[4] + i - 1),
+            snet->GetVoxelForTriad(i - 1, row, slice) == backgroundLabel);
+        vtkIdType c3 = numPoints4_1 == 1 ? pointIds[4] - 1 : pointIds[4] - numPoints4_1 + c3Index;
+        if (c0Index == -1)
+        {
+          vtkGenericWarningMacro("1) Bad non-manifold c0Index index");
+        }
+        if (c1Index == -1)
+        {
+          vtkGenericWarningMacro("1) Bad non-manifold c1Index index");
+        }
+        if (c2Index == -1)
+        {
+          vtkGenericWarningMacro("1) Bad non-manifold c2Index index");
+        }
+        if (c3Index == -1)
+        {
+          vtkGenericWarningMacro("1) Bad non-manifold c3Index index");
+        }
 
         T s0 = s0Origin;
         T s1 = snet->GetVoxelForTriad(i, row + 1, slice);
@@ -1721,6 +1797,7 @@ struct SurfaceNets
         const uint8_t numPoints3 = SurfaceNets::ExtractNumberOfPoints(triadPtrs[3][i]);
         const uint8_t numPoints0 = SurfaceNets::ExtractNumberOfPoints(triadPtrs[0][i]);
         const uint8_t numPoints1 = SurfaceNets::ExtractNumberOfPoints(triadPtrs[1][i]);
+        /*
         // (i, row, slice)
         const vtkIdType c0 = numPoints4 == 1
           ? pointIds[4]
@@ -1740,6 +1817,41 @@ struct SurfaceNets
                                        : pointIds[1] +
             SurfaceNets::GetNonManiFoldPointIndex<2>(snet->GetEdgeCase(triadPtrs[1] + i),
               snet->GetVoxelForTriad(i, row, slice - 1) == backgroundLabel);
+        //*/
+        // (i, row, slice)
+        int8_t c0Index = SurfaceNets::GetNonManiFoldPointIndex<0>(edgeCase, s0IsBackground);
+        const vtkIdType c0 = numPoints4 == 1 ? pointIds[4] : pointIds[4] + c0Index;
+        // (i, row - 1, slice)
+        int8_t c1Index =
+          SurfaceNets::GetNonManiFoldPointIndex<1>(snet->GetEdgeCase(triadPtrs[3] + i),
+            snet->GetVoxelForTriad(i, row - 1, slice) == backgroundLabel);
+        vtkIdType c1 = numPoints3 == 1 ? pointIds[3] : pointIds[3] + c1Index;
+        // (i, row - 1, slice - 1)
+        int8_t c2Index =
+          SurfaceNets::GetNonManiFoldPointIndex<3>(snet->GetEdgeCase(triadPtrs[0] + i),
+            snet->GetVoxelForTriad(i, row - 1, slice - 1) == backgroundLabel);
+        const vtkIdType c2 = numPoints0 == 1 ? pointIds[0] : pointIds[0] + c2Index;
+        // (i, row, slice - 1)
+        int8_t c3Index =
+          SurfaceNets::GetNonManiFoldPointIndex<2>(snet->GetEdgeCase(triadPtrs[1] + i),
+            snet->GetVoxelForTriad(i, row, slice - 1) == backgroundLabel);
+        vtkIdType c3 = numPoints1 == 1 ? pointIds[1] : pointIds[1] + c3Index;
+        if (c0Index == -1)
+        {
+          vtkGenericWarningMacro("2) Bad non-manifold c0Index index");
+        }
+        if (c1Index == -1)
+        {
+          vtkGenericWarningMacro("2) Bad non-manifold c1Index index");
+        }
+        if (c2Index == -1)
+        {
+          vtkGenericWarningMacro("2) Bad non-manifold c2Index index");
+        }
+        if (c3Index == -1)
+        {
+          vtkGenericWarningMacro("2) Bad non-manifold c3Index index");
+        }
 
         T s0 = s0Origin;
         T s1 = snet->GetVoxelForTriad(i + 1, row, slice);
@@ -1913,7 +2025,7 @@ struct SurfaceNets
   void ProduceVoxelCases(vtkIdType group, int edgeNum, vtkIdType numRowPairs);
   template <typename ST>
   void ConfigureOutput(vtkPoints* newPts, vtkCellArray* newQuads, ST* newScalars,
-    vtkCellArray* stencils); // PASS 3
+    vtkCellArray* stencils, vtkIntArray* edgeCases); // PASS 3
 
   // The fourth pass produces the output geometry (i.e., points) and topology
   // (quads and smoothing stencils). It processes an x-row of voxels.
@@ -2307,8 +2419,8 @@ void SurfaceNets<T>::ProduceVoxelCases(vtkIdType group, int whichEdge, vtkIdType
 // updated (to avoid processing voxels during output generation).
 template <typename T>
 template <typename ST>
-void SurfaceNets<T>::ConfigureOutput(
-  vtkPoints* newPts, vtkCellArray* newQuads, ST* newScalars, vtkCellArray* stencils)
+void SurfaceNets<T>::ConfigureOutput(vtkPoints* newPts, vtkCellArray* newQuads, ST* newScalars,
+  vtkCellArray* stencils, vtkIntArray* edgeCases)
 {
   // Traverse all rows, combining triads to determine voxel cases. Using the
   // case, sum up the number of points, quads, and stencils generated for
@@ -2371,6 +2483,10 @@ void SurfaceNets<T>::ConfigureOutput(
     newPts->SetNumberOfPoints(outputEMD.NumPoints);
     vtkFloatArray* fPts = static_cast<vtkFloatArray*>(newPts->GetData());
     this->NewPts = fPts->GetPointer(0);
+
+    edgeCases->SetNumberOfComponents(2);
+    edgeCases->SetNumberOfTuples(outputEMD.NumPoints);
+    this->EdgeCases = edgeCases;
 
     // Boundaries, a set of quads contained in vtkCellArray
     newQuads->ResizeExact(outputEMD.NumQuads, 4 * outputEMD.NumQuads);
@@ -2451,14 +2567,22 @@ void SurfaceNets<T>::GenerateOutput(vtkIdType row, vtkIdType slice)
     const TriadType& triad = triadPtr[i];
     if (SurfaceNets::ProducesPoint(triad))
     {
+      const EdgeCaseType edgeCase = this->GetEdgeCase(triadPtr + i);
       // Output a point in the center of the voxel.
       const uint8_t numberOfPoints = SurfaceNets::ExtractNumberOfPoints(triad);
       for (uint8_t j = 0; j < numberOfPoints; ++j)
       {
         this->GeneratePoint(pointIds[4] + j, i, row, slice);
+        if (numberOfPoints == 1 || j == numberOfPoints - 1)
+        {
+          this->EdgeCases->SetTuple2(pointIds[4] + j, edgeCase, 0);
+        }
+        else
+        {
+          this->EdgeCases->SetTuple2(pointIds[4] + j, edgeCase, j + 1);
+        }
       }
 
-      const EdgeCaseType edgeCase = this->GetEdgeCase(triadPtr + i);
       // Produce quads if necessary.
       if (SurfaceNets::ProducesQuad(triad))
       {
@@ -2571,9 +2695,9 @@ struct NetsWorker
   // the first two passes.
   template <typename T, typename ST>
   void Pass3(SurfaceNets<T>* algo, vtkPoints* newPts, vtkCellArray* newQuads, ST* newScalars,
-    vtkCellArray* stencils)
+    vtkCellArray* stencils, vtkIntArray* edgeCases)
   {
-    algo->ConfigureOutput(newPts, newQuads, newScalars, stencils);
+    algo->ConfigureOutput(newPts, newQuads, newScalars, stencils, edgeCases);
   } // Pass3
 
   // PASS 4: Process all voxels on given volume slices to produce
@@ -2612,7 +2736,7 @@ struct NetsWorker
   template <typename ST>
   void operator()(ST* scalarsArray, vtkSurfaceNets3D* self, vtkImageData* input, int* updateExt,
     vtkPoints* newPts, vtkCellArray* newQuads, vtkDataArray* newScalarsDataArray,
-    vtkCellArray* stencils)
+    vtkCellArray* stencils, vtkIntArray* edgeCases)
   {
     // The type of data carried by the scalarsArray
     using ValueType = vtk::GetAPIType<ST>;
@@ -2719,7 +2843,7 @@ struct NetsWorker
 
     // Prefix sum to determine the size and character of the output, and
     // then allocate it.
-    Pass3(&algo, newPts, newQuads, newScalars, stencils);
+    Pass3(&algo, newPts, newQuads, newScalars, stencils, edgeCases);
 
     // Generate the output points, quads, and scalar data. The threads process
     // data slice-by-slice. Note that the last (padded) slice is not
@@ -3281,6 +3405,8 @@ int vtkSurfaceNets3D::RequestData(vtkInformation* vtkNotUsed(request),
     // edges. Later the stencil will be allocated and populated as the output
     // is generated.
     vtkNew<vtkCellArray> stencils;
+    vtkNew<vtkIntArray> edgeCase;
+    edgeCase->SetName("EdgeCase");
 
     // The templated algorithm goes here. Dispatch on input scalar type. Note
     // that since all VTK types are processed, we don't need dispatch
@@ -3288,8 +3414,8 @@ int vtkSurfaceNets3D::RequestData(vtkInformation* vtkNotUsed(request),
     // generating output scalars when only a single segmented region is being
     // extracted.
     NetsWorker netsWorker;
-    if (!vtkArrayDispatch::Dispatch::Execute(
-          inScalars, netsWorker, this, input, ext, newPts, newQuads, newScalars, stencils))
+    if (!vtkArrayDispatch::Dispatch::Execute(inScalars, netsWorker, this, input, ext, newPts,
+          newQuads, newScalars, stencils, edgeCase))
     {
       // shouldn't happen because all types are supported; return if error
       vtkErrorMacro(<< "Unsupported data type");
@@ -3306,6 +3432,7 @@ int vtkSurfaceNets3D::RequestData(vtkInformation* vtkNotUsed(request),
 
     // Add the label cell data, this 2-tuple indicates what regions/labels are
     // on either side of the surface polygons.
+    output->GetPointData()->AddArray(edgeCase);
     output->GetCellData()->SetScalars(newScalars);
 
     // Transform results into physical space. It's necessary to do this

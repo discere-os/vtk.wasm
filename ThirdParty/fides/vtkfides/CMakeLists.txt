@@ -40,6 +40,7 @@ vtk_module_find_package(PACKAGE ADIOS2)
 if (ADIOS2_VERSION VERSION_GREATER_EQUAL "2.8.0")
   set(ADIOS_DEFS FIDES_ADIOS_HAS_RANDOM_ACCESS)
 endif()
+vtk_module_find_package(PACKAGE Viskores)
 endif ()
 
 if (FALSE) # XXX(kitware): VTK handles building shared libs/testing and MPI

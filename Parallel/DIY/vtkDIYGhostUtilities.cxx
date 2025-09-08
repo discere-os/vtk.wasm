@@ -1935,13 +1935,14 @@ struct GetPolyhedronNPts
   template <typename CellStateT>
   vtkIdType operator()(CellStateT& state, const vtkIdType cellId, const vtkCellArray* faces)
   {
+    using ValueType = typename CellStateT::ValueType;
+    auto offsets = state.GetOffsetsRange();
+    const ValueType& beginOffset = offsets[cellId];
+    const ValueType& endOffset = offsets[cellId + 1];
+    const vtkIdType NumberOfFaces = static_cast<vtkIdType>(endOffset - beginOffset);
+    const auto cellFaces = state.GetConnectivityRange().begin() + beginOffset;
+
     vtkIdType npts = 0;
-
-    const vtkIdType beginOffset = state.GetBeginOffset(cellId);
-    const vtkIdType endOffset = state.GetEndOffset(cellId);
-    const vtkIdType NumberOfFaces = endOffset - beginOffset;
-    const auto cellFaces = state.GetConnectivity()->GetPointer(beginOffset);
-
     for (vtkIdType faceNum = 0; faceNum < NumberOfFaces; ++faceNum)
     {
       npts += faces->GetCellSize(static_cast<vtkIdType>(cellFaces[faceNum]));

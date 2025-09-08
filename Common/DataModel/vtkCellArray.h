@@ -822,6 +822,7 @@ public:
   {
     using ArrayType = ArrayT;
     using ValueType = typename ArrayType::ValueType;
+    using AccessorType = vtkDataArrayAccessor<ArrayType>;
     using CellRangeType = decltype(vtk::DataArrayValueRange<1>(std::declval<ArrayType>()));
 
     // We can't just use is_same here, since binary compatible representations
@@ -834,9 +835,14 @@ public:
 
     ArrayType* GetOffsets() { return this->Offsets; }
     const ArrayType* GetOffsets() const { return this->Offsets; }
+    CellRangeType GetOffsetsRange() const { return vtk::DataArrayValueRange<1>(this->Offsets); }
 
     ArrayType* GetConnectivity() { return this->Connectivity; }
     const ArrayType* GetConnectivity() const { return this->Connectivity; }
+    CellRangeType GetConnectivityRange() const
+    {
+      return vtk::DataArrayValueRange<1>(this->Connectivity);
+    }
 
     vtkIdType GetNumberOfCells() const;
 
@@ -855,7 +861,8 @@ public:
     {
       this->Connectivity = vtkSmartPointer<ArrayType>::New();
       this->Offsets = vtkSmartPointer<ArrayType>::New();
-      this->Offsets->InsertNextValue(0);
+      AccessorType offsetsAccessor(this->Offsets);
+      offsetsAccessor.InsertNext(static_cast<ValueType>(0));
       if (vtkObjectBase::GetUsingMemkind())
       {
         this->IsInMemkind = true;
@@ -1375,27 +1382,28 @@ vtkIdType vtkCellArray::VisitState<ArrayT>::GetNumberOfCells() const
 template <typename ArrayT>
 vtkIdType vtkCellArray::VisitState<ArrayT>::GetBeginOffset(vtkIdType cellId) const
 {
-  return static_cast<vtkIdType>(this->Offsets->GetValue(cellId));
+  return static_cast<vtkIdType>(this->GetOffsetsRange()[cellId]);
 }
 
 template <typename ArrayT>
 vtkIdType vtkCellArray::VisitState<ArrayT>::GetEndOffset(vtkIdType cellId) const
 {
-  return static_cast<vtkIdType>(this->Offsets->GetValue(cellId + 1));
+  return static_cast<vtkIdType>(this->GetOffsetsRange()[cellId + 1]);
 }
 
 template <typename ArrayT>
 vtkIdType vtkCellArray::VisitState<ArrayT>::GetCellSize(vtkIdType cellId) const
 {
-  return this->GetEndOffset(cellId) - this->GetBeginOffset(cellId);
+  auto offsets = this->GetOffsetsRange();
+  return static_cast<vtkIdType>(offsets[cellId + 1] - offsets[cellId]);
 }
 
 template <typename ArrayT>
 typename vtkCellArray::VisitState<ArrayT>::CellRangeType
 vtkCellArray::VisitState<ArrayT>::GetCellRange(vtkIdType cellId)
 {
-  return vtk::DataArrayValueRange<1>(
-    this->GetConnectivity(), this->GetBeginOffset(cellId), this->GetEndOffset(cellId));
+  auto offsets = this->GetOffsetsRange();
+  return vtk::DataArrayValueRange<1>(this->Connectivity, offsets[cellId], offsets[cellId + 1]);
 }
 VTK_ABI_NAMESPACE_END
 
@@ -1410,16 +1418,19 @@ struct InsertNextCellImpl
   vtkIdType operator()(CellStateT& state, const vtkIdType npts, const vtkIdType pts[])
   {
     using ValueType = typename CellStateT::ValueType;
+    using AccessorType = typename CellStateT::AccessorType;
     auto* conn = state.GetConnectivity();
     auto* offsets = state.GetOffsets();
+    AccessorType offsetsAccesor(offsets);
+    AccessorType connAccesor(conn);
 
     const vtkIdType cellId = offsets->GetNumberOfValues() - 1;
 
-    offsets->InsertNextValue(static_cast<ValueType>(conn->GetNumberOfValues() + npts));
+    offsetsAccesor.InsertNext(static_cast<ValueType>(conn->GetNumberOfValues() + npts));
 
     for (vtkIdType i = 0; i < npts; ++i)
     {
-      conn->InsertNextValue(static_cast<ValueType>(pts[i]));
+      connAccesor.InsertNext(static_cast<ValueType>(pts[i]));
     }
 
     return cellId;
@@ -1430,12 +1441,14 @@ struct InsertNextCellImpl
   vtkIdType operator()(CellStateT& state, const vtkIdType npts)
   {
     using ValueType = typename CellStateT::ValueType;
+    using AccessorType = typename CellStateT::AccessorType;
     auto* conn = state.GetConnectivity();
     auto* offsets = state.GetOffsets();
+    AccessorType offsetsAccesor(offsets);
 
     const vtkIdType cellId = offsets->GetNumberOfValues() - 1;
 
-    offsets->InsertNextValue(static_cast<ValueType>(conn->GetNumberOfValues() + npts));
+    offsetsAccesor.InsertNext(static_cast<ValueType>(conn->GetNumberOfValues() + npts));
 
     return cellId;
   }
@@ -1450,8 +1463,9 @@ struct UpdateCellCountImpl
     using ValueType = typename CellStateT::ValueType;
 
     auto* offsets = state.GetOffsets();
-    const ValueType cellBegin = offsets->GetValue(offsets->GetMaxId() - 1);
-    offsets->SetValue(offsets->GetMaxId(), static_cast<ValueType>(cellBegin + npts));
+    auto offsetsRange = state.GetOffsetsRange();
+    const ValueType cellBegin = offsetsRange[offsets->GetMaxId() - 1];
+    offsetsRange[offsets->GetMaxId()] = static_cast<ValueType>(cellBegin + npts);
   }
 };
 
@@ -1470,16 +1484,16 @@ struct GetCellAtIdImpl
   void operator()(CellStateT& state, const vtkIdType cellId, vtkIdList* ids)
   {
     using ValueType = typename CellStateT::ValueType;
-
-    const vtkIdType beginOffset = state.GetBeginOffset(cellId);
-    const vtkIdType endOffset = state.GetEndOffset(cellId);
-    const vtkIdType cellSize = endOffset - beginOffset;
-    const auto cellConnectivity = state.GetConnectivity()->GetPointer(beginOffset);
+    auto offsets = state.GetOffsetsRange();
+    const ValueType& beginOffset = offsets[cellId];
+    const ValueType& endOffset = offsets[cellId + 1];
+    const vtkIdType cellSize = static_cast<vtkIdType>(endOffset - beginOffset);
+    const auto cellConnectivity = state.GetConnectivityRange().begin() + beginOffset;
 
     // ValueType differs from vtkIdType, so we have to copy into a temporary buffer:
     ids->SetNumberOfIds(cellSize);
     vtkIdType* idPtr = ids->GetPointer(0);
-    for (ValueType i = 0; i < cellSize; ++i)
+    for (vtkIdType i = 0; i < cellSize; ++i)
     {
       idPtr[i] = static_cast<vtkIdType>(cellConnectivity[i]);
     }
@@ -1490,11 +1504,11 @@ struct GetCellAtIdImpl
     CellStateT& state, const vtkIdType cellId, vtkIdType& cellSize, vtkIdType* cellPoints)
   {
     using ValueType = typename CellStateT::ValueType;
-
-    const vtkIdType beginOffset = state.GetBeginOffset(cellId);
-    const vtkIdType endOffset = state.GetEndOffset(cellId);
-    cellSize = endOffset - beginOffset;
-    const ValueType* cellConnectivity = state.GetConnectivity()->GetPointer(beginOffset);
+    auto offsets = state.GetOffsetsRange();
+    const ValueType& beginOffset = offsets[cellId];
+    const ValueType& endOffset = offsets[cellId + 1];
+    cellSize = static_cast<vtkIdType>(endOffset - beginOffset);
+    const auto cellConnectivity = state.GetConnectivityRange().begin() + beginOffset;
 
     // ValueType differs from vtkIdType, so we have to copy into a temporary buffer:
     for (vtkIdType i = 0; i < cellSize; ++i)
@@ -1524,9 +1538,11 @@ struct GetCellAtIdImpl
     CellStateT& state, const vtkIdType cellId, vtkIdType& cellSize, vtkIdType const*& cellPoints,
     vtkIdList* vtkNotUsed(temp))
   {
-    const vtkIdType beginOffset = state.GetBeginOffset(cellId);
-    const vtkIdType endOffset = state.GetEndOffset(cellId);
-    cellSize = endOffset - beginOffset;
+    using ValueType = typename CellStateT::ValueType;
+    auto offsets = state.GetOffsetsRange();
+    const ValueType& beginOffset = offsets[cellId];
+    const ValueType& endOffset = offsets[cellId + 1];
+    cellSize = static_cast<vtkIdType>(endOffset - beginOffset);
     // This is safe, see CanShareConnPtr helper above.
     cellPoints = reinterpret_cast<vtkIdType*>(state.GetConnectivity()->GetPointer(beginOffset));
   }
@@ -1537,11 +1553,11 @@ struct GetCellAtIdImpl
     vtkIdList* temp)
   {
     using ValueType = typename CellStateT::ValueType;
-
-    const vtkIdType beginOffset = state.GetBeginOffset(cellId);
-    const vtkIdType endOffset = state.GetEndOffset(cellId);
-    cellSize = endOffset - beginOffset;
-    const ValueType* cellConnectivity = state.GetConnectivity()->GetPointer(beginOffset);
+    auto offsets = state.GetOffsetsRange();
+    const ValueType& beginOffset = offsets[cellId];
+    const ValueType& endOffset = offsets[cellId + 1];
+    cellSize = static_cast<vtkIdType>(endOffset - beginOffset);
+    const auto cellConnectivity = state.GetConnectivityRange().begin() + beginOffset;
 
     // ValueType differs from vtkIdType, so we have to copy into a temporary buffer:
     temp->SetNumberOfIds(cellSize);
@@ -1551,7 +1567,7 @@ struct GetCellAtIdImpl
       tempPtr[i] = static_cast<vtkIdType>(cellConnectivity[i]);
     }
 
-    cellPoints = temp->GetPointer(0);
+    cellPoints = tempPtr;
   }
 };
 
@@ -1561,7 +1577,7 @@ struct CellPointAtIdImpl
   vtkIdType operator()(CellStateT& cells, vtkIdType cellId, vtkIdType cellPointIndex) const
   {
     return static_cast<vtkIdType>(
-      cells.GetConnectivity()->GetValue(cells.GetBeginOffset(cellId) + cellPointIndex));
+      cells.GetConnectivityRange()[cells.GetBeginOffset(cellId) + cellPointIndex]);
   }
 };
 
@@ -1570,9 +1586,13 @@ struct ResetImpl
   template <typename CellStateT>
   void operator()(CellStateT& state)
   {
+    using ValueType = typename CellStateT::ValueType;
+    using AccessorType = typename CellStateT::AccessorType;
     state.GetOffsets()->Reset();
     state.GetConnectivity()->Reset();
-    state.GetOffsets()->InsertNextValue(0);
+    AccessorType accessor(state.GetOffsets());
+    ValueType firstOffset = 0;
+    accessor.InsertNext(firstOffset);
   }
 };
 
@@ -1664,12 +1684,14 @@ inline void vtkCellArray::InsertCellPoint(vtkIdType id)
   if (this->Storage.Is64Bit())
   {
     using ValueType = typename ArrayType64::ValueType;
-    this->Storage.GetArrays64().Connectivity->InsertNextValue(static_cast<ValueType>(id));
+    vtkDataArrayAccessor<ArrayType64> accessor(this->Storage.GetArrays64().Connectivity);
+    accessor.InsertNext(static_cast<ValueType>(id));
   }
   else
   {
     using ValueType = typename ArrayType32::ValueType;
-    this->Storage.GetArrays32().Connectivity->InsertNextValue(static_cast<ValueType>(id));
+    vtkDataArrayAccessor<ArrayType32> accessor(this->Storage.GetArrays32().Connectivity);
+    accessor.InsertNext(static_cast<ValueType>(id));
   }
 }
 

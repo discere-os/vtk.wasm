@@ -109,28 +109,26 @@ struct AppendCellArray
     std::vector<vtkIdType>& globalIndices, vtkIdType pointOffset)
   {
     using ValueType = typename CellStateT::ValueType;
-    auto inputOffsets = state.GetOffsets();
-    auto inputConnectivity = state.GetConnectivity();
-    auto numberOfCells = inputOffsets->GetNumberOfValues() - 1;
-    auto numberOfConnectivityIds = inputConnectivity->GetNumberOfValues();
+    auto inputOffsets = state.GetOffsetsRange();
+    auto inputConnectivity = state.GetConnectivityRange();
+    auto numberOfCells = inputOffsets.size() - 1;
+    auto numberOfConnectivityIds = inputConnectivity.size();
 
     // Copy the offsets and transform them using the cellConnectivityOffset
-    std::transform(inputOffsets->GetPointer(0), inputOffsets->GetPointer(numberOfCells),
+    std::transform(inputOffsets.begin(), inputOffsets.begin() + numberOfCells,
       outputOffsets->GetPointer(cellOffset),
       [&](ValueType offset) { return static_cast<ValueType>(offset + cellConnectivityOffset); });
     if (!globalIndices.empty())
     {
       // Copy the connectivity and transform them using the pointOffset and globalIndices
-      std::transform(inputConnectivity->GetPointer(0),
-        inputConnectivity->GetPointer(numberOfConnectivityIds),
+      std::transform(inputConnectivity.begin(), inputConnectivity.begin() + numberOfConnectivityIds,
         outputConnectivity->GetPointer(cellConnectivityOffset),
         [&](ValueType ptId) { return static_cast<vtkIdType>(globalIndices[ptId + pointOffset]); });
     }
     else
     {
       // Copy the connectivity and transform them using the pointOffset
-      std::transform(inputConnectivity->GetPointer(0),
-        inputConnectivity->GetPointer(numberOfConnectivityIds),
+      std::transform(inputConnectivity.begin(), inputConnectivity.begin() + numberOfConnectivityIds,
         outputConnectivity->GetPointer(cellConnectivityOffset),
         [&](ValueType ptId) { return static_cast<vtkIdType>(ptId + pointOffset); });
     }

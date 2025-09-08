@@ -292,12 +292,10 @@ struct SurfaceNets
     void operator()(CellStateT& state, unsigned char sqCase, vtkIdType* pIds, vtkIdType& lineId)
     {
       using ValueType = typename CellStateT::ValueType;
-      auto* offsets = state.GetOffsets();
-      auto* conn = state.GetConnectivity();
 
-      auto offsetRange = vtk::DataArrayValueRange<1>(offsets);
+      auto offsetRange = state.GetOffsetsRange();
       auto offsetIter = offsetRange.begin() + lineId;
-      auto connRange = vtk::DataArrayValueRange<1>(conn);
+      auto connRange = state.GetConnectivityRange();
       auto connIter = connRange.begin() + (lineId * 2);
 
       if (SurfaceNets::GenerateXLine(sqCase))
@@ -324,8 +322,7 @@ struct SurfaceNets
     void operator()(CellStateT& state, vtkIdType numLines)
     {
       using ValueType = typename CellStateT::ValueType;
-      auto* offsets = state.GetOffsets();
-      auto offsetRange = vtk::DataArrayValueRange<1>(offsets);
+      auto offsetRange = state.GetOffsetsRange();
       auto offsetIter = offsetRange.begin() + numLines;
       *offsetIter = static_cast<ValueType>(2 * numLines);
     }
@@ -340,12 +337,9 @@ struct SurfaceNets
       // The point on which the stencil operates
       vtkIdType pId = pIds[1];
 
-      auto* offsets = state.GetOffsets();
-      auto* conn = state.GetConnectivity();
-
-      auto offsetRange = vtk::DataArrayValueRange<1>(offsets);
+      auto offsetRange = state.GetOffsetsRange();
       auto offsetIter = offsetRange.begin() + pId;
-      auto connRange = vtk::DataArrayValueRange<1>(conn);
+      auto connRange = state.GetConnectivityRange();
       auto connIter = connRange.begin() + sOffset;
 
       // Create the stencil. Note that for stencils with just one connection
@@ -399,8 +393,7 @@ struct SurfaceNets
     void operator()(CellStateT& state, vtkIdType numPts, vtkIdType numSEdges)
     {
       using ValueType = typename CellStateT::ValueType;
-      auto* offsets = state.GetOffsets();
-      auto offsetRange = vtk::DataArrayValueRange<1>(offsets);
+      auto offsetRange = state.GetOffsetsRange();
       auto offsetIter = offsetRange.begin() + numPts;
       *offsetIter = static_cast<ValueType>(numSEdges);
     }

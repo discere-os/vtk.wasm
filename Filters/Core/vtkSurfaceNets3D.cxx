@@ -790,12 +790,10 @@ struct SurfaceNets
       struct SurfaceNets* snet, TriadType triad, vtkIdType* pIds, vtkIdType& quadId)
     {
       using ValueType = typename CellStateT::ValueType;
-      auto* offsets = state.GetOffsets();
-      auto* conn = state.GetConnectivity();
 
-      auto offsetRange = vtk::DataArrayValueRange<1>(offsets);
+      auto offsetRange = state.GetOffsetsRange();
       auto offsetIter = offsetRange.begin() + quadId;
-      auto connRange = vtk::DataArrayValueRange<1>(conn);
+      auto connRange = state.GetConnectivityRange();
       auto connIter = connRange.begin() + (quadId * 4);
 
       // Prepare to write scalar data. s0 is the triad origin.
@@ -849,8 +847,7 @@ struct SurfaceNets
     void operator()(CellStateT& state, vtkIdType numQuads)
     {
       using ValueType = typename CellStateT::ValueType;
-      auto* offsets = state.GetOffsets();
-      auto offsetRange = vtk::DataArrayValueRange<1>(offsets);
+      auto offsetRange = state.GetOffsetsRange();
       auto offsetIter = offsetRange.begin() + numQuads;
       *offsetIter = static_cast<ValueType>(4 * numQuads);
     }
@@ -866,12 +863,9 @@ struct SurfaceNets
       // The point on which the stencil operates
       vtkIdType pId = pIds[4];
 
-      auto* offsets = state.GetOffsets();
-      auto* conn = state.GetConnectivity();
-
-      auto offsetRange = vtk::DataArrayValueRange<1>(offsets);
+      auto offsetRange = state.GetOffsetsRange();
       auto offsetIter = offsetRange.begin() + pId;
-      auto connRange = vtk::DataArrayValueRange<1>(conn);
+      auto connRange = state.GetConnectivityRange();
       auto connIter = connRange.begin() + sOffset;
 
       // Create the stencil. Note that for stencils with just one connection
@@ -937,8 +931,7 @@ struct SurfaceNets
     void operator()(CellStateT& state, vtkIdType numPts, vtkIdType numSEdges)
     {
       using ValueType = typename CellStateT::ValueType;
-      auto* offsets = state.GetOffsets();
-      auto offsetRange = vtk::DataArrayValueRange<1>(offsets);
+      auto offsetRange = state.GetOffsetsRange();
       auto offsetIter = offsetRange.begin() + numPts;
       *offsetIter = static_cast<ValueType>(numSEdges);
     }
@@ -1837,12 +1830,10 @@ struct ConvertToTrisImpl
   void operator()(CellStateT& state, vtkIdType cellId, vtkIdType* ptIds)
   {
     using ValueType = typename CellStateT::ValueType;
-    auto* offsets = state.GetOffsets();
-    auto* conn = state.GetConnectivity();
 
-    auto offsetRange = vtk::DataArrayValueRange<1>(offsets);
+    auto offsetRange = state.GetOffsetsRange();
     auto offsetItr = offsetRange.begin() + 2 * cellId;
-    auto connRange = vtk::DataArrayValueRange<1>(conn);
+    auto connRange = state.GetConnectivityRange();
     auto connItr = connRange.begin() + (cellId * 6);
 
     // Add two triangles
@@ -1865,8 +1856,7 @@ struct FinalizeMeshConversionImpl
   void operator()(CellStateT& state, vtkIdType numCells, vtkIdType connSize)
   {
     using ValueType = typename CellStateT::ValueType;
-    auto* offsets = state.GetOffsets();
-    auto offsetRange = vtk::DataArrayValueRange<1>(offsets);
+    auto offsetRange = state.GetOffsetsRange();
     auto offsetIter = offsetRange.begin() + numCells;
     *offsetIter = static_cast<ValueType>(connSize);
   }
@@ -2073,12 +2063,10 @@ struct CopyCellsImpl
   void operator()(CellStateT& state, vtkIdType cellId, int cellSize, const vtkIdType* pts)
   {
     using ValueType = typename CellStateT::ValueType;
-    auto* offsets = state.GetOffsets();
-    auto* conn = state.GetConnectivity();
 
-    auto offsetRange = vtk::DataArrayValueRange<1>(offsets);
+    auto offsetRange = state.GetOffsetsRange();
     auto offsetIter = offsetRange.begin() + cellId;
-    auto connRange = vtk::DataArrayValueRange<1>(conn);
+    auto connRange = state.GetConnectivityRange();
     auto connIter = connRange.begin() + (cellId * cellSize);
 
     *offsetIter = static_cast<ValueType>(cellSize * cellId);
@@ -2097,8 +2085,7 @@ struct FinalizeCopyCellsImpl
   void operator()(CellStateT& state, vtkIdType numCells, int cellSize)
   {
     using ValueType = typename CellStateT::ValueType;
-    auto* offsets = state.GetOffsets();
-    auto offsetRange = vtk::DataArrayValueRange<1>(offsets);
+    auto offsetRange = state.GetOffsetsRange();
     auto offsetIter = offsetRange.begin() + numCells;
     *offsetIter = static_cast<ValueType>(cellSize * numCells);
   }

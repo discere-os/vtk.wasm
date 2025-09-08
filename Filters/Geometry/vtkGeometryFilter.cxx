@@ -665,8 +665,8 @@ public:
   vtkIdType GetNumberOfCells() { return static_cast<vtkIdType>(this->OrigCellIds.size()); }
   vtkIdType GetNumberOfConnEntries() { return static_cast<vtkIdType>(this->Cells.size()); }
 
-  template <typename TGivenIds, typename TCellIdType>
-  void InsertNextCell(TGivenIds npts, const TGivenIds* pts, TCellIdType cellId)
+  template <typename T1, typename TConnectivityIter, typename TCellIdType>
+  void InsertNextCell(T1 npts, const TConnectivityIter pts, TCellIdType cellId)
   {
     // Only insert the face cell if it's not excluded
     if (this->ExcFaces && this->ExcFaces->MatchesCell(npts, pts))
@@ -675,7 +675,7 @@ public:
     }
     else if (this->PointGhost)
     {
-      for (TGivenIds i = 0; i < npts; ++i)
+      for (T1 i = 0; i < npts; ++i)
       {
         if (this->PointGhost[pts[i]] & MASKED_POINT_VALUE)
         {
@@ -688,14 +688,14 @@ public:
     this->Cells.emplace_back(npts);
     if (!this->PointMap)
     {
-      for (TGivenIds i = 0; i < npts; ++i)
+      for (T1 i = 0; i < npts; ++i)
       {
         this->Cells.emplace_back(static_cast<TInputIdType>(pts[i]));
       }
     }
     else
     {
-      for (TGivenIds i = 0; i < npts; ++i)
+      for (T1 i = 0; i < npts; ++i)
       {
         this->Cells.emplace_back(static_cast<TInputIdType>(pts[i]));
         this->PointMap[pts[i]] = 1;
@@ -777,7 +777,7 @@ public:
     {
       if (!currentFace->IsGhost)
       {
-        polys->template InsertNextCell<TInputIdType>(
+        polys->template InsertNextCell<TInputIdType, TInputIdType*>(
           currentFace->NumberOfPoints, currentFace->PointIds, currentFace->OriginalCellId);
       }
     }
@@ -1035,9 +1035,9 @@ inline void InsertAFace(FaceForwardList<TInputIdType>& faceList, const vtkIdType
 // Given a cell and a bunch of supporting objects (to support computing and
 // minimize allocation/deallocation), extract boundary features from the cell.
 // This method works with unstructured grids.
-template <typename TInputIdType, typename TCellArrayValueType>
+template <typename TInputIdType, typename TOffsetsValueType, typename TConnectivityIter>
 void ExtractCellGeometry(vtkUnstructuredGrid* input, vtkIdType cellId, int cellType,
-  TCellArrayValueType npts, const TCellArrayValueType* pts, int faceId,
+  TOffsetsValueType npts, const TConnectivityIter pts, int faceId,
   LocalDataType<TInputIdType>* localData, const bool& isGhost)
 {
   using Triangle = StaticFace<3, TInputIdType>;
@@ -1384,8 +1384,8 @@ struct ExtractUG : public ExtractCellBoundaries<TInputIdType>
       auto& polys = localData.Polys;
 
       using ValueType = typename CellStateT::ValueType;
-      const ValueType* connectivityPtr = state.GetConnectivity()->GetPointer(0);
-      const ValueType* offsetsPtr = state.GetOffsets()->GetPointer(0);
+      const auto connectivityPtr = state.GetConnectivityRange().begin();
+      const auto offsets = state.GetOffsetsRange();
       const unsigned char* cellTypes = This->Grid->GetCellTypesArray()->GetPointer(0);
 
       vtkIdType localFaceId;
@@ -1443,8 +1443,8 @@ struct ExtractUG : public ExtractCellBoundaries<TInputIdType>
           if (!This->CellVis || This->CellVis[cellId])
           {
             // get cell points by just accessing the connectivity/offsets array
-            const ValueType npts = offsetsPtr[cellId + 1] - offsetsPtr[cellId];
-            const ValueType* pts = connectivityPtr + offsetsPtr[cellId];
+            const ValueType npts = offsets[cellId + 1] - offsets[cellId];
+            const auto pts = connectivityPtr + offsets[cellId];
             ExtractCellGeometry(This->Grid, cellId, type, npts, pts, faceId, &localData, isGhost);
           } // if cell visible
         }   // for all cells in this hash
@@ -1641,7 +1641,7 @@ struct ExtractStructured : public ExtractCellBoundaries<TInputIdType>
       if (!this->ForceSimpleVisibilityCheck || this->Input->IsCellVisible(cellId))
       {
         const auto face = this->GetFace(ijk, this->MinFace, FaceMode::WHOLE_FACE);
-        polys.template InsertNextCell<TInputIdType>(4, face.data(), cellId);
+        polys.template InsertNextCell<TInputIdType, decltype(face.data())>(4, face.data(), cellId);
       }
     }
   }
@@ -1713,7 +1713,8 @@ struct ExtractStructured : public ExtractCellBoundaries<TInputIdType>
           const auto face = this->GetFace(ijk, minFace, FaceMode::SHRINKING_FACES);
           cellId =
             static_cast<TInputIdType>(vtkStructuredData::ComputeCellIdForExtent(extent, ijk));
-          polys.template InsertNextCell<TInputIdType>(4, face.data(), cellId);
+          polys.template InsertNextCell<TInputIdType, decltype(face.data())>(
+            4, face.data(), cellId);
           if (this->FastMode)
           {
             // in fast mode, we immediately start iterating from the other
@@ -1729,7 +1730,8 @@ struct ExtractStructured : public ExtractCellBoundaries<TInputIdType>
               if (this->Input->IsCellVisible(reverseCellId))
               {
                 const auto face2 = this->GetFace(ijk, /*minFace=*/false, FaceMode::SHRINKING_FACES);
-                polys.template InsertNextCell<TInputIdType>(4, face2.data(), reverseCellId);
+                polys.template InsertNextCell<TInputIdType, decltype(face2.data())>(
+                  4, face2.data(), reverseCellId);
                 break;
               }
             }
@@ -1745,7 +1747,7 @@ struct ExtractStructured : public ExtractCellBoundaries<TInputIdType>
         cellId = static_cast<TInputIdType>(vtkStructuredData::ComputeCellIdForExtent(extent, ijk));
         ijk[axis] = extent[axis2 + 1] - 1;
         const auto face = this->GetFace(ijk, /*minFace=*/false, FaceMode::SHRINKING_FACES);
-        polys.template InsertNextCell<TInputIdType>(4, face.data(), cellId);
+        polys.template InsertNextCell<TInputIdType, decltype(face.data())>(4, face.data(), cellId);
       }
     }
   }

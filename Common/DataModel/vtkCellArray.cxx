@@ -44,7 +44,7 @@ struct LocationToCellIdFunctor
   {
     using ValueType = typename CellStateT::ValueType;
 
-    const auto offsets = vtk::DataArrayValueRange<1>(cells.GetOffsets());
+    const auto offsets = cells.GetOffsetsRange();
 
     // Use a binary-search to find the location:
     auto it = this->BinarySearchOffset(
@@ -105,7 +105,7 @@ struct CellIdToLocationFunctor
   {
     // Adding the cellId to the offset of that cell id gives us the cell
     // location in the old-style vtkCellArray connectivity array.
-    return static_cast<vtkIdType>(cells.GetOffsets()->GetValue(cellId)) + cellId;
+    return static_cast<vtkIdType>(cells.GetOffsetsRange()[cellId]) + cellId;
   }
 };
 
@@ -151,9 +151,13 @@ struct InitializeImpl
   template <typename CellStateT>
   void operator()(CellStateT& cells) const
   {
+    using ValueType = typename CellStateT::ValueType;
+    using AccessorType = typename CellStateT::AccessorType;
     cells.GetConnectivity()->Initialize();
     cells.GetOffsets()->Initialize();
-    cells.GetOffsets()->InsertNextValue(0);
+    AccessorType accessor(cells.GetOffsets());
+    ValueType firstOffset = 0;
+    accessor.InsertNext(firstOffset);
   }
 };
 
@@ -182,7 +186,7 @@ struct IsValidImpl
       return false;
     }
 
-    auto offsets = vtk::DataArrayValueRange<1>(offsetArray);
+    auto offsets = state.GetOffsetsRange();
 
     // Offsets must have at least one value, and the first value must be zero
     if (offsets.size() == 0 || *offsets.cbegin() != 0)
@@ -199,7 +203,7 @@ struct IsValidImpl
     }
 
     // The last value in offsets must be the size of the connectivity array.
-    if (connArray->GetNumberOfValues() != *(offsets.cend() - 1))
+    if (connArray->GetNumberOfValues() != static_cast<vtkIdType>(*(offsets.cend() - 1)))
     {
       return false;
     }
@@ -214,23 +218,22 @@ struct CanConvert
   template <typename CellStateT>
   bool operator()(CellStateT& state) const
   {
-    using ArrayType = typename CellStateT::ArrayType;
     using ValueType = typename CellStateT::ValueType;
 
     // offsets are sorted, so just check the last value, but we have to compute
     // the full range of the connectivity array.
-    auto* off = state.GetOffsets();
-    if (off->GetNumberOfValues() > 0 && !this->CheckValue(off->GetValue(off->GetMaxId())))
+    auto offsets = state.GetOffsetsRange();
+    if (offsets.size() > 0 && !this->CheckValue(ValueType(*(offsets.end() - 1))))
     {
       return false;
     }
 
-    std::array<ValueType, 2> connRange;
-    auto* mutConn = const_cast<ArrayType*>(state.GetConnectivity());
-    if (mutConn->GetNumberOfValues() > 0)
+    auto conn = state.GetConnectivityRange();
+    if (conn.size() > 0)
     {
-      mutConn->GetValueRange(connRange.data(), 0);
-      if (!this->CheckValue(connRange[0]) || !this->CheckValue(connRange[1]))
+      auto [minIt, maxIt] = std::minmax_element(conn.begin(), conn.end());
+      std::array<ValueType, 2> connRange = { *minIt, *maxIt };
+      if (!this->CheckValue(ValueType(connRange[0])) || !this->CheckValue(ValueType(connRange[1])))
       {
         return false;
       }
@@ -251,8 +254,8 @@ struct ExtractAndInitialize
   template <typename CellStateT, typename TargetArrayT>
   bool operator()(CellStateT& state, TargetArrayT* offsets, TargetArrayT* conn) const
   {
-    return (
-      this->Process(state.GetOffsets(), offsets) && this->Process(state.GetConnectivity(), conn));
+    return this->Process(state.GetOffsets(), offsets) &&
+      this->Process(state.GetConnectivity(), conn);
   }
 
   template <typename SourceArrayT, typename TargetArrayT>
@@ -280,7 +283,6 @@ struct IsHomogeneousImpl
   vtkIdType operator()(CellArraysT& state) const
   {
     using ValueType = typename CellArraysT::ValueType;
-    auto* offsets = state.GetOffsets();
 
     const vtkIdType numCells = state.GetNumberOfCells();
     if (numCells == 0)
@@ -292,7 +294,7 @@ struct IsHomogeneousImpl
     const vtkIdType firstCellSize = state.GetCellSize(0);
 
     // Verify the rest:
-    auto offsetRange = vtk::DataArrayValueRange<1>(offsets);
+    auto offsetRange = state.GetOffsetsRange();
     auto it = std::adjacent_find(offsetRange.begin() + 1, offsetRange.end(),
       [&](const ValueType a, const ValueType b) -> bool { return (b - a != firstCellSize); });
 
@@ -310,11 +312,15 @@ struct AllocateExactImpl
   template <typename CellStateT>
   bool operator()(CellStateT& cells, vtkIdType numCells, vtkIdType connectivitySize) const
   {
+    using ValueType = typename CellStateT::ValueType;
+    using AccessorType = typename CellStateT::AccessorType;
     const bool result = (cells.GetOffsets()->Allocate(numCells + 1) &&
       cells.GetConnectivity()->Allocate(connectivitySize));
     if (result)
     {
-      cells.GetOffsets()->InsertNextValue(0);
+      AccessorType accessor(cells.GetOffsets());
+      ValueType firstOffset = 0;
+      accessor.InsertNext(firstOffset);
     }
 
     return result;
@@ -423,8 +429,8 @@ struct ReplaceCellPointAtIdImpl
   {
     using ValueType = typename CellStateT::ValueType;
 
-    return cells.GetConnectivity()->SetValue(
-      cells.GetBeginOffset(cellId) + cellPointIndex, static_cast<ValueType>(newPointId));
+    cells.GetConnectivityRange()[cells.GetBeginOffset(cellId) + cellPointIndex] =
+      static_cast<ValueType>(newPointId);
   }
 };
 
@@ -453,6 +459,9 @@ struct AppendLegacyFormatImpl
     CellStateT& cells, const vtkIdType* data, const vtkIdType len, const vtkIdType ptOffset) const
   {
     using ValueType = typename CellStateT::ValueType;
+    using AccessorType = typename CellStateT::AccessorType;
+    AccessorType offsetsAccessor(cells.GetOffsets());
+    AccessorType connAccessor(cells.GetConnectivity());
 
     ValueType offset = static_cast<ValueType>(cells.GetConnectivity()->GetNumberOfValues());
 
@@ -461,10 +470,10 @@ struct AppendLegacyFormatImpl
     {
       vtkIdType numPts = *data++;
       offset += static_cast<ValueType>(numPts);
-      cells.GetOffsets()->InsertNextValue(offset);
+      offsetsAccessor.InsertNext(static_cast<ValueType>(offset));
       while (numPts-- > 0)
       {
-        cells.GetConnectivity()->InsertNextValue(static_cast<ValueType>(*data++ + ptOffset));
+        connAccessor.InsertNext(static_cast<ValueType>(*data++ + ptOffset));
       }
     }
   }
@@ -507,7 +516,10 @@ struct AppendImpl
 
     // This extends the allocation of dst to ensure we have enough space
     // allocated:
-    dstArray->InsertValue(dstEnd - 1, 0);
+    {
+      vtkDataArrayAccessor<DstArrayT> dstAccessor(dstArray);
+      dstAccessor.Insert(dstEnd - 1, static_cast<DstValueType>(0));
+    }
 
     const auto srcRange = vtk::DataArrayValueRange<1>(srcArray, skipFirst ? 1 : 0);
     auto dstRange = vtk::DataArrayValueRange<1>(dstArray, dstBegin, dstEnd);
@@ -711,6 +723,7 @@ void vtkCellArray::ShallowCopy(vtkAbstractCellArray* ca)
   if (!other)
   {
     vtkErrorMacro("Cannot shallow copy from a non-vtkCellArray.");
+    return;
   }
   if (other == this)
   {

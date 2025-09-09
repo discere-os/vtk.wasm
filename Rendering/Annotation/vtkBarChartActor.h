@@ -135,10 +135,37 @@ public:
 
   ///@{
   /**
-   * Specify the title of the y-axis.
+   * Enable/Disable the display the X axis.
+   */
+  vtkSetMacro(XAxisVisibility, vtkTypeBool);
+  vtkGetMacro(XAxisVisibility, vtkTypeBool);
+  vtkBooleanMacro(XAxisVisibility, vtkTypeBool);
+  ///@}
+
+  ///@{
+  /**
+   * Specify the title of the Y axis.
    */
   vtkSetStringMacro(YTitle);
   vtkGetStringMacro(YTitle);
+  ///@}
+
+  /**
+   * Get the Y axis.
+   *
+   * Some Y axis properties (Property, LabelTextProperty, Title, Range,
+   * PositionCoordinate and Position2Coordinate) will always be overridden by
+   * vtkBarChartActor.
+   */
+  vtkGetMacro(YAxis, vtkAxisActor2D*);
+
+  ///@{
+  /**
+   * Enable/Disable the display the Y axis.
+   */
+  vtkSetMacro(YAxisVisibility, vtkTypeBool);
+  vtkGetMacro(YAxisVisibility, vtkTypeBool);
+  vtkBooleanMacro(YAxisVisibility, vtkTypeBool);
   ///@}
 
   ///@{
@@ -216,9 +243,11 @@ private:
   vtkPolyData* PlotData; // The actual bars plus the x-axis
   vtkPolyDataMapper2D* PlotMapper;
   vtkActor2D* PlotActor;
+  vtkTypeBool XAxisVisibility;
 
   vtkAxisActor2D* YAxis; // The y-axis
   char* YTitle;
+  vtkTypeBool YAxisVisibility;
 
   vtkTimeStamp BuildTime;
 

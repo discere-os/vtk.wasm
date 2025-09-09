@@ -60,19 +60,32 @@ vtkTypeBool vtkObject::GetGlobalWarningDisplay()
 // Note that InvokeEvent may indirectly recursively call InvokeEvent or mutate
 // the mapping. The `ListModified` mechanism supports this.
 //
+
+struct vtkPriority
+{
+  float Value;
+  bool Pinned;
+};
+
 struct vtkObserverKey
 {
-  float Priority;
+  vtkPriority Priority;
   unsigned long Tag;
 };
 
 bool operator<(const vtkObserverKey& lhs, const vtkObserverKey& rhs)
 {
-  if (lhs.Priority == rhs.Priority)
+  if (lhs.Priority.Value != rhs.Priority.Value)
   {
-    return lhs.Tag < rhs.Tag; // Earlier tags go first
+    return lhs.Priority.Value > rhs.Priority.Value; // Higher priorities go first.
   }
-  return lhs.Priority > rhs.Priority; // Higher priorities go first
+
+  if (lhs.Priority.Pinned != rhs.Priority.Pinned)
+  {
+    return rhs.Priority.Pinned; // Pinned priorities go last.
+  }
+
+  return lhs.Tag < rhs.Tag; // Otherwise go in tag order.
 }
 
 struct vtkObserver
@@ -158,7 +171,7 @@ protected:
   std::map<vtkObserverKey, vtkObserver> Observers;
 
   // For fast RemoveObserver, GetCommand.
-  std::unordered_map<unsigned long, float> Priorities;
+  std::unordered_map<unsigned long, vtkPriority> Priorities;
 };
 
 // ------------------------------------vtkObject----------------------
@@ -304,9 +317,33 @@ vtkSubjectHelper::~vtkSubjectHelper()
 unsigned long vtkSubjectHelper::AddObserver(unsigned long event, vtkCommand* cmd, float p)
 {
   const unsigned long tag = this->NextTag++;
-  this->Observers.emplace_hint(
-    this->Observers.end(), vtkObserverKey{ p, tag }, vtkObserver{ cmd, event });
-  this->Priorities.emplace(tag, p);
+
+  // TODO: If there is no observer with this priority, add with priority {p, true}
+  //       If there is, add one with priority {p, false}
+
+  auto it = this->Observers.lower_bound(vtkObserverKey{ p, true, 0 });
+
+  vtkPriority priority{};
+
+  if (it == this->Observers.end())
+  {
+    // The whole thing is empty. Pin it.
+    priority = { p, true };
+  }
+  else if (it->first.Priority.Value == p)
+  {
+    // This is not first observer with this priority. Do not pin it.
+    // Place it just before the pinned observer (*it).
+    priority = { p, false };
+  }
+  else
+  {
+    // This is the first observer with this priority. Pin it.
+    priority = { p, true };
+  }
+
+  this->Observers.emplace_hint(it, vtkObserverKey{ priority, tag }, vtkObserver{ cmd, event });
+  this->Priorities.emplace(tag, priority);
   this->ListModified.assign(this->ListModified.size(), true);
   return tag;
 }
@@ -314,21 +351,35 @@ unsigned long vtkSubjectHelper::AddObserver(unsigned long event, vtkCommand* cmd
 //------------------------------------------------------------------------------
 void vtkSubjectHelper::RemoveObserver(unsigned long tag)
 {
-  const auto it_p = this->Priorities.find(tag);
-  if (it_p == this->Priorities.end())
-  {
+  const auto it_p = Priorities.find(tag);
+  if (it_p == Priorities.end())
     return;
-  }
-  const auto p = it_p->second;
-  this->Priorities.erase(it_p);
 
-  const auto it = this->Observers.find(vtkObserverKey{ p, tag });
-  if (it == this->Observers.end())
-  {
+  const auto p = it_p->second;
+  Priorities.erase(it_p);
+
+  const auto it = Observers.find(vtkObserverKey{ p, tag });
+  if (it == Observers.end())
     return;
+
+  const auto k = it->first;
+  Observers.erase(it);
+  ListModified.assign(this->ListModified.size(), true);
+
+  if (k.Priority.Pinned)
+  {
+    const auto it_n = Observers.lower_bound(k);
+    if (it_n == Observers.end())
+      return;
+
+    if (it_n->first.Priority.Value == p.Value)
+    {
+      auto key = it_n->first;
+      key.Priority.Pinned = true;
+      Observers.emplace_hint(it_n, key, std::move(it_n->second));
+      Observers.erase(it_n);
+    }
   }
-  this->Observers.erase(it);
-  this->ListModified.assign(this->ListModified.size(), true);
 }
 
 //------------------------------------------------------------------------------
@@ -362,11 +413,14 @@ void vtkSubjectHelper::RemoveObservers(unsigned long event, vtkCommand* cmd)
 {
   bool modified = false;
 
+  std::set<float> modified_priorities;
+
   for (auto it = this->Observers.begin(); it != this->Observers.end();)
   {
     auto& [key, obs] = *it;
     if (obs.Event == event && obs.Command == cmd)
     {
+      modified_priorities.emplace(key.Priority.Value);
       this->Priorities.erase(this->Priorities.find(key.Tag));
       it = this->Observers.erase(it);
       modified = true;
@@ -374,6 +428,21 @@ void vtkSubjectHelper::RemoveObservers(unsigned long event, vtkCommand* cmd)
     else
     {
       ++it;
+    }
+  }
+
+  for (const auto value : modified_priorities)
+  {
+    auto it = this->Observers.lower_bound(vtkObserverKey{ vtkPriority{ value, true } });
+    if (it == Observers.end())
+      continue;
+
+    if (!it->first.Priority.Pinned)
+    {
+      auto key = it->first;
+      key.Priority.Pinned = true;
+      Observers.emplace_hint(it, key, std::move(it->second));
+      Observers.erase(it);
     }
   }
 
@@ -624,7 +693,8 @@ void vtkSubjectHelper::PrintSelf(ostream& os, vtkIndent indent)
       os << inner << "Event: " << obs.Event << "\n";
       os << inner << "EventName: " << vtkCommand::GetStringFromEventId(obs.Event) << "\n";
       os << inner << "Command: " << obs.Command << "\n";
-      os << inner << "Priority: " << key.Priority << "\n";
+      os << inner << "Priority: " << key.Priority.Value //
+         << (key.Priority.Pinned ? " (pinned)" : "") << "\n";
       os << inner << "Tag: " << key.Tag << "\n";
     }
   }

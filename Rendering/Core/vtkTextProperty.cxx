@@ -29,6 +29,8 @@ vtkTextProperty::vtkTextProperty()
 
   this->FontFamilyAsString = nullptr;
   this->FontFile = nullptr;
+  this->FontMemoryData = nullptr;
+  this->FontMemorySize = 0;
   this->SetFontFamilyAsString("Arial");
   this->FontSize = 12;
 
@@ -54,6 +56,7 @@ vtkTextProperty::~vtkTextProperty()
 {
   this->SetFontFamilyAsString(nullptr);
   this->SetFontFile(nullptr);
+  this->SetFontMemoryData(nullptr);
 }
 
 //------------------------------------------------------------------------------
@@ -77,6 +80,8 @@ void vtkTextProperty::ShallowCopy(vtkTextProperty* tprop)
   this->SetFontFamilyAsString(tprop->GetFontFamilyAsString());
   this->SetFontFile(tprop->GetFontFile());
   this->SetFontSize(tprop->GetFontSize());
+  this->SetFontMemoryData(tprop->GetFontMemoryData());
+  this->SetFontMemorySize(tprop->GetFontMemorySize());
 
   this->SetBold(tprop->GetBold());
   this->SetItalic(tprop->GetItalic());

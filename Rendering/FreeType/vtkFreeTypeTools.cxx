@@ -585,13 +585,24 @@ void vtkFreeTypeTools::MapTextPropertyToId(vtkTextProperty* tprop, size_t* id)
   }
 
   // The font family is hashed into 16 bits (= 17 bits so far)
-  const char* fontFamily =
-    tprop->GetFontFamily() != VTK_FONT_FILE ? tprop->GetFontFamilyAsString() : tprop->GetFontFile();
+  const char* fontFamily = nullptr;
   size_t fontFamilyLength = 0;
-  if (fontFamily)
+  if (tprop->GetFontFamily() == VTK_FONT_FILE)
   {
+    fontFamily = tprop->GetFontFile();
     fontFamilyLength = strlen(fontFamily);
   }
+  else if (tprop->GetFontFamily() == VTK_FONT_MEMORY)
+  {
+    fontFamily = tprop->GetFontMemoryData();
+    fontFamilyLength = tprop->GetFontMemorySize();
+  }
+  else
+  {
+    fontFamily = tprop->GetFontFamilyAsString();
+    fontFamilyLength = strlen(fontFamily);
+  }
+
   vtkTypeUInt32 hash = vtkFreeTypeTools::HashBuffer(fontFamily, fontFamilyLength);
 
   // Create a "string" of text properties
@@ -935,6 +946,18 @@ bool vtkFreeTypeTools::LookupFace(vtkTextProperty* tprop, FT_Library lib, FT_Fac
 
     vtkDebugWithObjectMacro(tprop,
       << "Error loading font from file '" << tprop->GetFontFile() << "'. Falling back to arial.");
+    family = VTK_ARIAL;
+  }
+  else if (family == VTK_FONT_MEMORY)
+  {
+    vtkDebugWithObjectMacro(tprop, << "Attempting to load font from memory");
+    if (FT_New_Memory_Face(lib, (const FT_Byte*)tprop->GetFontMemoryData(),
+          tprop->GetFontMemorySize(), 0, face) == 0)
+    {
+      return true;
+    }
+
+    vtkDebugWithObjectMacro(tprop, << "Error loading font from memory. Falling back to arial.");
     family = VTK_ARIAL;
   }
 

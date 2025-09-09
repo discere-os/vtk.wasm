@@ -141,6 +141,19 @@ public:
 
   ///@{
   /**
+   * The buffer containing a freetype-readable font
+   * if GetFontFamily() return VTK_FONT_MEMORY. The result is undefined for other
+   * values of GetFontFamily().
+   */
+  vtkSetMacro(FontMemoryData, const char*);
+  vtkGetMacro(FontMemoryData, const char*);
+
+  vtkSetMacro(FontMemorySize, size_t);
+  vtkGetMacro(FontMemorySize, size_t);
+  //@}
+
+  ///@{
+  /**
    * Set/Get the font size (in points).
    */
   vtkSetClampMacro(FontSize, int, 0, VTK_INT_MAX);
@@ -305,6 +318,8 @@ protected:
   int FrameWidth;
   char* FontFamilyAsString;
   char* FontFile;
+  const char* FontMemoryData;
+  size_t FontMemorySize;
   int FontSize;
   vtkTypeBool Bold;
   vtkTypeBool Italic;
@@ -343,6 +358,10 @@ inline const char* vtkTextProperty::GetFontFamilyAsString(int f)
   else if (f == VTK_FONT_FILE)
   {
     return "File";
+  }
+  else if (f == VTK_FONT_MEMORY)
+  {
+    return "Memory";
   }
   return "Unknown";
 }
@@ -384,6 +403,10 @@ inline int vtkTextProperty::GetFontFamilyFromString(const char* f)
   else if (strcmp(f, GetFontFamilyAsString(VTK_FONT_FILE)) == 0)
   {
     return VTK_FONT_FILE;
+  }
+  else if (strcmp(f, GetFontFamilyAsString(VTK_FONT_MEMORY)) == 0)
+  {
+    return VTK_FONT_MEMORY;
   }
   return VTK_UNKNOWN_FONT;
 }

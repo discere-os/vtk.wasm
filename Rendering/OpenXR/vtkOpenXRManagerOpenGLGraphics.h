@@ -11,6 +11,7 @@
 #ifndef vtkOpenXRManagerOpenGLGraphics_h
 #define vtkOpenXRManagerOpenGLGraphics_h
 
+#include "vtkDeprecation.h" // For VTK_DEPRECATED_IN_9_6_0
 #include "vtkOpenXRManagerGraphics.h"
 #include "vtkRenderingOpenXRModule.h" // For export macro
 
@@ -28,6 +29,13 @@ struct XrGraphicsBindingOpenGLWin32KHR;
 typedef XrGraphicsBindingOpenGLWin32KHR XrGraphicsBindingOpenGL;
 #endif
 struct XrSwapchainImageOpenGLKHR;
+
+namespace vtk::detail
+{
+VTK_ABI_NAMESPACE_BEGIN
+class vtkOpenXRManager;
+VTK_ABI_NAMESPACE_END
+}
 
 VTK_ABI_NAMESPACE_BEGIN
 class VTKRENDERINGOPENXR_EXPORT vtkOpenXRManagerOpenGLGraphics : public vtkOpenXRManagerGraphics
@@ -80,6 +88,7 @@ public:
   /**
    * Check OpenGL version supported by the runtime
    */
+  VTK_DEPRECATED_IN_9_6_0("vtkOpenXRManagerOpenGLGraphics::CheckGraphicsRequirements is deprecated")
   bool CheckGraphicsRequirements(XrInstance instance, XrSystemId id) override;
 
   /**
@@ -105,6 +114,11 @@ protected:
   void EnumerateSwapchainImages(XrSwapchain swapchain, SwapchainImagesOpenGL& swapchainImages);
 
   std::shared_ptr<XrGraphicsBindingOpenGL> GraphicsBinding;
+
+  /**
+   * Check OpenGL version supported by the runtime
+   */
+  bool CheckGraphicsRequirements(vtk::detail::vtkOpenXRManager& manager) override;
 
 private:
   vtkOpenXRManagerOpenGLGraphics(const vtkOpenXRManagerOpenGLGraphics&) = delete;

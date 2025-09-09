@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: BSD-3-Clause
 #include "vtkOpenXRManagerOpenGLGraphics.h"
 
+#include "vtkDataArrayValueRange_Generic.h"
 #include "vtkObjectFactory.h"
 #include "vtkOpenGLRenderWindow.h"
 #include "vtkOpenXRManager.h"
@@ -108,7 +109,8 @@ void vtkOpenXRManagerOpenGLGraphics::EnumerateSwapchainImages(
 
   swapchainImages.Images.resize(chainLength, { XR_TYPE_SWAPCHAIN_IMAGE_OPENGL_KHR });
 
-  vtkOpenXRManager::GetInstance().XrCheckOutput(vtkOpenXRManager::ErrorOutput,
+  vtk::detail::vtkOpenXRManager::GetInstance().XrCheckOutput(
+    vtk::detail::vtkOpenXRManager::ErrorOutput,
     xrEnumerateSwapchainImages(swapchain, (uint32_t)swapchainImages.Images.size(), &chainLength,
       reinterpret_cast<XrSwapchainImageBaseHeader*>(swapchainImages.Images.data())),
     "Failed to enumerate swapchain images");
@@ -182,7 +184,15 @@ bool vtkOpenXRManagerOpenGLGraphics::CreateGraphicsBinding(vtkOpenGLRenderWindow
 }
 
 //------------------------------------------------------------------------------
-bool vtkOpenXRManagerOpenGLGraphics::CheckGraphicsRequirements(XrInstance instance, XrSystemId id)
+bool vtkOpenXRManagerOpenGLGraphics::CheckGraphicsRequirements(
+  XrInstance vtkNotUsed(instance), XrSystemId vtkNotUsed(id))
+{
+  return this->CheckGraphicsRequirements(vtk::detail::vtkOpenXRManager::GetInstance());
+}
+
+//------------------------------------------------------------------------------
+bool vtkOpenXRManagerOpenGLGraphics::CheckGraphicsRequirements(
+  vtk::detail::vtkOpenXRManager& manager)
 {
   XrGraphicsRequirementsOpenGLKHR openGLReqs = {
     XR_TYPE_GRAPHICS_REQUIREMENTS_OPENGL_KHR, // .type
@@ -192,10 +202,12 @@ bool vtkOpenXRManagerOpenGLGraphics::CheckGraphicsRequirements(XrInstance instan
   };
 
   xr::GraphicsExtensionDispatchTable extensions;
-  extensions.PopulateDispatchTable(instance);
+  extensions.PopulateDispatchTable(manager.GetXrRuntimeInstance());
 
-  if (!vtkOpenXRManager::GetInstance().XrCheckOutput(vtkOpenXRManager::ErrorOutput,
-        extensions.xrGetOpenGLGraphicsRequirementsKHR(instance, id, &openGLReqs),
+  if (!vtk::detail::vtkOpenXRManager::GetInstance().XrCheckOutput(
+        vtk::detail::vtkOpenXRManager::ErrorOutput,
+        extensions.xrGetOpenGLGraphicsRequirementsKHR(
+          manager.GetXrRuntimeInstance(), manager.GetSystemID(), &openGLReqs),
         "Failed to get OpenGL graphics requirements!"))
   {
     return false;

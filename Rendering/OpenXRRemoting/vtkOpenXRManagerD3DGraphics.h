@@ -23,6 +23,7 @@ struct XrGraphicsBindingD3D11KHR;
 struct XrSwapchainImageD3D11KHR;
 
 VTK_ABI_NAMESPACE_BEGIN
+
 class VTKRENDERINGOPENXRREMOTING_EXPORT vtkOpenXRManagerD3DGraphics
   : public vtkOpenXRManagerGraphics
 {
@@ -75,6 +76,7 @@ public:
    * Verify that the D3D feature levels supported by the runtime match the ones supported by
    * vtkWin32OpenGLDXRenderWindow.
    */
+  VTK_DEPRECATED_IN_9_6_0("vtkOpenXRManagerD3DGraphics::CheckGraphicsRequirements is deprecated")
   bool CheckGraphicsRequirements(XrInstance instance, XrSystemId id) override;
 
   /**
@@ -100,6 +102,12 @@ protected:
   void EnumerateSwapchainImages(XrSwapchain swapchain, SwapchainImagesD3D& swapchainImages);
 
   std::shared_ptr<XrGraphicsBindingD3D11KHR> GraphicsBinding;
+
+  /**
+   * Verify that the D3D feature levels supported by the runtime match the ones supported by
+   * vtkWin32OpenGLDXRenderWindow.
+   */
+  bool CheckGraphicsRequirements(vtk::detail::vtkOpenXRManager& manager) override;
 
 private:
   vtkOpenXRManagerD3DGraphics(const vtkOpenXRManagerD3DGraphics&) = delete;

@@ -138,20 +138,10 @@ static double TestReadWriteRead(
   header->DeepCopy(reader->GetNIFTIHeader());
   header->SetDescrip("VTK Test Data");
   // this information will override the reader's header
-  writer->SetQFac(reader->GetQFac());
   writer->SetTimeDimension(reader->GetTimeDimension());
   writer->SetTimeSpacing(reader->GetTimeSpacing());
   writer->SetRescaleSlope(reader->GetRescaleSlope());
   writer->SetRescaleIntercept(reader->GetRescaleIntercept());
-  writer->SetQFormMatrix(reader->GetQFormMatrix());
-  if (reader->GetSFormMatrix())
-  {
-    writer->SetSFormMatrix(reader->GetSFormMatrix());
-  }
-  else
-  {
-    writer->SetSFormMatrix(reader->GetQFormMatrix());
-  }
   if (planarRGB)
   {
     writer->PlanarRGBOn();
@@ -184,50 +174,24 @@ static double TestReadWriteRead(
   double differr = diffrange[0] * diffrange[0] + diffrange[1] * diffrange[1];
 
   // the matrices should be within tolerance
-  if (writer->GetQFormMatrix())
+  vtkNew<vtkMatrix4x4> m;
+  m->DeepCopy(writer->GetInput()->GetIndexToPhysicalMatrix());
+  m->Invert();
+  vtkMatrix4x4::Multiply4x4(m, reader2->GetOutput()->GetIndexToPhysicalMatrix(), m);
+  double sqdiff = 0.0;
+  for (int i = 0; i < 4; i++)
   {
-    vtkNew<vtkMatrix4x4> m;
-    m->DeepCopy(writer->GetQFormMatrix());
-    m->Invert();
-    vtkMatrix4x4::Multiply4x4(m, reader2->GetQFormMatrix(), m);
-    double sqdiff = 0.0;
-    for (int i = 0; i < 4; i++)
+    for (int j = 0; j < 4; j++)
     {
-      for (int j = 0; j < 4; j++)
-      {
-        double d = (m->GetElement(i, j) - (i == j));
-        sqdiff += d * d;
-      }
-    }
-    if (sqdiff > 1e-10)
-    {
-      cerr << "Mismatched read/write QFormMatrix:\n";
-      m->Print(cerr);
-      differr = 1.0;
+      double d = (m->GetElement(i, j) - (i == j));
+      sqdiff += d * d;
     }
   }
-
-  if (writer->GetSFormMatrix())
+  if (sqdiff > 1e-10)
   {
-    vtkNew<vtkMatrix4x4> m;
-    m->DeepCopy(writer->GetSFormMatrix());
-    m->Invert();
-    vtkMatrix4x4::Multiply4x4(m, reader2->GetSFormMatrix(), m);
-    double sqdiff = 0.0;
-    for (int i = 0; i < 4; i++)
-    {
-      for (int j = 0; j < 4; j++)
-      {
-        double d = (m->GetElement(i, j) - (i == j));
-        sqdiff += d * d;
-      }
-    }
-    if (sqdiff > 1e-10)
-    {
-      cerr << "Mismatched read/write SFormMatrix:\n";
-      m->Print(cerr);
-      differr = 1.0;
-    }
+    cerr << "Mismatched read/write orientation information:\n";
+    m->Print(cerr);
+    differr = 1.0;
   }
 
   return differr;

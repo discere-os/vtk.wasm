@@ -43,33 +43,33 @@ const std::array<vtkDGCell::Shape, vtkDGHex::Dimension + 2> vtkDGHex::SideShapes
 //   ordering does **not** necessarily match VTK's face ordering because the side-array
 //   passed by the IOSS reader is **not** translated into VTK's order.
 const std::array<std::vector<vtkIdType>, 27> vtkDGHex::Sides{ {
-  { 0, 1, 2, 3, 4, 5, 6, 7 }, // hexahedron itself
-  { 0, 1, 5, 4 },             // face 2 (-S normal)
-  { 1, 2, 6, 5 },             // face 1 (+R normal)
-  { 3, 7, 6, 2 },             // face 3 (+S normal)
-  { 0, 4, 7, 3 },             // face 0 (-R normal)
-  { 0, 3, 2, 1 },             // face 4 (-T normal)
-  { 4, 5, 6, 7 },             // face 5 (+T normal)
-  { 0, 1 },                   // edge 0 (-S-T planes, +R dir) 7
-  { 1, 2 },                   // edge 1 (+R-T planes, +S dir) 8
-  { 3, 2 },                   // edge 2 (+S-T planes, +R dir) 9
-  { 0, 3 },                   // edge 3 (-R-T planes, +S dir)10
-  { 0, 4 },                   // edge 8 (-R-S planes, +T dir)11
-  { 1, 5 },                   // edge 9 (+R-S planes, +T dir)12
-  { 3, 7 },                   // edge 10 (+R+S planes, +T dir)13
-  { 2, 6 },                   // edge 11 (-R+S planes, +T dir)14
-  { 4, 5 },                   // edge 4 (-S+T planes, +R dir)15
-  { 5, 6 },                   // edge 5 (+R+T planes, +S dir)16
-  { 7, 6 },                   // edge 6 (+S+T planes, +R dir)17
-  { 4, 7 },                   // edge 7 (-R+T planes, +S dir)18
-  { 0 },                      // vertex 0 19
-  { 1 },                      // vertex 1 20
-  { 2 },                      // vertex 2 21
-  { 3 },                      // vertex 3 22
-  { 4 },                      // vertex 4 23
-  { 5 },                      // vertex 5 24
-  { 6 },                      // vertex 6 25
-  { 7 }                       // vertex 7 26
+  { 0, 1, 2, 3, 4, 5, 6, 7 }, // hexahedron itself -1
+  { 0, 1, 5, 4 },             // face 2 (-S normal) 0
+  { 1, 2, 6, 5 },             // face 1 (+R normal) 1
+  { 3, 7, 6, 2 },             // face 3 (+S normal) 2
+  { 0, 4, 7, 3 },             // face 0 (-R normal) 3
+  { 0, 3, 2, 1 },             // face 4 (-T normal) 4
+  { 4, 5, 6, 7 },             // face 5 (+T normal) 5
+  { 0, 1 },                   // edge 0 (-S-T planes, +R dir)  6
+  { 1, 2 },                   // edge 1 (+R-T planes, +S dir)  7
+  { 3, 2 },                   // edge 2 (+S-T planes, +R dir)  8
+  { 0, 3 },                   // edge 3 (-R-T planes, +S dir)  9
+  { 0, 4 },                   // edge 8 (-R-S planes, +T dir) 10
+  { 1, 5 },                   // edge 9 (+R-S planes, +T dir) 11
+  { 3, 7 },                   // edge 10 (+R+S planes, +T dir)12
+  { 2, 6 },                   // edge 11 (-R+S planes, +T dir)13
+  { 4, 5 },                   // edge 4 (-S+T planes, +R dir) 14
+  { 5, 6 },                   // edge 5 (+R+T planes, +S dir) 15
+  { 7, 6 },                   // edge 6 (+S+T planes, +R dir) 16
+  { 4, 7 },                   // edge 7 (-R+T planes, +S dir) 17
+  { 0 },                      // vertex 0 18
+  { 1 },                      // vertex 1 19
+  { 2 },                      // vertex 2 20
+  { 3 },                      // vertex 3 21
+  { 4 },                      // vertex 4 22
+  { 5 },                      // vertex 5 23
+  { 6 },                      // vertex 6 24
+  { 7 }                       // vertex 7 25
 } };
 
 // This array of arrays takes a side ID (-1 for the element itself, 0
@@ -86,11 +86,42 @@ const std::array<std::vector<vtkIdType>, 27> vtkDGHex::Sides{ {
 // directly look up vtkDGHex::Sides[13] to obtain its endpoint nodes
 // (vertices 3 and 7).
 // Similarly, side 17 is bounded by sides 26 (vertex 7) and 25 (vertex 6).
-const std::array<std::vector<vtkIdType>, 27> vtkDGHex::SidesOfSides{ { { 0, 1, 2, 3, 4, 5 },
-  { 6, 11, 14, 10 }, { 7, 13, 15, 11 }, { 12, 16, 13, 8 }, { 10, 17, 12, 9 }, { 9, 8, 7, 6 },
-  { 14, 15, 16, 17 }, { 18, 19 }, { 19, 20 }, { 21, 20 }, { 18, 21 }, { 18, 22 }, { 19, 23 },
-  { 21, 25 }, { 20, 24 }, { 22, 23 }, { 23, 24 }, { 25, 24 }, { 22, 25 }, {}, {}, {}, {}, {}, {},
-  {}, {} } };
+//
+// clang-format off
+const std::array<std::vector<vtkIdType>, 27> vtkDGHex::SidesOfSides{ {
+  // Faces of volume:
+  { 0, 1, 2, 3, 4, 5 },
+  // Edges of faces:
+  { 6, 11, 14, 10 },
+  { 7, 13, 15, 11 },
+  { 12, 16, 13, 8 },
+  { 10, 17, 12, 9 },
+  { 9, 8, 7, 6 },
+  { 14, 15, 16, 17 },
+  // Vertices of edges:
+  { 18, 19 },
+  { 19, 20 },
+  { 21, 20 },
+  { 18, 21 },
+  { 18, 22 },
+  { 19, 23 },
+  { 21, 25 },
+  { 20, 24 },
+  { 22, 23 },
+  { 23, 24 },
+  { 25, 24 },
+  { 22, 25 },
+  // Vertices have no sides:
+  {},
+  {},
+  {},
+  {},
+  {},
+  {},
+  {},
+  {}
+} };
+// clang-format on
 
 vtkDGHex::vtkDGHex()
 {

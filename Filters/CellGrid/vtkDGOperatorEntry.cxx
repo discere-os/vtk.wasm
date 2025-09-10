@@ -3,15 +3,39 @@
 
 #include "vtkDGOperatorEntry.h"
 
+#include "vtkObjectFactory.h"
+
 #include <sstream>
 
 VTK_ABI_NAMESPACE_BEGIN
+
+vtkStandardNewMacro(vtkDGOperatorEntry);
+
+vtkSmartPointer<vtkDGOperatorEntry> vtkDGOperatorEntry::Create(
+  int numFunc, int opSize, OperatorFunction op, const std::string& shader)
+{
+  auto result = vtkSmartPointer<vtkDGOperatorEntry>::New();
+  result->StaticFunctionCount = numFunc;
+  result->Op = op;
+  result->OperatorSize = opSize;
+  result->ShaderOp = shader;
+  return result;
+}
+
+void vtkDGOperatorEntry::PrintSelf(ostream& os, vtkIndent indent)
+{
+  this->Superclass::PrintSelf(os, indent);
+  os << indent << "StaticFunctionCount: " << this->StaticFunctionCount << "\n";
+  os << indent << "OperatorSize: " << this->OperatorSize << "\n";
+  os << indent << "Op: " << this->Op.target<OperatorFunction>() << "\n";
+  os << indent << "ShaderOp: \"" << this->ShaderOp << "\"\n";
+}
 
 std::string vtkDGOperatorEntry::GetShaderString(
   const std::string& functionName, const std::string& parameterName) const
 {
   std::ostringstream wrapper;
-  int parameterSize = this->NumberOfFunctions * this->OperatorSize;
+  int parameterSize = this->NumberOfFunctions() * this->OperatorSize;
   wrapper << "void " << functionName << "(in vec3 param, "
           << "out float " << parameterName << "[" << parameterSize << "])\n"
           << "{\n"

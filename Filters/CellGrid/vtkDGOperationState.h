@@ -4,9 +4,12 @@
 #define vtkDGOperationState_h
 
 #include "vtkDGCell.h"
+#include "vtkDGOperatorEntry.h"
 #include "vtkFiltersCellGridModule.h" // For export macro.
+#include "vtkSmartPointer.h"
 
 #include <array>
+#include <memory> // For std::shared_ptr.
 
 VTK_ABI_NAMESPACE_BEGIN
 
@@ -27,17 +30,26 @@ class VTKFILTERSCELLGRID_EXPORT vtkDGOperationState
 public:
   vtkDGOperationState(
     // Attribute arrays/operation
-    vtkDGOperatorEntry& op, vtkDataArray* connectivity, vtkDataArray* values,
-    vtkDataArray* sideConn, vtkTypeUInt64 offset,
+    vtkSmartPointer<vtkDGOperatorEntry> op,
+    vtkDataArray* connectivity,
+    vtkDataArray* values,
+    vtkDataArray* sideConn,
+    vtkTypeUInt64 offset,
     // Shape arrays/operation
-    vtkDGOperatorEntry shapeGradient = vtkDGOperatorEntry(),
-    vtkDataArray* shapeConnectivity = nullptr, vtkDataArray* shapeValues = nullptr)
+    vtkSmartPointer<vtkDGOperatorEntry> shapeGradient = nullptr,
+    vtkDataArray* shapeConnectivity = nullptr,
+    vtkDataArray* shapeValues = nullptr,
+    const std::shared_ptr<vtkDGOperatorEntry::FixedParameters>& opParams = nullptr,
+    const std::shared_ptr<vtkDGOperatorEntry::FixedParameters>& shapeParams = nullptr
+    )
     : OpEntry(op)
+    , OpParams(opParams)
     , CellConnectivity(connectivity)
     , CellValues(values)
     , SideConnectivity(sideConn)
     , Offset(offset)
     , ShapeGradientEntry(shapeGradient)
+    , ShapeGradientParams(shapeParams)
     , ShapeConnectivity(shapeConnectivity)
     , ShapeValues(shapeValues)
   {
@@ -47,20 +59,22 @@ public:
 
   virtual void CloneInto(vtkDGOperationStateEntryBase& entry) const = 0;
 
-  vtkDGOperatorEntry OpEntry;
+  vtkSmartPointer<vtkDGOperatorEntry> OpEntry;
+  std::shared_ptr<vtkDGOperatorEntry::FixedParameters> OpParams;
   vtkDataArray* CellConnectivity;
   vtkDataArray* CellValues;
   vtkDataArray* SideConnectivity;
   vtkTypeUInt64 Offset;
   mutable std::array<vtkTypeUInt64, 2> SideTuple;
-  mutable std::array<double, 3> RST{ { 0, 0, 0 } };
+  mutable std::vector<double> RST{ { 0, 0, 0 } };
   mutable std::vector<vtkTypeUInt64> ConnTuple;
   mutable std::vector<double> ValueTuple;
   mutable std::vector<double> BasisTuple;
   mutable vtkTypeUInt64 LastCellId{ ~0ULL };
   mutable int NumberOfValuesPerFunction{ 0 };
 
-  vtkDGOperatorEntry ShapeGradientEntry;
+  vtkSmartPointer<vtkDGOperatorEntry> ShapeGradientEntry;
+  std::shared_ptr<vtkDGOperatorEntry::FixedParameters> ShapeGradientParams;
   vtkDataArray* ShapeConnectivity;
   vtkDataArray* ShapeValues;
   mutable std::vector<vtkTypeUInt64> ShapeConnTuple;

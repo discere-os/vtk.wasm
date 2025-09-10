@@ -134,6 +134,90 @@ vtkDGCell::Source& vtkDGCell::GetCellSource(int sideType)
   return this->SideSpecs[sideType];
 }
 
+const vtkDGCell::Source* vtkDGCell::GetCellSourceForCellId(vtkTypeUInt64 cellId) const
+{
+  if (this->SourceMap.empty() && this->GetNumberOfCells() > 0)
+  {
+    auto* self = const_cast<vtkDGCell*>(this);
+    self->RebuildSourceMap();
+  }
+
+  auto it = this->SourceMap.upper_bound(cellId);
+  if (it == this->SourceMap.end())
+  {
+    it = this->SourceMap.begin();
+    if (this->SourceMap.empty() || it->second->Offset >= cellId)
+    {
+      vtkErrorMacro("Invalid cell ID " << cellId << " below all non-blanked " <<
+        this->GetClassName() << " cell identifiers.");
+      return nullptr;
+    }
+  }
+  vtkTypeUInt64 lastCellId = it->second->Offset + it->second->Connectivity->GetNumberOfTuples();
+  if (lastCellId <= cellId)
+  {
+    vtkErrorMacro("Invalid cell ID " << cellId << " ∉ "
+      "[" << it->second->Offset << ", " << lastCellId << "[ for " <<
+      this->GetClassName() << " cells.");
+    return nullptr;
+  }
+  return it->second;
+}
+
+void vtkDGCell::RebuildSourceMap()
+{
+  this->SourceMap.clear();
+  // Build SourceMap to quickly find vtkDGCell::Source* for a given cellId.
+  auto& cellSpec(this->GetCellSpec());
+  if (!cellSpec.Blanked)
+  {
+    vtkTypeUInt64 pastLastCell = cellSpec.Offset + cellSpec.Connectivity->GetNumberOfTuples();
+    this->SourceMap[pastLastCell] = &cellSpec;
+  }
+  for (auto& sideSpec : this->GetSideSpecs())
+  {
+    if (!sideSpec.Blanked)
+    {
+      vtkTypeUInt64 pastLastCell = sideSpec.Offset + sideSpec.Connectivity->GetNumberOfTuples();
+      this->SourceMap[pastLastCell] = &sideSpec;
+    }
+  }
+}
+
+bool vtkDGCell::ClearSourceMap()
+{
+  bool hadData = !this->SourceMap.empty();
+  this->SourceMap.clear();
+  return hadData;
+}
+
+bool vtkDGCell::UpdateSourceMap()
+{
+  if (this->SourceMap.empty())
+  {
+    this->RebuildSourceMap();
+    return true;
+  }
+  return false;
+}
+
+std::vector<std::pair<vtkTypeUInt64, vtkTypeUInt64>> vtkDGCell::GetCellIds(bool includeBlanked) const
+{
+  std::vector<std::pair<vtkTypeUInt64, vtkTypeUInt64>> cellIdRanges;
+  auto nn= static_cast<int>(this->SideSpecs.size());
+  for (int ii = -1; ii < nn; ++ii)
+  {
+    const auto& source(this->GetCellSource(ii));
+    if (includeBlanked || !source.Blanked)
+    {
+      vtkTypeUInt64 start = source.Offset;
+      vtkTypeUInt64 finish = source.Offset + source.Connectivity->GetNumberOfTuples();
+      cellIdRanges.emplace_back(start, finish);
+    }
+  }
+  return cellIdRanges;
+}
+
 vtkDataArray* vtkDGCell::GetCellSourceConnectivity(int sideType) const
 {
   return this->GetCellSource(sideType).Connectivity;
@@ -169,7 +253,13 @@ int vtkDGCell::GetCellSourceSelectionType(int sideType) const
   return this->GetCellSource(sideType).SelectionType;
 }
 
-vtkIdType vtkDGCell::GetNumberOfCells()
+vtkStringToken vtkDGCell::GetSideSpecArrayRole(int sideType) const
+{
+  std::string name = std::string(this->GetClassName()) + std::string("_side_") + std::to_string(sideType);
+  return name;
+}
+
+vtkIdType vtkDGCell::GetNumberOfCells() const
 {
   vtkIdType count = 0;
   if (!this->CellSpec.Connectivity)
@@ -203,6 +293,7 @@ void vtkDGCell::ShallowCopy(vtkCellMetadata* other)
   // We can directly reference the same arrays since this is a shallow copy.
   this->CellSpec = dgOther->CellSpec;
   this->SideSpecs = dgOther->SideSpecs;
+  this->RebuildSourceMap(); // This could also just be ClearSourceMap()
 }
 
 void vtkDGCell::DeepCopy(vtkCellMetadata* other)
@@ -245,6 +336,7 @@ void vtkDGCell::DeepCopy(vtkCellMetadata* other)
         << this->GetClassName() << "\".");
     }
   }
+  this->RebuildSourceMap(); // This could also just be ClearSourceMap()
 }
 
 int vtkDGCell::GetShapeCornerCount(Shape shape)
@@ -271,6 +363,59 @@ int vtkDGCell::GetShapeCornerCount(Shape shape)
       break;
   }
   return 0;
+}
+
+int vtkDGCell::GetShapeDimension(Shape shape)
+{
+  switch (shape)
+  {
+    case Vertex:
+      return 0;
+
+    case Edge:
+      return 1;
+
+    case Triangle:
+    case Quadrilateral:
+      return 2;
+
+    case Tetrahedron:
+    case Hexahedron:
+    case Wedge:
+    case Pyramid:
+      return 3;
+
+    default:
+      break;
+  }
+  return -1;
+}
+
+vtkDGCell::ShapeType vtkDGCell::GetShapeType(Shape shape)
+{
+  switch (shape)
+  {
+    case Vertex:
+      return Null;
+
+    case Edge:
+    case Quadrilateral:
+    case Hexahedron:
+      return Prismatic;
+
+    case Triangle:
+    case Tetrahedron:
+      return Barycentric;
+
+    case Wedge:
+    case Pyramid:
+      return Mixed;
+
+    case None:
+    default:
+      break;
+  }
+  return Null;
 }
 
 vtkStringToken vtkDGCell::GetShapeName(Shape shape)
@@ -335,30 +480,54 @@ vtkDGCell::Shape vtkDGCell::GetShapeEnum(vtkStringToken shapeName)
   return None;
 }
 
-int vtkDGCell::GetShapeDimension(Shape shape)
+vtkStringToken vtkDGCell::GetShapeTypeName(ShapeType shapeType)
 {
-  switch (shape)
+  switch (shapeType)
   {
-    case Vertex:
-      return 0;
+  default:
+  case ShapeType::Null:
+    break;
+  case ShapeType::Prismatic:
+    return "prismatic"_token;
+  case ShapeType::Barycentric:
+    return "barycentric"_token;
+  case ShapeType::Mixed:
+    return "mixed"_token;
+  }
+  return "null"_token;
+}
 
-    case Edge:
-      return 1;
-
-    case Triangle:
-    case Quadrilateral:
-      return 2;
-
-    case Tetrahedron:
-    case Hexahedron:
-    case Wedge:
-    case Pyramid:
-      return 3;
-
+vtkDGCell::ShapeType vtkDGCell::GetShapeTypeName(vtkStringToken shapeTypeName)
+{
+  // XXX(c++14)
+#if __cplusplus < 201400L
+  auto snid = shapeTypeName.GetId();
+  if (snid == "mixed"_hash)
+  {
+    return ShapeType::Mixed;
+  }
+  else if (snid == "barycentric"_hash)
+  {
+    return ShapeType::Barycentric;
+  }
+  else if (snid == "prismatic"_hash)
+  {
+    return ShapeType::Prismatic;
+  }
+#else
+  switch (shapeName.GetId())
+  {
+    case "mixed"_hash:
+      return ShapeType::Mixed;
+    case "barycentric"_hash:
+      return ShapeType::Barycentric;
+    case "prismatic"_hash:
+      return ShapeType::Prismatic;
     default:
       break;
   }
-  return -1;
+#endif
+  return ShapeType::Null;
 }
 
 vtkVector3d vtkDGCell::GetParametricCenterOfSide(int sideId) const
@@ -372,6 +541,11 @@ vtkVector3d vtkDGCell::GetParametricCenterOfSide(int sideId) const
     pp = pp + scale * vtkVector3d(param[0], param[1], param[2]);
   }
   return pp;
+}
+
+vtkDGCell::ShapeType vtkDGCell::GetParameterSpaceType() const
+{
+  return vtkDGCell::GetShapeType(this->GetShape());
 }
 
 int* vtkDGCell::GetSideRangeForSideType(int sideType)
@@ -567,7 +741,7 @@ vtkCellGridResponders::TagSet vtkDGCell::GetAttributeTags(
     { "order"_token, { static_cast<vtkStringToken::Hash>(attributeInfo.Order) } } };
 }
 
-vtkDGOperatorEntry vtkDGCell::GetOperatorEntry(
+vtkDGOperatorEntry* vtkDGCell::GetOperatorEntry(
   vtkStringToken opName, const vtkCellAttribute::CellTypeInfo& attributeInfo)
 {
   std::vector<vtkStringToken> classNames = this->InheritanceHierarchy();
@@ -575,22 +749,28 @@ vtkDGOperatorEntry vtkDGCell::GetOperatorEntry(
   auto opit = opMap.find(opName);
   if (opit == opMap.end())
   {
-    return vtkDGOperatorEntry();
+    return nullptr;
   }
   auto fsit = opit->second.find(attributeInfo.FunctionSpace);
   if (fsit == opit->second.end())
   {
-    return vtkDGOperatorEntry();
+    return nullptr;
   }
   auto basisit = fsit->second.find(attributeInfo.Basis);
   if (basisit == fsit->second.end())
   {
-    return vtkDGOperatorEntry();
+    return nullptr;
   }
   auto orderit = basisit->second.find(attributeInfo.Order);
   if (orderit == basisit->second.end())
   {
-    return vtkDGOperatorEntry();
+    // We didn't exactly match the order; see if there is a
+    // function registered for "any" oorder.
+    orderit = basisit->second.find(-1);
+    if (orderit == basisit->second.end())
+    {
+      return nullptr;
+    }
   }
   for (const auto& className : classNames)
   {
@@ -599,9 +779,9 @@ vtkDGOperatorEntry vtkDGCell::GetOperatorEntry(
     {
       continue;
     }
-    return cellit->second;
+    return cellit->second.GetPointer();
   }
-  return vtkDGOperatorEntry();
+  return nullptr;
 }
 
 vtkDGCell::OperatorMap& vtkDGCell::GetOperators()

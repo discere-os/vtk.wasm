@@ -9,7 +9,8 @@ int main(int argc, char* argv[])
   {
     std::string arg(argv[ii]);
     token_NAMESPACE::Token t(arg);
-    std::cout << "0x" << std::hex << t.getId() << " = \"" << t.data() << "\"\n";
+    std::cout << "0x" << std::hex << t.getId() << " = \"" << t.data() << "\" "
+      << "(" << std::dec << t.getId() << ")\n";
   }
   return 0;
 }

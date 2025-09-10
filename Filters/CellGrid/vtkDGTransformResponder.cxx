@@ -58,12 +58,12 @@ bool vtkDGTransformResponder::Query(
   }
   auto* values = vtkDataArray::SafeDownCast(it->second);
   int nc = values->GetNumberOfComponents();
-  auto basisOp = dgCell->GetOperatorEntry("Basis"_token, cellTypeInfo);
+  auto* basisOp = dgCell->GetOperatorEntry("Basis"_token, cellTypeInfo);
   bool dofSharing = cellTypeInfo.DOFSharing.IsValid();
 
   // ncpb = number of components per basis function:
   // nvpt = number of 3-d vectors per tuple:
-  int ncpb = (dofSharing ? nc : nc / basisOp.NumberOfFunctions);
+  int ncpb = (dofSharing ? nc : nc / basisOp->NumberOfFunctions()); // XXX TODO FIXME: Pass fixed parameters to NumberOfFunctions().
   int nvpt = (dofSharing ? nc / 3 : nc / 3);
   // TODO: Handle nvpt == 9 as well to transform matrices.
   if (ncpb != 3)

@@ -230,7 +230,7 @@ struct CoefficientRangeWorker : public BaseRangeWorker<DOFSharing, Exceptions>
   // Input
   vtkDataArray* AttVals;
   vtkDataArray* AttConn;
-  vtkDGOperatorEntry BasisOp;
+  vtkDGOperatorEntry* BasisOp;
 
   // Thread-local
   vtkSMPThreadLocal<std::vector<double>> TLTuple;

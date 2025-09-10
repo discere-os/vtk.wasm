@@ -114,7 +114,7 @@ public:
 
   /// Return the number of cells of this type in the parent cell-grid object.
   /// Subclasses must override this method.
-  virtual vtkIdType GetNumberOfCells() { return 0; }
+  virtual vtkIdType GetNumberOfCells() const { return 0; }
 
   /**
    * Respond to a query on cells of this type.

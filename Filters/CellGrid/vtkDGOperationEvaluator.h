@@ -62,13 +62,18 @@ public:
 
   vtkDGOperationEvaluator(
     // Attribute arrays/operation
-    vtkDGOperatorEntry& op, vtkDataArray* connectivity, vtkDataArray* values,
+    vtkDGOperatorEntry* op, vtkDataArray* connectivity, vtkDataArray* values,
     vtkDataArray* sideConn, vtkTypeUInt64 offset,
     // Shape arrays/operation
-    vtkDGOperatorEntry shapeGradient = vtkDGOperatorEntry(),
-    vtkDataArray* shapeConnectivity = nullptr, vtkDataArray* shapeValues = nullptr)
+    vtkDGOperatorEntry* shapeGradient = nullptr,
+    vtkDataArray* shapeConnectivity = nullptr, vtkDataArray* shapeValues = nullptr,
+    // Fixed parameters for operators
+    const std::shared_ptr<vtkDGOperatorEntry::FixedParameters>& opParams = nullptr,
+    const std::shared_ptr<vtkDGOperatorEntry::FixedParameters>& shapeParams = nullptr)
     : vtkDGOperationState(
-        op, connectivity, values, sideConn, offset, shapeGradient, shapeConnectivity, shapeValues)
+        op, connectivity, values, sideConn, offset,
+        shapeGradient, shapeConnectivity, shapeValues,
+        opParams, shapeParams)
   {
     if (!op)
     {
@@ -78,7 +83,7 @@ public:
     {
       throw std::logic_error("Must have non-null shape gradient operator.");
     }
-    this->BasisTuple.resize(op.NumberOfFunctions * op.OperatorSize);
+    this->BasisTuple.resize(op->NumberOfFunctions(this->OpParams.get()) * op->OperatorSize);
     int ncc = 0;
     if (this->CellConnectivity)
     {
@@ -97,7 +102,7 @@ public:
     }
     else
     {
-      this->NumberOfValuesPerFunction = nvc / this->OpEntry.NumberOfFunctions;
+      this->NumberOfValuesPerFunction = nvc / this->OpEntry->NumberOfFunctions(this->OpParams.get());
       this->ValueTuple.resize(nvc);
     }
 
@@ -106,7 +111,7 @@ public:
     if (Modifier != None)
     {
       this->Jacobian.resize(9); // TODO: Handle 2-d Jacobians differently eventually.
-      this->ShapeBasisTuple.resize(shapeGradient.NumberOfFunctions * shapeGradient.OperatorSize);
+      this->ShapeBasisTuple.resize(shapeGradient->NumberOfFunctions(shapeParams.get()) * shapeGradient->OperatorSize);
       int nsc = 0;
       if (this->ShapeConnectivity)
       {
@@ -125,7 +130,7 @@ public:
       }
       else
       {
-        this->NumberOfShapeValuesPerFunction = nvs / this->ShapeGradientEntry.NumberOfFunctions;
+        this->NumberOfShapeValuesPerFunction = nvs / this->ShapeGradientEntry->NumberOfFunctions(shapeParams.get());
         this->ShapeValueTuple.resize(nvs);
       }
     }
@@ -139,7 +144,7 @@ public:
       vtkDGOperationEvaluator<InputIterator, OutputIterator, DOFSharing, SourceType, Modifier,
         ShapeSharing>::prepEntry(*typedEntry, this->OpEntry, this->CellConnectivity,
         this->CellValues, this->SideConnectivity, this->Offset, this->ShapeGradientEntry,
-        this->ShapeConnectivity, this->ShapeValues);
+        this->ShapeConnectivity, this->ShapeValues, this->OpParams, this->ShapeGradientParams);
     }
     // TODO: else throw exception?
   }
@@ -158,12 +163,12 @@ public:
     // Sum the inner product of the basis and the coefficient values into the tuple:
     for (int ii = 0; ii < this->NumberOfValuesPerFunction; ++ii)
     {
-      for (int jj = 0; jj < this->OpEntry.OperatorSize; ++jj)
+      for (int jj = 0; jj < this->OpEntry->OperatorSize; ++jj)
       {
-        for (int kk = 0; kk < this->OpEntry.NumberOfFunctions; ++kk)
+        for (int kk = 0; kk < this->OpEntry->NumberOfFunctions(this->OpParams.get()); ++kk)
         {
-          xx[ii * this->OpEntry.OperatorSize + jj] +=
-            this->BasisTuple[kk * this->OpEntry.OperatorSize + jj] *
+          xx[ii * this->OpEntry->OperatorSize + jj] +=
+            this->BasisTuple[kk * this->OpEntry->OperatorSize + jj] *
             this->ValueTuple[kk * this->NumberOfValuesPerFunction + ii];
         }
       }
@@ -175,7 +180,7 @@ public:
   void ShapeInnerProduct() const
   {
     constexpr int nc = 9; // TODO: Use cell dimension instead (9 for 3-d, 4 for 2-d)?
-    assert(nc == this->ShapeGradientEntry.OperatorSize * this->NumberOfShapeValuesPerFunction);
+    assert(nc == this->ShapeGradientEntry->OperatorSize * this->NumberOfShapeValuesPerFunction);
     // Zero out the tuple:
     for (int ii = 0; ii < nc; ++ii)
     {
@@ -183,12 +188,12 @@ public:
     }
     for (int ii = 0; ii < this->NumberOfShapeValuesPerFunction; ++ii)
     {
-      for (int jj = 0; jj < this->ShapeGradientEntry.OperatorSize; ++jj)
+      for (int jj = 0; jj < this->ShapeGradientEntry->OperatorSize; ++jj)
       {
-        for (int kk = 0; kk < this->ShapeGradientEntry.NumberOfFunctions; ++kk)
+        for (int kk = 0; kk < this->ShapeGradientEntry->NumberOfFunctions(this->ShapeGradientParams.get()); ++kk)
         {
           this->Jacobian[jj + this->NumberOfShapeValuesPerFunction * ii] +=
-            this->ShapeBasisTuple[kk * this->ShapeGradientEntry.OperatorSize + jj] *
+            this->ShapeBasisTuple[kk * this->ShapeGradientEntry->OperatorSize + jj] *
             this->ShapeValueTuple[kk * this->NumberOfShapeValuesPerFunction + ii];
         }
       }
@@ -225,7 +230,7 @@ public:
     {
       throw std::logic_error("Invalid shape DOF-sharing enumerant.");
     }
-    this->ShapeGradientEntry.Op(this->RST, this->ShapeBasisTuple);
+    this->ShapeGradientEntry->Op(this->RST, this->ShapeBasisTuple, this->ShapeGradientParams.get());
     this->ShapeInnerProduct();
   }
 
@@ -311,7 +316,7 @@ public:
         {
           this->RST[jj] = param[jj];
         }
-        this->OpEntry.Op(this->RST, this->BasisTuple);
+        this->OpEntry->Op(this->RST, this->BasisTuple, this->OpParams.get());
         this->InnerProduct(ii, outIter);
         if (Modifier == InverseJacobian)
         {
@@ -346,7 +351,7 @@ public:
         {
           this->RST[jj] = param[jj];
         }
-        this->OpEntry.Op(this->RST, this->BasisTuple);
+        this->OpEntry->Op(this->RST, this->BasisTuple, this->OpParams.get());
         this->InnerProduct(ii, outIter);
         if (Modifier == InverseJacobian)
         {
@@ -375,7 +380,7 @@ public:
         {
           this->RST[jj] = param[jj];
         }
-        this->OpEntry.Op(this->RST, this->BasisTuple);
+        this->OpEntry->Op(this->RST, this->BasisTuple, this->OpParams.get());
         this->InnerProduct(ii, outIter);
         if (Modifier == InverseJacobian)
         {
@@ -404,7 +409,7 @@ public:
         {
           this->RST[jj] = param[jj];
         }
-        this->OpEntry.Op(this->RST, this->BasisTuple);
+        this->OpEntry->Op(this->RST, this->BasisTuple, this->OpParams.get());
         this->InnerProduct(ii, outIter);
         if (Modifier == InverseJacobian)
         {
@@ -425,13 +430,17 @@ public:
   /// given template parameters and passed arrays, then assigns its
   /// ownership (via unique pointer) to the \a entry.
   static void prepEntry(vtkDGOperationStateEntry<InputIterator, OutputIterator>& entry,
-    vtkDGOperatorEntry op, vtkDataArray* conn, vtkDataArray* values, vtkDataArray* sides,
-    vtkTypeUInt64 offset, vtkDGOperatorEntry shapeGradient = vtkDGOperatorEntry(),
-    vtkDataArray* shapeConnectivity = nullptr, vtkDataArray* shapeValues = nullptr)
+    vtkDGOperatorEntry* op, vtkDataArray* conn, vtkDataArray* values, vtkDataArray* sides,
+    vtkTypeUInt64 offset,
+    vtkDGOperatorEntry* shapeGradient = nullptr,
+    vtkDataArray* shapeConnectivity = nullptr, vtkDataArray* shapeValues = nullptr,
+    const std::shared_ptr<vtkDGOperatorEntry::FixedParameters>& opParams = nullptr,
+    const std::shared_ptr<vtkDGOperatorEntry::FixedParameters>& shapeParams = nullptr)
   {
     entry.State = std::unique_ptr<vtkDGOperationState>(new vtkDGOperationEvaluator<InputIterator,
       OutputIterator, DOFSharing, SourceType, Modifier, ShapeSharing>(
-      op, conn, values, sides, offset, shapeGradient, shapeConnectivity, shapeValues));
+      op, conn, values, sides, offset, shapeGradient, shapeConnectivity, shapeValues, opParams,
+      shapeParams));
     entry.Function = [&entry](InputIterator& inIter, OutputIterator& outIter, vtkTypeUInt64 begin,
                        vtkTypeUInt64 end)
     {

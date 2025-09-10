@@ -8,6 +8,8 @@
 // {{ShapeName}}_normalToSideAt() can call it. This way things will just
 // work, even with curved elements.
 void shapeGradientAt(in vec3 param, in float coeff[{ShapeCoeffPerCell}], out vec3 dxdr, out vec3 dxds, out vec3 dxdt);
+/// The same as above, but for surface-elements:
+void shapeGradient2At(in vec2 param, in float coeff[{ShapeCoeffPerCell}], out vec3 dxdr, out vec3 dxds);
 
 #define RealT float
 
@@ -211,9 +213,8 @@ vec3 quadrilateral_normalToSideAt(in int sideId, in float shapeVals[{ShapeCoeffP
 {{
   vec3 dxdr;
   vec3 dxds;
-  vec3 dxdt; // Note this should always be zero.
   vec3 nn;
-  shapeGradientAt(rst, shapeVals, dxdr, dxds, dxdt);
+  shapeGradient2At(rst, shapeVals, dxdr, dxds);
   switch (sideId)
   {{
   // Self
@@ -244,9 +245,8 @@ vec3 triangle_normalToSideAt(in int sideId, in float shapeVals[{ShapeCoeffPerCel
 {{
   vec3 dxdr;
   vec3 dxds;
-  vec3 dxdt; // This will always be zero.
   vec3 nn;
-  shapeGradientAt(rst, shapeVals, dxdr, dxds, dxdt);
+  shapeGradient2At(rst, shapeVals, dxdr, dxds);
   switch (sideId)
   {{
   // Self

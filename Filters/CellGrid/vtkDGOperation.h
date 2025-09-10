@@ -13,6 +13,27 @@ VTK_ABI_NAMESPACE_BEGIN
 class vtkDoubleArray;
 
 /**\brief A base class for operator evaluators.
+ *
+ * DG operations accept parametric coordinates of a cell
+ * and compute some function of the cell at the given
+ * spatially-varying parameters (parametric coordinates)
+ * and non-spatially-varying parameters (fixed parameters).
+ * Each operation is specific to the shape of the cell
+ * and typically produces a value in the reference cell's
+ * coordinate system. It is then combined with values
+ * specific to the cell to produce a function value. The
+ * function value may further be transformed into the
+ * world coordinate system using the cell's shape attribute.
+ *
+ * Examples of operations include:
+ * + basis functions which are combined with values at
+ *   degrees of freedom to interpolate an attribute value
+ *   at the parametric coordinates.
+ * + the gradient of basis functions, which are used to
+ *   produce surface normals, find intersections, or trace
+ *   paths within a cell.
+ * + curl or div operators, which are typically used to
+ *   identify electromagnetic or fluid dynamic features.
  */
 class VTKFILTERSCELLGRID_EXPORT vtkDGOperationBase
 {
@@ -30,6 +51,21 @@ public:
 
 /**\brief Invoke an operator on DG cells/sides.
  *
+ * For attributes sharing degrees of freedom (DOF), this
+ * class fetches values via the connectivity array(s) and
+ * passes them to a vtkDGOperationStateEntry instance
+ * depending on which group of cells or sides a cellId
+ * draws from.
+ *
+ * The vtkDGOperationStateEntry template is then responsible
+ * for evaluating the operator, computing the interior
+ * product of the operator's functions with the degrees of
+ * freedom and, if needed, transforming the resulting value
+ * using the shape attribute.
+ *
+ * This class owns a map of vtkDGOperationStateEntry instances,
+ * each of which corresponds to a vtkDGCell::Source defining
+ * cells or sides of cells.
  */
 template <typename InputIterator, typename OutputIterator>
 class VTK_ALWAYS_EXPORT vtkDGOperation : public vtkDGOperationBase
@@ -153,7 +189,8 @@ public:
 protected:
   void AddSource(vtkCellGrid* grid, vtkDGCell* cellType, std::size_t sideSpecIdx,
     vtkCellAttribute* cellAtt, const vtkCellAttribute::CellTypeInfo& cellTypeInfo,
-    vtkDGOperatorEntry& op, bool includeShape);
+    vtkDGOperatorEntry* op, const std::shared_ptr<vtkDGOperatorEntry::FixedParameters>& opParams,
+    bool includeShape);
 
   /// Return the first iterator to an entry of \a evaluators that covers \a cellKey.
   typename EvaluatorMap::const_iterator FindEvaluator(

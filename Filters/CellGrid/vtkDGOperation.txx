@@ -64,11 +64,21 @@ bool vtkDGOperation<InputIterator, OutputIterator>::Prepare(vtkDGCell* cellType,
     return false;
   }
   auto cellTypeInfo = cellAttribute->GetCellTypeInfo(cellType->GetClassName());
-  auto opEntry = cellType->GetOperatorEntry(operationName, cellTypeInfo);
+  auto* opEntry = cellType->GetOperatorEntry(operationName, cellTypeInfo);
   if (!opEntry)
   {
     return false;
   }
+
+#if 0
+  auto* responders = vtkCellMetadata::GetResponders();
+  auto fixedParamProducer =
+    responders->AttributeCalculator<vtkDGOperatorFixedParameters>(
+      cellType, cellAttribute, cellType->GetAttributeTags(cellAttribute));
+  opParams = fixedParamProducer->GetFixedParameters();
+#else
+  std::shared_ptr<vtkDGOperatorEntry::FixedParameters> opParams;
+#endif
 
   // Figure out the number of components per entry in the result.
   // When operationName == "Basis", this is simply the number of
@@ -80,17 +90,17 @@ bool vtkDGOperation<InputIterator, OutputIterator>::Prepare(vtkDGCell* cellType,
     values ? values->GetNumberOfComponents() : cellAttribute->GetNumberOfComponents();
   if (!cellTypeInfo.DOFSharing.IsValid())
   {
-    numValPerFunction = numValPerFunction / opEntry.NumberOfFunctions;
+    numValPerFunction = numValPerFunction / opEntry->NumberOfFunctions(opParams.get());
   }
-  this->NumberOfResultComponents = opEntry.OperatorSize * numValPerFunction;
+  this->NumberOfResultComponents = opEntry->OperatorSize * numValPerFunction;
 
   this->AddSource(grid, cellType, std::numeric_limits<std::size_t>::max(), cellAttribute,
-    cellTypeInfo, opEntry, includeShape);
+    cellTypeInfo, opEntry, opParams, includeShape);
   std::size_t numSideSpecs = cellType->GetSideSpecs().size();
   for (std::size_t sideSpecIdx = 0; sideSpecIdx < numSideSpecs; ++sideSpecIdx)
   {
     this->AddSource(
-      grid, cellType, sideSpecIdx, cellAttribute, cellTypeInfo, opEntry, includeShape);
+      grid, cellType, sideSpecIdx, cellAttribute, cellTypeInfo, opEntry, opParams, includeShape);
   }
   return true;
 }
@@ -161,7 +171,9 @@ vtkDGOperation<InputIterator, OutputIterator>::GetEvaluatorForSideSpec(
 template <typename InputIterator, typename OutputIterator>
 void vtkDGOperation<InputIterator, OutputIterator>::AddSource(vtkCellGrid* grid,
   vtkDGCell* cellType, std::size_t sideSpecIdx, vtkCellAttribute* cellAtt,
-  const vtkCellAttribute::CellTypeInfo& cellTypeInfo, vtkDGOperatorEntry& op, bool includeShape)
+  const vtkCellAttribute::CellTypeInfo& cellTypeInfo, vtkDGOperatorEntry* op,
+  const std::shared_ptr<vtkDGOperatorEntry::FixedParameters>& opParams,
+  bool includeShape)
 {
   (void)cellAtt;
   (void)includeShape;
@@ -179,7 +191,7 @@ void vtkDGOperation<InputIterator, OutputIterator>::AddSource(vtkCellGrid* grid,
   bool shapeSharing = false;
   vtkDataArray* shapeConn = nullptr;
   vtkDataArray* shapeValues = nullptr;
-  vtkDGOperatorEntry shapeGradient;
+  vtkDGOperatorEntry* shapeGradient;
   vtkDGShapeModifier shapeMod = None;
   if (includeShape)
   {
@@ -192,9 +204,11 @@ void vtkDGOperation<InputIterator, OutputIterator>::AddSource(vtkCellGrid* grid,
       shapeMod = ScaledJacobian;
     }
   }
+  std::shared_ptr<vtkDGOperatorEntry::FixedParameters> shapeParams;
   if (shapeMod != None)
   {
-    auto shapeTypeInfo = grid->GetShapeAttribute()->GetCellTypeInfo(cellType->GetClassName());
+    auto* shapeAtt = grid->GetShapeAttribute();
+    auto shapeTypeInfo = shapeAtt->GetCellTypeInfo(cellType->GetClassName());
     shapeSharing = shapeTypeInfo.DOFSharing.IsValid();
     shapeConn = shapeTypeInfo.GetArrayForRoleAs<vtkDataArray>("connectivity"_token);
     shapeValues = shapeTypeInfo.GetArrayForRoleAs<vtkDataArray>("values"_token);
@@ -203,6 +217,13 @@ void vtkDGOperation<InputIterator, OutputIterator>::AddSource(vtkCellGrid* grid,
     {
       throw std::logic_error("No gradient operation for shape attribute.");
     }
+#if 0
+    auto* responders = vtkCellMetadata::GetResponders();
+    auto fixedParamProducer =
+      responders->AttributeCalculator<vtkDGOperatorFixedParameters>(
+        cellType, shapeAtt, cellType->GetAttributeTags(shapeAtt));
+    shapeParams = fixedParamProducer->GetFixedParameters();
+#endif
   }
   OpEvalEntry entry;
   // This is one huge ugly template-parameter dispatch.
@@ -216,7 +237,8 @@ void vtkDGOperation<InputIterator, OutputIterator>::AddSource(vtkCellGrid* grid,
         case None:
         {
           vtkDGOperationEvaluator<InputIterator, OutputIterator, SharedDOF, Cells, None>::prepEntry(
-            entry, op, cellSpec.Connectivity, values, nullptr, source.Offset);
+            entry, op, cellSpec.Connectivity, values, nullptr, source.Offset,
+            nullptr, nullptr, nullptr, opParams);
         }
         break;
         case InverseJacobian:
@@ -225,13 +247,13 @@ void vtkDGOperation<InputIterator, OutputIterator>::AddSource(vtkCellGrid* grid,
           {
             vtkDGOperationEvaluator<InputIterator, OutputIterator, SharedDOF, Cells,
               InverseJacobian, SharedDOF>::prepEntry(entry, op, cellSpec.Connectivity, values,
-              nullptr, source.Offset, shapeGradient, shapeConn, shapeValues);
+              nullptr, source.Offset, shapeGradient, shapeConn, shapeValues, opParams, shapeParams);
           }
           else
           {
             vtkDGOperationEvaluator<InputIterator, OutputIterator, SharedDOF, Cells,
               InverseJacobian, Discontinuous>::prepEntry(entry, op, cellSpec.Connectivity, values,
-              nullptr, source.Offset, shapeGradient, nullptr, shapeValues);
+              nullptr, source.Offset, shapeGradient, nullptr, shapeValues, opParams, shapeParams);
           }
         }
         break;
@@ -241,13 +263,13 @@ void vtkDGOperation<InputIterator, OutputIterator>::AddSource(vtkCellGrid* grid,
           {
             vtkDGOperationEvaluator<InputIterator, OutputIterator, SharedDOF, Cells, ScaledJacobian,
               SharedDOF>::prepEntry(entry, op, cellSpec.Connectivity, values, nullptr,
-              source.Offset, shapeGradient, shapeConn, shapeValues);
+              source.Offset, shapeGradient, shapeConn, shapeValues, opParams, shapeParams);
           }
           else
           {
             vtkDGOperationEvaluator<InputIterator, OutputIterator, SharedDOF, Cells, ScaledJacobian,
               Discontinuous>::prepEntry(entry, op, cellSpec.Connectivity, values, nullptr,
-              source.Offset, shapeGradient, nullptr, shapeValues);
+              source.Offset, shapeGradient, nullptr, shapeValues, opParams, shapeParams);
           }
         }
         break;
@@ -261,7 +283,8 @@ void vtkDGOperation<InputIterator, OutputIterator>::AddSource(vtkCellGrid* grid,
         case None:
         {
           vtkDGOperationEvaluator<InputIterator, OutputIterator, Discontinuous, Cells,
-            None>::prepEntry(entry, op, nullptr, values, nullptr, source.Offset);
+            None>::prepEntry(entry, op, nullptr, values, nullptr, source.Offset,
+            nullptr, nullptr, nullptr, opParams);
         }
         break;
         case InverseJacobian:
@@ -270,13 +293,13 @@ void vtkDGOperation<InputIterator, OutputIterator>::AddSource(vtkCellGrid* grid,
           {
             vtkDGOperationEvaluator<InputIterator, OutputIterator, Discontinuous, Cells,
               InverseJacobian, SharedDOF>::prepEntry(entry, op, nullptr, values, nullptr,
-              source.Offset, shapeGradient, cellSpec.Connectivity, shapeValues);
+              source.Offset, shapeGradient, cellSpec.Connectivity, shapeValues, opParams, shapeParams);
           }
           else
           {
             vtkDGOperationEvaluator<InputIterator, OutputIterator, Discontinuous, Cells,
               InverseJacobian, Discontinuous>::prepEntry(entry, op, nullptr, values, nullptr,
-              source.Offset, shapeGradient, nullptr, shapeValues);
+              source.Offset, shapeGradient, nullptr, shapeValues, opParams, shapeParams);
           }
         }
         break;
@@ -286,13 +309,13 @@ void vtkDGOperation<InputIterator, OutputIterator>::AddSource(vtkCellGrid* grid,
           {
             vtkDGOperationEvaluator<InputIterator, OutputIterator, Discontinuous, Cells,
               ScaledJacobian, SharedDOF>::prepEntry(entry, op, nullptr, values, nullptr,
-              source.Offset, shapeGradient, cellSpec.Connectivity, shapeValues);
+              source.Offset, shapeGradient, cellSpec.Connectivity, shapeValues, opParams, shapeParams);
           }
           else
           {
             vtkDGOperationEvaluator<InputIterator, OutputIterator, Discontinuous, Cells,
               ScaledJacobian, Discontinuous>::prepEntry(entry, op, nullptr, values, nullptr,
-              source.Offset, shapeGradient, nullptr, shapeValues);
+              source.Offset, shapeGradient, nullptr, shapeValues, opParams, shapeParams);
           }
         }
         break;
@@ -310,7 +333,8 @@ void vtkDGOperation<InputIterator, OutputIterator>::AddSource(vtkCellGrid* grid,
         case None:
         {
           vtkDGOperationEvaluator<InputIterator, OutputIterator, SharedDOF, Sides, None>::prepEntry(
-            entry, op, cellSpec.Connectivity, values, source.Connectivity, source.Offset);
+            entry, op, cellSpec.Connectivity, values, source.Connectivity, source.Offset,
+            nullptr, nullptr, nullptr, opParams);
         }
         break;
         case InverseJacobian:
@@ -319,13 +343,13 @@ void vtkDGOperation<InputIterator, OutputIterator>::AddSource(vtkCellGrid* grid,
           {
             vtkDGOperationEvaluator<InputIterator, OutputIterator, SharedDOF, Sides,
               InverseJacobian, SharedDOF>::prepEntry(entry, op, cellSpec.Connectivity, values,
-              source.Connectivity, source.Offset, shapeGradient, shapeConn, shapeValues);
+              source.Connectivity, source.Offset, shapeGradient, shapeConn, shapeValues, opParams, shapeParams);
           }
           else
           {
             vtkDGOperationEvaluator<InputIterator, OutputIterator, SharedDOF, Sides,
               InverseJacobian, Discontinuous>::prepEntry(entry, op, cellSpec.Connectivity, values,
-              source.Connectivity, source.Offset, shapeGradient, nullptr, shapeValues);
+              source.Connectivity, source.Offset, shapeGradient, nullptr, shapeValues, opParams, shapeParams);
           }
         }
         break;
@@ -335,13 +359,13 @@ void vtkDGOperation<InputIterator, OutputIterator>::AddSource(vtkCellGrid* grid,
           {
             vtkDGOperationEvaluator<InputIterator, OutputIterator, SharedDOF, Sides, ScaledJacobian,
               SharedDOF>::prepEntry(entry, op, cellSpec.Connectivity, values, source.Connectivity,
-              source.Offset, shapeGradient, shapeConn, shapeValues);
+              source.Offset, shapeGradient, shapeConn, shapeValues, opParams, shapeParams);
           }
           else
           {
             vtkDGOperationEvaluator<InputIterator, OutputIterator, SharedDOF, Sides, ScaledJacobian,
               Discontinuous>::prepEntry(entry, op, cellSpec.Connectivity, values,
-              source.Connectivity, source.Offset, shapeGradient, nullptr, shapeValues);
+              source.Connectivity, source.Offset, shapeGradient, nullptr, shapeValues, opParams, shapeParams);
           }
         }
         break;
@@ -355,7 +379,8 @@ void vtkDGOperation<InputIterator, OutputIterator>::AddSource(vtkCellGrid* grid,
         case None:
         {
           vtkDGOperationEvaluator<InputIterator, OutputIterator, Discontinuous, Sides,
-            None>::prepEntry(entry, op, nullptr, values, source.Connectivity, source.Offset);
+            None>::prepEntry(entry, op, nullptr, values, source.Connectivity, source.Offset,
+            nullptr, nullptr, nullptr, opParams);
         }
         break;
         case InverseJacobian:
@@ -364,13 +389,13 @@ void vtkDGOperation<InputIterator, OutputIterator>::AddSource(vtkCellGrid* grid,
           {
             vtkDGOperationEvaluator<InputIterator, OutputIterator, Discontinuous, Sides,
               InverseJacobian, SharedDOF>::prepEntry(entry, op, nullptr, values,
-              source.Connectivity, source.Offset, shapeGradient, shapeConn, shapeValues);
+              source.Connectivity, source.Offset, shapeGradient, shapeConn, shapeValues, opParams, shapeParams);
           }
           else
           {
             vtkDGOperationEvaluator<InputIterator, OutputIterator, Discontinuous, Sides,
               InverseJacobian, Discontinuous>::prepEntry(entry, op, nullptr, values,
-              source.Connectivity, source.Offset, shapeGradient, nullptr, shapeValues);
+              source.Connectivity, source.Offset, shapeGradient, nullptr, shapeValues, opParams, shapeParams);
           }
         }
         break;
@@ -380,13 +405,13 @@ void vtkDGOperation<InputIterator, OutputIterator>::AddSource(vtkCellGrid* grid,
           {
             vtkDGOperationEvaluator<InputIterator, OutputIterator, Discontinuous, Sides,
               ScaledJacobian, SharedDOF>::prepEntry(entry, op, nullptr, values, source.Connectivity,
-              source.Offset, shapeGradient, shapeConn, shapeValues);
+              source.Offset, shapeGradient, shapeConn, shapeValues, opParams, shapeParams);
           }
           else
           {
             vtkDGOperationEvaluator<InputIterator, OutputIterator, Discontinuous, Sides,
               ScaledJacobian, Discontinuous>::prepEntry(entry, op, nullptr, values,
-              source.Connectivity, source.Offset, shapeGradient, nullptr, shapeValues);
+              source.Connectivity, source.Offset, shapeGradient, nullptr, shapeValues, opParams, shapeParams);
           }
         }
         break;

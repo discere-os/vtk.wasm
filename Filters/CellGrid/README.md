@@ -6,7 +6,15 @@ The CellGrid filter module includes queries, responders, filters, and calculator
 for processing data held in a [vtkCellGrid](https://vtk.org/doc/nightly/html/classvtkCellGrid.html).
 
 This module also introduces concrete subclasses of [vtkCellMetadata](https://vtk.org/doc/nightly/html/classvtkCellMetadata.html)
-that support fixed-shape cells (vertex, edge, triangle, quadrilateral, tetrahedral, hexahedral, pyramidal, and wedge)
+that support fixed-shape cells (
+[vertex](https://vtk.org/doc/nightly/html/classvtkDGVert.html),
+[edge](https://vtk.org/doc/nightly/html/classvtkDGEdge.html),
+[triangle](https://vtk.org/doc/nightly/html/classvtkDGTri.html),
+[quadrilateral](https://vtk.org/doc/nightly/html/classvtkDGQuad.html),
+[tetrahedral](https://vtk.org/doc/nightly/html/classvtkTet.html),
+[hexahedral](https://vtk.org/doc/nightly/html/classvtkHex.html),
+[pyramidal](https://vtk.org/doc/nightly/html/classvtkDGPyr.html), and
+[wedge](https://vtk.org/doc/nightly/html/classvtkDGWdg.html))
 which admit functions from the following function spaces
 
 + constant – traditional cell-constant functions (similar to vtkCellData on vtkDataSet objects)
@@ -15,11 +23,49 @@ which admit functions from the following function spaces
   ensure vectors are normal to each side of the parent cell.
 + HCurl – curl-based vector fields whose shape functions (defined for each 1-dimensional side)
   ensure continuity of the portion of any vector that is directed along the edge of a cell.
++ Bezier – Bernstein-Bezier basis functions that interpolate the initial and final control-point
+  values but not any "interior" degrees of freedom.
 
 Note that only 2-d and 3-d cell-shapes can have HDiv and HCurl
 [cell-attributes](https://vtk.org/doc/nightly/html/classvtkCellAttribute.html).
 This is enforced by having those cell metadata classes inherit
 [vtkDeRhamCell](https://vtk.org/doc/nightly/html/classvtkDeRhamCell.html).
+
+## Cell Attributes
+
+Unlike other subclasses of `vtkDataObject`, `vtkCellGrid` does not assume that each instance
+of an `vtkAbstractArray` held by a `vtkDataSetAttributes` instance represents a function defined
+over the spatial extent of the data.
+
+Instead, instances of [vtkCellAttribute](https://vtk.org/doc/nightly/html/classvtkCellAttribute.html)
+(or "cell-attributes," for short) represent functions defined over the spatial extents of the data.
+A cell-attribute may reference one or many arrays and holds the following information to specify the function:
+
++ a **name** (provided by the user);
++ a number of **components** (the quantity of floating-point numbers required to define the value of
+  the function at each point in space);
++ the **space** from which values are chosen:
+  + ℝ¹, ℝ², … indicate Euclidean space;
+  + 𝐏¹, 𝐏², … indicate projective space (also known as homogeneous coordinates);
+  + 𝕊¹, 𝕊², … indicate a spherical space (Euclidean space with the origin removed),
+  + and others with a notation yet to be established (matrices, tensors, quaternions, etc.)
++ a map from cell type-name (e.g., `vtkDGHex`) to a `vtkCellAttribute::CellTypeInfo`
+  structure holding:
+  + the name of a `vtkDataSetAttributes` instance that holds shared DOF values (or nothing
+    if DOF values are not shared);
+  + a **function space** (e.g., `constant`, `HGRAD`, `HDIV`, `HCURL`, `Bezier`, etc.);
+  + a **basis** name (e.g., `I` (incomplete), `C` (complete), `F` (full));
+  + a nominal integer polynomial **order**
+  + a dictionary of **arrays by role** that specifies how arrays fulfill a roles in the context
+    of the attribute over the given cell type; it is up to responders to determine how the
+    arrays may be used to evaluate the function. Common role-names for arrays include
+    + `values` – the values taken on at each degree of freedom (DOF)
+    + `connectivity` – integers referencing locations in the `values` array for each cell's DOFs.
+    + `order` – a tuple of 1 or more integers describing the order of a multivariate polynomial
+      along a parametric-coordinate axis.
+
+As you can see, this provides significant flexibility in specifying how array values
+are used to defined spatially-varying functions.
 
 ## Query classes
 

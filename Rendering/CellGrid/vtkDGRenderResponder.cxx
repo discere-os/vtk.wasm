@@ -12,6 +12,7 @@
 #include "vtkCollectionIterator.h"
 #include "vtkDGAttributeInformation.h"
 #include "vtkDGCell.h"
+#include "vtkDGOperatorEntry.h"
 #include "vtkGLSLModCamera.h"
 #include "vtkGLSLModCoincidentTopology.h"
 #include "vtkGLSLModLight.h"
@@ -423,7 +424,7 @@ void vtkDGRenderResponder::CacheEntry::PrepareHelper(
   }
   vtkSmartPointer<vtkCellAttributeInformation> colorInfo;
   vtkCellAttribute::CellTypeInfo colorTypeInfo;
-  vtkDGOperatorEntry colorBasisOp;
+  vtkDGOperatorEntry* colorBasisOp;
   if (this->Color)
   {
     colorInfo = this->CellType->GetCaches()->AttributeCalculator<vtkCellAttributeInformation>(
@@ -435,7 +436,7 @@ void vtkDGRenderResponder::CacheEntry::PrepareHelper(
     colorInfo ? colorInfo->GetBasisName()
               : "None" + vtkDGAttributeInformation::BasisShapeName(this->CellType) + "I0"));
   // store.push_back(fmt::arg("ColorBasisSize", colorInfo ? colorInfo->GetBasisValueSize() : 9));
-  store.push_back(fmt::arg("ColorBasisSize", colorBasisOp.OperatorSize));
+  store.push_back(fmt::arg("ColorBasisSize", colorBasisOp->OperatorSize));
   store.push_back(
     fmt::arg("ColorMultiplicity", colorInfo ? colorInfo->GetDegreeOfFreedomSize() : 1));
   store.push_back(
@@ -464,13 +465,13 @@ void vtkDGRenderResponder::CacheEntry::PrepareHelper(
   store.push_back(fmt::arg("cellUtil", shaderUtilSource));
 
   std::string shaderBasisSource = fmt::vformat(shaderBasisTemplate, store);
-  auto shapeBasisOp = this->CellType->GetOperatorEntry("Basis", shapeTypeInfo);
-  auto shapeGradientOp = this->CellType->GetOperatorEntry("BasisGradient", shapeTypeInfo);
-  shaderBasisSource += shapeBasisOp.GetShaderString("shapeBasisAt", "basis");
-  shaderBasisSource += shapeGradientOp.GetShaderString("shapeBasisGradientAt", "basisGradient");
+  auto* shapeBasisOp = this->CellType->GetOperatorEntry("Basis", shapeTypeInfo);
+  auto* shapeGradientOp = this->CellType->GetOperatorEntry("BasisGradient", shapeTypeInfo);
+  shaderBasisSource += shapeBasisOp->GetShaderString("shapeBasisAt", "basis");
+  shaderBasisSource += shapeGradientOp->GetShaderString("shapeBasisGradientAt", "basisGradient");
   if (this->Color)
   {
-    shaderBasisSource += colorBasisOp.GetShaderString("colorBasisAt", "basis");
+    shaderBasisSource += colorBasisOp->GetShaderString("colorBasisAt", "basis");
   }
   else
   {

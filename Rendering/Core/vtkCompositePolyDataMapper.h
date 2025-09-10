@@ -35,6 +35,7 @@ class vtkDataObjectTreeIterator;
 class vtkInformation;
 class vtkPolyData;
 class vtkRenderer;
+class vtkTexture;
 
 class VTKRENDERINGCORE_EXPORT VTK_MARSHALAUTO vtkCompositePolyDataMapper : public vtkPolyDataMapper
 {
@@ -178,6 +179,17 @@ public:
   vtkIdType GetBlockFieldDataTupleId(unsigned int index);
   void RemoveBlockFieldDataTupleId(unsigned int index);
   void RemoveBlockFieldDataTupleIds();
+  ///@}
+
+  ///@{
+  /**
+   * Set texture data for a specific block flat index.
+   */
+  void SetBlockTextureImage(unsigned int index, vtkSmartPointer<vtkImageData> textureImage);
+  void SetBlockTexture(unsigned int index, vtkSmartPointer<vtkTexture> texture);
+  vtkSmartPointer<vtkTexture> GetBlockTexture(unsigned int index);
+  void RemoveBlockTexture(unsigned int index);
+  void RemoveBlockTextures();
   ///@}
 
   ///@{

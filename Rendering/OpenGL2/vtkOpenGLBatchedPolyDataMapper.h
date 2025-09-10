@@ -58,6 +58,7 @@ public:
   /**
    * Implemented by sub classes. Actual rendering is done here.
    */
+  void RenderPieceStart(vtkRenderer* renderer, vtkActor* actor) override;
   void RenderPiece(vtkRenderer* renderer, vtkActor* actor) override;
   void UnmarkBatchElements();
   void ClearUnmarkedBatchElements();
@@ -135,6 +136,8 @@ protected:
    */
   int CanUseTextureMapForColoring(vtkDataObject*) override;
 
+  std::vector<texinfo> GetTextures(vtkActor* actor) override;
+
   // Reference to CPDM
   vtkCompositePolyDataMapper* Parent = nullptr;
   // Maps an address of a vtkPolyData to its rendering attributes.
@@ -152,6 +155,13 @@ protected:
   std::vector<std::vector<unsigned int>> PickPixels;
   // cached array map
   std::map<vtkAbstractArray*, vtkDataArray*> ColorArrayMap;
+
+  /** This prototype texture is only used to give proper texture information for texturing per
+   * block.
+   * In vtkOpenGLBatchedPolyDataMapper::GetTextures it is passed in the texinfo vector for the
+   * shader generation.
+   */
+  vtkSmartPointer<vtkOpenGLTexture> BlockTexturePrototype;
 
 private:
   vtkOpenGLBatchedPolyDataMapper(const vtkOpenGLBatchedPolyDataMapper&) = delete;

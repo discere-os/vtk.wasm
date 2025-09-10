@@ -936,6 +936,8 @@ function (vtk_module_wrap_python)
 
   set(_vtk_python_all_modules)
   set(_vtk_python_all_wrapped_modules)
+  # insert some check on moved_class property here?
+
   foreach (_vtk_python_module IN LISTS _vtk_python_sorted_modules_filtered)
     _vtk_module_get_module_property("${_vtk_python_module}"
       PROPERTY  "library_name"

@@ -7,7 +7,6 @@ set(classes
   vtkEarthSource
   vtkFacetReader
   vtkForceTime
-  vtkGenerateTimeSteps
   vtkGreedyTerrainDecimation
   vtkGridTransform
   vtkImageToPolyDataFilter
@@ -20,7 +19,6 @@ set(classes
   vtkTemporalArrayOperatorFilter
   vtkTemporalDataSetCache
   vtkTemporalFractal
-  vtkTemporalInterpolator
   vtkTemporalShiftScale
   vtkTemporalSnapToTimeStep
   vtkTransformToGrid

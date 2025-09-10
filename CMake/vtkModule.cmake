@@ -259,6 +259,8 @@ supported:
 * ``TEST_DEPENDS``: Modules required by the test suite for this module.
 * ``TEST_OPTIONAL_DEPENDS``: Modules used by the test suite for this module if
   available.
+* ``DEPRECATED_DEPENDS``: Modules that needs to be publicly linked for backward compat.
+Useful when a class has been moved away to another module.
 * ``TEST_LABELS``: Labels to apply to the tests of this module. By default, the
   module name is applied as a label.
 * ``EXCLUDE_WRAP``: If present, this module should not be wrapped in any
@@ -3996,6 +3998,7 @@ include("${CMAKE_CURRENT_LIST_DIR}/vtkModuleSerialization.cmake")
        [TEMPLATE_CLASSES         <template class>...]
        [NOWRAP_CLASSES           <nowrap class>...]
        [NOWRAP_TEMPLATE_CLASSES  <nowrap template class>...]
+       [MOVED_CLASSES]           <TBD>...?]
        [SOURCES                  <source>...]
        [HEADERS                  <header>...]
        [NOWRAP_HEADERS           <header>...]
@@ -4045,6 +4048,8 @@ include("${CMAKE_CURRENT_LIST_DIR}/vtkModuleSerialization.cmake")
   * available for
     wrapping but installed. This is a shortcut for adding ``<class>.txx`` to
     ``TEMPLATES`` and ``<class>.h`` to ``NOWRAP_HEADERS``.
+  * ``MOVED_CLASSES``: a list of classes and their new module.
+  this should set some property on module
   * ``NOWRAP_HEADERS``: A list of header files which will not be available for
     wrapping but installed.
   * ``TEMPLATES``: A list of template files which will be installed.

@@ -1004,6 +1004,14 @@ struct ConvertCellsVisitor
         aosArrayTrimmed->SetArray(aosArray->GetPointer(1), numOffsets - 1, 1 /*save*/);
         this->Offsets = aosArrayTrimmed;
       }
+      else if (auto countingArray = vtkCountingArray<ValueType>::FastDownCast(offsetsIn))
+      {
+        auto countingArrayTrimmed = vtkSmartPointer<vtkCountingArray<ValueType>>::New();
+        countingArrayTrimmed->ConstructBackend(
+          countingArray->GetBackend()->Step, countingArray->GetBackend()->Step);
+        countingArrayTrimmed->SetNumberOfValues(numOffsets - 1);
+        this->Offsets = countingArrayTrimmed;
+      }
       else
       {
         this->Offsets->InsertTuples(0, numOffsets - 1, 1, offsetsIn);

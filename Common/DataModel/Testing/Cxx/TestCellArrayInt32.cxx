@@ -7,7 +7,7 @@ int TestCellArrayInt32(int, char*[])
 {
   try
   {
-    ::RunTests<vtkCellArray::Int32>();
+    ::RunTests<vtkCellArray::Int32, false>();
   }
   catch (std::exception& err)
   {

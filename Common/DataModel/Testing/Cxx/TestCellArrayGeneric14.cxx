@@ -1,26 +1,26 @@
 // SPDX-FileCopyrightText: Copyright (c) Ken Martin, Will Schroeder, Bill Lorensen
 // SPDX-License-Identifier: BSD-3-Clause
 
-#include "TestCellArrayHelpersSingleCellType2.h"
-#include "vtkAOSDataArrayTemplate.h"
+#include "TestCellArrayHelpers.h"
+#include "vtkSOADataArrayTemplate.h"
 
 int TestCellArrayGeneric14(int, char*[])
 {
   try
   {
     // clang-format off
-    TestSetDataSingleCellTypeSeparateDataTypes<vtkTypeInt16, vtkAOSDataArrayTemplate<vtkTypeUInt8>>(vtk::TakeSmartPointer(vtkCellArray::New()));
-    TestSetDataSingleCellTypeSeparateDataTypes<vtkTypeInt16, vtkAOSDataArrayTemplate<vtkTypeUInt16>>(vtk::TakeSmartPointer(vtkCellArray::New()));
-    TestSetDataSingleCellTypeSeparateDataTypes<vtkTypeInt16, vtkAOSDataArrayTemplate<vtkTypeUInt32>>(vtk::TakeSmartPointer(vtkCellArray::New()));
-    TestSetDataSingleCellTypeSeparateDataTypes<vtkTypeInt16, vtkAOSDataArrayTemplate<vtkTypeUInt64>>(vtk::TakeSmartPointer(vtkCellArray::New()));
-    TestSetDataSingleCellTypeSeparateDataTypes<vtkTypeInt32, vtkAOSDataArrayTemplate<vtkTypeUInt8>>(vtk::TakeSmartPointer(vtkCellArray::New()));
-    TestSetDataSingleCellTypeSeparateDataTypes<vtkTypeInt32, vtkAOSDataArrayTemplate<vtkTypeUInt16>>(vtk::TakeSmartPointer(vtkCellArray::New()));
-    TestSetDataSingleCellTypeSeparateDataTypes<vtkTypeInt32, vtkAOSDataArrayTemplate<vtkTypeUInt32>>(vtk::TakeSmartPointer(vtkCellArray::New()));
-    TestSetDataSingleCellTypeSeparateDataTypes<vtkTypeInt32, vtkAOSDataArrayTemplate<vtkTypeUInt64>>(vtk::TakeSmartPointer(vtkCellArray::New()));
-    TestSetDataSingleCellTypeSeparateDataTypes<vtkTypeInt64, vtkAOSDataArrayTemplate<vtkTypeUInt8>>(vtk::TakeSmartPointer(vtkCellArray::New()));
-    TestSetDataSingleCellTypeSeparateDataTypes<vtkTypeInt64, vtkAOSDataArrayTemplate<vtkTypeUInt16>>(vtk::TakeSmartPointer(vtkCellArray::New()));
-    TestSetDataSingleCellTypeSeparateDataTypes<vtkTypeInt64, vtkAOSDataArrayTemplate<vtkTypeUInt32>>(vtk::TakeSmartPointer(vtkCellArray::New()));
-    TestSetDataSingleCellTypeSeparateDataTypes<vtkTypeInt64, vtkAOSDataArrayTemplate<vtkTypeUInt64>>(vtk::TakeSmartPointer(vtkCellArray::New()));
+    ::RunTests<vtkCellArray::Generic, true, vtkSOADataArrayTemplate<vtkTypeInt16>, vtkCountingArray<vtkTypeUInt8>>();
+    ::RunTests<vtkCellArray::Generic, true, vtkSOADataArrayTemplate<vtkTypeInt32>, vtkCountingArray<vtkTypeUInt8>>();
+    ::RunTests<vtkCellArray::Generic, true, vtkSOADataArrayTemplate<vtkTypeInt64>, vtkCountingArray<vtkTypeUInt8>>();
+    ::RunTests<vtkCellArray::Generic, true, vtkSOADataArrayTemplate<vtkTypeInt16>, vtkCountingArray<vtkTypeUInt16>>();
+    ::RunTests<vtkCellArray::Generic, true, vtkSOADataArrayTemplate<vtkTypeInt32>, vtkCountingArray<vtkTypeUInt16>>();
+    ::RunTests<vtkCellArray::Generic, true, vtkSOADataArrayTemplate<vtkTypeInt64>, vtkCountingArray<vtkTypeUInt16>>();
+    ::RunTests<vtkCellArray::Generic, true, vtkSOADataArrayTemplate<vtkTypeInt16>, vtkCountingArray<vtkTypeUInt32>>();
+    ::RunTests<vtkCellArray::Generic, true, vtkSOADataArrayTemplate<vtkTypeInt32>, vtkCountingArray<vtkTypeUInt32>>();
+    ::RunTests<vtkCellArray::Generic, true, vtkSOADataArrayTemplate<vtkTypeInt64>, vtkCountingArray<vtkTypeUInt32>>();
+    ::RunTests<vtkCellArray::Generic, true, vtkSOADataArrayTemplate<vtkTypeInt16>, vtkCountingArray<vtkTypeUInt64>>();
+    ::RunTests<vtkCellArray::Generic, true, vtkSOADataArrayTemplate<vtkTypeInt32>, vtkCountingArray<vtkTypeUInt64>>();
+    ::RunTests<vtkCellArray::Generic, true, vtkSOADataArrayTemplate<vtkTypeInt64>, vtkCountingArray<vtkTypeUInt64>>();
     // clang-format on
   }
   catch (std::exception& err)

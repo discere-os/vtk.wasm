@@ -69,21 +69,41 @@
  * arrays of point ids can share the internal storage; otherwise a copy of
  * internal memory must be performed.)
  *
+ * Additionally, the internal arrays may be "fixed size", meaning that
+ * each cell is required to have the same number of points. This allows
+ * more compact storage and faster traversal, but is only appropriate for
+ * datasets where all cells are the same type (e.g., all triangles, or all
+ * quads, etc.). Fixed size storage with a cell size of N means that the
+ * Connectivity array will have N entries per cell, and the Offsets array
+ * will have values {0, N, 2N, 3N, ... }.
+ *
  * Methods for managing the storage type are:
  *
  * - `bool IsStorage64Bit()`
  * - `bool IsStorage32Bit()`
+ * - `bool IsStorageFixedSize64Bit()`
+ * - `bool IsStorageFixedSize32Bit()`
+ * - `bool IsStorageFixedSize() // Either 32- or 64-bit fixed size`
  * - `bool IsStorageGeneric()`
  * - `bool IsStorageShareable() // Can pointers to internal storage be shared`
  * - `void Use64BitStorage()`
  * - `void Use32BitStorage()`
  * - `void UseDefaultStorage() // Depends on vtkIdType`
+ * - `void UseFixedSize64BitStorage(vtkIdType cellSize)`
+ * - `void UseFixedSize32BitStorage(vtkIdType cellSize)`
+ * - `void UseFixedSizeStorage(vtkIdType cellSize) // Depends on vtkIdType`
  * - `bool CanConvertTo32BitStorage()`
  * - `bool CanConvertTo64BitStorage()`
  * - `bool CanConvertToDefaultStorage() // Depends on vtkIdType`
- * - `bool ConvertTo32BitStorage()`
+ * - `bool CanConvertToFixedSize32BitStorage()`
+ * - `bool CanConvertToFixedSize64BitStorage()`
+ * - `bool CanConvertToFixedSizeStorage() // Depends on vtkIdType`
  * - `bool ConvertTo64BitStorage()`
+ * - `bool ConvertTo32BitStorage()`
  * - `bool ConvertToDefaultStorage() // Depends on vtkIdType`
+ * - `bool ConvertToFixedSize64BitStorage()`
+ * - `bool ConvertToFixedSize32BitStorage()`
+ * - `bool ConvertToFixedSizeStorage() // Depends on vtkIdType`
  * - `bool ConvertToSmallestStorage() // Depends on current values in arrays`
  *
  * There is an additional mode of storage to allow any kind of vtkDataArray derived
@@ -137,6 +157,7 @@
 #include "vtkWrappingHints.h"         // For VTK_MARSHALMANUAL
 
 #include "vtkCell.h"           // Needed for inline methods
+#include "vtkCountingArray.h"  // Needed for vtkCountingArray
 #include "vtkDataArrayRange.h" // Needed for vtkDataArrayRange
 #include "vtkDeprecation.h"    // Needed for VTK_DEPRECATED_IN_9_6_0
 #include "vtkTypeInt32Array.h" // Needed for vtkTypeInt32Array
@@ -179,6 +200,8 @@ class VTKCOMMONDATAMODEL_EXPORT VTK_MARSHALMANUAL vtkCellArray : public vtkAbstr
 public:
   using ArrayType32 = vtkTypeInt32Array;
   using ArrayType64 = vtkTypeInt64Array;
+  using CountingArrayType32 = vtkCountingArray<vtkTypeInt32>;
+  using CountingArrayType64 = vtkCountingArray<vtkTypeInt64>;
 
   ///@{
   /**
@@ -200,7 +223,8 @@ public:
    *
    * @sa vtkCellArray::Visit() for a simpler mechanism.
    */
-  using StorageOffsetsArrays = vtkTypeList::Create<ArrayType32, ArrayType64>;
+  using StorageOffsetsArrays =
+    vtkTypeList::Create<ArrayType32, ArrayType64, CountingArrayType32, CountingArrayType64>;
   using StorageConnectivityArrays = vtkTypeList::Create<ArrayType32, ArrayType64>;
   using StorageArrayList VTK_DEPRECATED_IN_9_6_0(
     "Use StorageOffsetsArrays/StorageConnectivityArrays instead.") = StorageConnectivityArrays;
@@ -217,7 +241,8 @@ public:
    */
   using InputOffsetsArrays =
     typename vtkTypeList::Unique<vtkTypeList::Create<vtkAOSDataArrayTemplate<int>,
-      vtkAOSDataArrayTemplate<long>, vtkAOSDataArrayTemplate<long long>>>::Result;
+      vtkAOSDataArrayTemplate<long>, vtkAOSDataArrayTemplate<long long>, vtkCountingArray<int>,
+      vtkCountingArray<long>, vtkCountingArray<long long>>>::Result;
   using InputConnectivityArrays =
     typename vtkTypeList::Unique<vtkTypeList::Create<vtkAOSDataArrayTemplate<int>,
       vtkAOSDataArrayTemplate<long>, vtkAOSDataArrayTemplate<long long>>>::Result;
@@ -328,6 +353,10 @@ public:
         return this->Storage.GetArrays32().Offsets->GetNumberOfValues() - 1;
       case StorageTypes::Int64:
         return this->Storage.GetArrays64().Offsets->GetNumberOfValues() - 1;
+      case StorageTypes::FixedSizeInt32:
+        return this->Storage.GetArraysFixedSize32().Offsets->GetNumberOfValues() - 1;
+      case StorageTypes::FixedSizeInt64:
+        return this->Storage.GetArraysFixedSize64().Offsets->GetNumberOfValues() - 1;
       default:
       case StorageTypes::Generic:
         return this->Storage.GetArraysGeneric().Offsets->GetNumberOfValues() - 1;
@@ -346,6 +375,10 @@ public:
         return this->Storage.GetArrays32().Offsets->GetNumberOfValues();
       case StorageTypes::Int64:
         return this->Storage.GetArrays64().Offsets->GetNumberOfValues();
+      case StorageTypes::FixedSizeInt32:
+        return this->Storage.GetArraysFixedSize32().Offsets->GetNumberOfValues();
+      case StorageTypes::FixedSizeInt64:
+        return this->Storage.GetArraysFixedSize64().Offsets->GetNumberOfValues();
       case StorageTypes::Generic:
       default:
         return this->Storage.GetArraysGeneric().Offsets->GetNumberOfValues();
@@ -363,6 +396,10 @@ public:
         return this->Storage.GetArrays64().Offsets->GetValue(cellId);
       case StorageTypes::Int64:
         return this->Storage.GetArrays32().Offsets->GetValue(cellId);
+      case StorageTypes::FixedSizeInt32:
+        return this->Storage.GetArraysFixedSize32().Offsets->GetValue(cellId);
+      case StorageTypes::FixedSizeInt64:
+        return this->Storage.GetArraysFixedSize64().Offsets->GetValue(cellId);
       case StorageTypes::Generic:
       default:
         return this->Storage.GetArraysGeneric().GetOffsetsRange()[cellId];
@@ -381,6 +418,12 @@ public:
         break;
       case StorageTypes::Int64:
         this->Storage.GetArrays32().Offsets->SetValue(cellId, offset);
+        break;
+      case StorageTypes::FixedSizeInt32:
+        vtkGenericWarningMacro("FixedSizeInt32 offsets' values can't change");
+        break;
+      case StorageTypes::FixedSizeInt64:
+        vtkGenericWarningMacro("FixedSizeInt64 offsets' values can't change");
         break;
       case StorageTypes::Generic:
       default:
@@ -403,6 +446,10 @@ public:
         return this->Storage.GetArrays32().Connectivity->GetNumberOfValues();
       case StorageTypes::Int64:
         return this->Storage.GetArrays64().Connectivity->GetNumberOfValues();
+      case StorageTypes::FixedSizeInt32:
+        return this->Storage.GetArraysFixedSize32().Connectivity->GetNumberOfValues();
+      case StorageTypes::FixedSizeInt64:
+        return this->Storage.GetArraysFixedSize64().Connectivity->GetNumberOfValues();
       case StorageTypes::Generic:
       default:
         return this->Storage.GetArraysGeneric().Connectivity->GetNumberOfValues();
@@ -423,9 +470,10 @@ public:
    *
    * Note that the input arrays may be copied and not used directly. To avoid
    * copying, use vtkIdTypeArray, vtkCellArray::ArrayType32, or
-   * vtkCellArray::ArrayType64.
-   *
-   * @{
+   * vtkCellArray::ArrayType64 for connectivity, and vtkIdTypeArray,
+   * vtkCellArray::ArrayType32, vtkCellArray::ArrayType64,
+   * vtkCellArray::CountingArrayType32, or vtkCellArray::CountingArrayType64
+   * for offsets.
    */
   void SetData(vtkIdTypeArray* offsets, vtkIdTypeArray* connectivity);
   void SetData(vtkAOSDataArrayTemplate<int>* offsets, vtkAOSDataArrayTemplate<int>* connectivity);
@@ -434,6 +482,13 @@ public:
     vtkAOSDataArrayTemplate<long long>* offsets, vtkAOSDataArrayTemplate<long long>* connectivity);
   void SetData(vtkTypeInt32Array* offsets, vtkTypeInt32Array* connectivity);
   void SetData(vtkTypeInt64Array* offsets, vtkTypeInt64Array* connectivity);
+  void SetData(vtkCountingArray<vtkIdType>* offsets, vtkIdTypeArray* connectivity);
+  void SetData(vtkCountingArray<int>* offsets, vtkAOSDataArrayTemplate<int>* connectivity);
+  void SetData(vtkCountingArray<long>* offsets, vtkAOSDataArrayTemplate<long>* connectivity);
+  void SetData(
+    vtkCountingArray<long long>* offsets, vtkAOSDataArrayTemplate<long long>* connectivity);
+  void SetData(vtkCountingArray<vtkTypeInt32>* offsets, vtkTypeInt32Array* connectivity);
+  void SetData(vtkCountingArray<vtkTypeInt64>* offsets, vtkTypeInt64Array* connectivity);
   ///@}
 
   /**
@@ -470,6 +525,8 @@ public:
   {
     Int64,
     Int32,
+    FixedSizeInt64,
+    FixedSizeInt32,
     Generic,
   };
 
@@ -487,6 +544,30 @@ public:
    * @return True if the internal storage is using 32 bit arrays.
    */
   bool IsStorage32Bit() const { return this->Storage.GetStorageType() == StorageTypes::Int32; }
+
+  /**
+   * @return True if the internal storage is using FixedSize 32 bit arrays.
+   */
+  bool IsStorageFixedSize32Bit() const
+  {
+    return this->Storage.GetStorageType() == StorageTypes::FixedSizeInt32;
+  }
+
+  /**
+   * @return True if the internal storage is using FixedSize 64 bit arrays.
+   */
+  bool IsStorageFixedSize64Bit() const
+  {
+    return this->Storage.GetStorageType() == StorageTypes::FixedSizeInt64;
+  }
+
+  /**
+   * @return True if the internal storage is using FixedSize arrays.
+   */
+  bool IsStorageFixedSize() const
+  {
+    return this->IsStorageFixedSize32Bit() || this->IsStorageFixedSize64Bit();
+  }
 
   /**
    * @return True if the internal storage is using vtkDataArray.
@@ -507,6 +588,10 @@ public:
         return VisitState<ArrayType32, ArrayType32, vtkTypeInt32>::ValueTypeIsSameAsIdType;
       case StorageTypes::Int64:
         return VisitState<ArrayType64, ArrayType64, vtkTypeInt64>::ValueTypeIsSameAsIdType;
+      case StorageTypes::FixedSizeInt32:
+        return VisitState<ArrayType32, ArrayType32, vtkTypeInt32>::ValueTypeIsSameAsIdType;
+      case StorageTypes::FixedSizeInt64:
+        return VisitState<ArrayType64, ArrayType64, vtkTypeInt64>::ValueTypeIsSameAsIdType;
       case StorageTypes::Generic:
       default:
         return false;
@@ -524,6 +609,9 @@ public:
   void Use32BitStorage();
   void Use64BitStorage();
   void UseDefaultStorage();
+  void UseFixedSize32BitStorage(vtkIdType cellSize);
+  void UseFixedSize64BitStorage(vtkIdType cellSize);
+  void UseFixedSizeDefaultStorage(vtkIdType cellSize);
   /**@}*/
 
   /**
@@ -537,6 +625,9 @@ public:
   bool CanConvertTo32BitStorage() const;
   bool CanConvertTo64BitStorage() const;
   bool CanConvertToDefaultStorage() const;
+  bool CanConvertToFixedSize32BitStorage() const;
+  bool CanConvertToFixedSize64BitStorage() const;
+  bool CanConvertToFixedSizeDefaultStorage() const;
   /**@}*/
 
   /**
@@ -558,6 +649,9 @@ public:
   bool ConvertTo32BitStorage();
   bool ConvertTo64BitStorage();
   bool ConvertToDefaultStorage();
+  bool ConvertToFixedSize32BitStorage();
+  bool ConvertToFixedSize64BitStorage();
+  bool ConvertToFixedSizeDefaultStorage();
   bool ConvertToSmallestStorage();
   /**@}*/
 
@@ -574,6 +668,10 @@ public:
         return this->GetOffsetsArray32();
       case StorageTypes::Int64:
         return this->GetOffsetsArray64();
+      case StorageTypes::FixedSizeInt32:
+        return this->GetOffsetsArrayFixedSize32();
+      case StorageTypes::FixedSizeInt64:
+        return this->GetOffsetsArrayFixedSize64();
       case StorageTypes::Generic:
       default:
         return this->GetOffsetsArrayGeneric();
@@ -581,6 +679,14 @@ public:
   }
   ArrayType32* GetOffsetsArray32() { return this->Storage.GetArrays32().Offsets; }
   ArrayType64* GetOffsetsArray64() { return this->Storage.GetArrays64().Offsets; }
+  CountingArrayType32* GetOffsetsArrayFixedSize32()
+  {
+    return this->Storage.GetArraysFixedSize32().Offsets;
+  }
+  CountingArrayType64* GetOffsetsArrayFixedSize64()
+  {
+    return this->Storage.GetArraysFixedSize64().Offsets;
+  }
   vtkDataArray* GetOffsetsArrayGeneric() { return this->Storage.GetArraysGeneric().Offsets; }
   /**@}*/
 
@@ -598,6 +704,10 @@ public:
         return this->GetConnectivityArray32();
       case StorageTypes::Int64:
         return this->GetConnectivityArray64();
+      case StorageTypes::FixedSizeInt32:
+        return this->GetConnectivityArrayFixedSize32();
+      case StorageTypes::FixedSizeInt64:
+        return this->GetConnectivityArrayFixedSize64();
       case StorageTypes::Generic:
       default:
         return this->GetConnectivityArrayGeneric();
@@ -605,6 +715,14 @@ public:
   }
   ArrayType32* GetConnectivityArray32() { return this->Storage.GetArrays32().Connectivity; }
   ArrayType64* GetConnectivityArray64() { return this->Storage.GetArrays64().Connectivity; }
+  ArrayType32* GetConnectivityArrayFixedSize32()
+  {
+    return this->Storage.GetArraysFixedSize32().Connectivity;
+  }
+  ArrayType64* GetConnectivityArrayFixedSize64()
+  {
+    return this->Storage.GetArraysFixedSize64().Connectivity;
+  }
   vtkDataArray* GetConnectivityArrayGeneric()
   {
     return this->Storage.GetArraysGeneric().Connectivity;
@@ -1086,6 +1204,16 @@ public:
         functor(this->Storage.GetArrays64(), std::forward<Args>(args)...);
         break;
       }
+      case StorageTypes::FixedSizeInt32:
+      {
+        functor(this->Storage.GetArraysFixedSize32(), std::forward<Args>(args)...);
+        break;
+      }
+      case StorageTypes::FixedSizeInt64:
+      {
+        functor(this->Storage.GetArraysFixedSize64(), std::forward<Args>(args)...);
+        break;
+      }
       case StorageTypes::Generic:
       default:
       {
@@ -1111,6 +1239,16 @@ public:
         functor(this->Storage.GetArrays64(), std::forward<Args>(args)...);
         break;
       }
+      case StorageTypes::FixedSizeInt32:
+      {
+        functor(this->Storage.GetArraysFixedSize32(), std::forward<Args>(args)...);
+        break;
+      }
+      case StorageTypes::FixedSizeInt64:
+      {
+        functor(this->Storage.GetArraysFixedSize64(), std::forward<Args>(args)...);
+        break;
+      }
       case StorageTypes::Generic:
       default:
       {
@@ -1134,6 +1272,14 @@ public:
       {
         return functor(this->Storage.GetArrays64(), std::forward<Args>(args)...);
       }
+      case StorageTypes::FixedSizeInt32:
+      {
+        return functor(this->Storage.GetArraysFixedSize32(), std::forward<Args>(args)...);
+      }
+      case StorageTypes::FixedSizeInt64:
+      {
+        return functor(this->Storage.GetArraysFixedSize64(), std::forward<Args>(args)...);
+      }
       case StorageTypes::Generic:
       default:
       {
@@ -1154,6 +1300,14 @@ public:
       case StorageTypes::Int64:
       {
         return functor(this->Storage.GetArrays64(), std::forward<Args>(args)...);
+      }
+      case StorageTypes::FixedSizeInt32:
+      {
+        return functor(this->Storage.GetArraysFixedSize32(), std::forward<Args>(args)...);
+      }
+      case StorageTypes::FixedSizeInt64:
+      {
+        return functor(this->Storage.GetArraysFixedSize64(), std::forward<Args>(args)...);
       }
       case StorageTypes::Generic:
       default:
@@ -1320,16 +1474,19 @@ protected:
   ~vtkCellArray() override;
 
   // Encapsulates storage of the internal arrays as a discriminated union
-  // between 32-bit, 64-bit, and generic (vtkDataArray) storage.
+  // between 32-bit & 64-bit, fixed size 32-bit & 64-bit, and generic (vtkDataArray) storage.
   struct Storage
   {
-    // Union type that switches 32-bit 64-bit, and generic (vtkDataArray) array storage
+    // Union type that switches 32-bit & 64-bit, fixed size 32-bit & 64-bit and generic
+    // (vtkDataArray) array storage
     union ArraySwitch
     {
       ArraySwitch() = default;  // handled by Storage
       ~ArraySwitch() = default; // handle by Storage
       VisitState<ArrayType32, ArrayType32, vtkTypeInt32>* Int32;
       VisitState<ArrayType64, ArrayType64, vtkTypeInt64>* Int64;
+      VisitState<CountingArrayType32, ArrayType32, vtkTypeInt32>* FixedSizeInt32;
+      VisitState<CountingArrayType64, ArrayType64, vtkTypeInt64>* FixedSizeInt64;
       VisitState<vtkDataArray, vtkDataArray, vtkIdType>* Generic;
     };
 
@@ -1404,6 +1561,14 @@ protected:
           this->Arrays->Int64->~VisitState();
           delete this->Arrays->Int64;
           break;
+        case FixedSizeInt32:
+          this->Arrays->FixedSizeInt32->~VisitState();
+          delete this->Arrays->FixedSizeInt32;
+          break;
+        case FixedSizeInt64:
+          this->Arrays->FixedSizeInt64->~VisitState();
+          delete this->Arrays->FixedSizeInt64;
+          break;
         case Generic:
         default:
           this->Arrays->Generic->~VisitState();
@@ -1459,6 +1624,49 @@ protected:
       return true;
     }
 
+    // Switch the internal arrays to be FixedSize 32-bit. Any old data is lost. Returns
+    // true if the storage changes.
+    bool UseFixedSize32BitStorage(vtkIdType cellSize)
+
+    {
+      if (this->StorageType == StorageTypes::FixedSizeInt32)
+      {
+        return false;
+      }
+
+      this->ResetCurrentlyUsedArrays();
+      this->Arrays->FixedSizeInt32 = new VisitState<CountingArrayType32, ArrayType32, vtkTypeInt32>;
+      auto& state = this->Arrays->FixedSizeInt32;
+      this->StorageType = StorageTypes::FixedSizeInt32;
+      // initialize arrays.
+      state->Connectivity = vtkSmartPointer<ArrayType32>::New();
+      state->Offsets = vtkSmartPointer<CountingArrayType32>::New();
+      state->Offsets->ConstructBackend(0, cellSize);
+      state->Offsets->InsertNextValue(0);
+      return true;
+    }
+
+    // Switch the internal arrays to be FixedSize 64-bit. Any old data is lost. Returns
+    // true if the storage changes.
+    bool UseFixedSize64BitStorage(vtkIdType cellSize)
+    {
+      if (this->StorageType == StorageTypes::FixedSizeInt64)
+      {
+        return false;
+      }
+
+      this->ResetCurrentlyUsedArrays();
+      this->Arrays->FixedSizeInt64 = new VisitState<CountingArrayType64, ArrayType64, vtkTypeInt64>;
+      auto& state = this->Arrays->FixedSizeInt64;
+      this->StorageType = StorageTypes::FixedSizeInt64;
+      // initialize arrays.
+      state->Connectivity = vtkSmartPointer<ArrayType64>::New();
+      state->Offsets = vtkSmartPointer<CountingArrayType64>::New();
+      state->Offsets->ConstructBackend(0, cellSize);
+      state->Offsets->InsertNextValue(0);
+      return true;
+    }
+
     // Switch the internal arrays to be 64-bit. Any old data is lost. Returns
     // true if the storage changes.
     bool UseGenericStorage()
@@ -1479,6 +1687,10 @@ protected:
     bool Is64Bit() const { return this->StorageType == StorageTypes::Int64; }
     // Returns true if the storage is currently configured to be 32 bit.
     bool Is32Bit() const { return this->StorageType == StorageTypes::Int32; }
+    // Returns true if the storage is currently configured to be FixedSize 32 bit.
+    bool IsFixedSize32Bit() const { return this->StorageType == StorageTypes::FixedSizeInt32; }
+    // Returns true if the storage is currently configured to be FixedSize 64 bit.
+    bool IsFixedSize64Bit() const { return this->StorageType == StorageTypes::FixedSizeInt64; }
     // Returns true if the storage is currently configured to be generic.
     bool IsGeneric() const { return this->StorageType == StorageTypes::Generic; }
     // Returns current storage type. Either one of Int32, Int64 or Generic.
@@ -1508,6 +1720,33 @@ protected:
     {
       assert(this->StorageType == StorageTypes::Int64);
       return *this->Arrays->Int64;
+    }
+
+    // Get the VisitState for FixedSize 64-bit arrays
+    VisitState<CountingArrayType32, ArrayType32, vtkTypeInt32>& GetArraysFixedSize32()
+    {
+      assert(this->StorageType == StorageTypes::FixedSizeInt32);
+      return *this->Arrays->FixedSizeInt32;
+    }
+
+    const VisitState<CountingArrayType32, ArrayType32, vtkTypeInt32>& GetArraysFixedSize32() const
+    {
+      assert(this->StorageType == StorageTypes::FixedSizeInt32);
+      return *this->Arrays->FixedSizeInt32;
+    }
+
+    // Get the VisitState for FixedSize 64-bit arrays
+    VisitState<CountingArrayType64, ArrayType64, vtkTypeInt64>& GetArraysFixedSize64()
+    {
+      assert(this->StorageType == StorageTypes::FixedSizeInt64);
+      return *this->Arrays->FixedSizeInt64;
+    }
+
+    // Get the VisitState for FixedSize 64-bit arrays
+    const VisitState<CountingArrayType64, ArrayType64, vtkTypeInt64>& GetArraysFixedSize64() const
+    {
+      assert(this->StorageType == StorageTypes::FixedSizeInt64);
+      return *this->Arrays->FixedSizeInt64;
     }
 
     // Get the VisitState for generic arrays
@@ -1869,6 +2108,20 @@ inline void vtkCellArray::InsertCellPoint(vtkIdType id)
     {
       using ValueType = typename ArrayType64::ValueType;
       vtkDataArrayAccessor<ArrayType64> accessor(this->Storage.GetArrays64().Connectivity);
+      accessor.InsertNext(static_cast<ValueType>(id));
+      break;
+    }
+    case StorageTypes::FixedSizeInt32:
+    {
+      using ValueType = typename ArrayType32::ValueType;
+      vtkDataArrayAccessor<ArrayType32> accessor(this->Storage.GetArraysFixedSize32().Connectivity);
+      accessor.InsertNext(static_cast<ValueType>(id));
+      break;
+    }
+    case StorageTypes::FixedSizeInt64:
+    {
+      using ValueType = typename ArrayType64::ValueType;
+      vtkDataArrayAccessor<ArrayType64> accessor(this->Storage.GetArraysFixedSize64().Connectivity);
       accessor.InsertNext(static_cast<ValueType>(id));
       break;
     }

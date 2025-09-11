@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: BSD-3-Clause
 #include "vtkObject.h"
 
+#include "../../ThirdParty/utf8/vtkutf8/utf8/checked.h"
 #include "vtkCommand.h"
 #include "vtkDebugLeaks.h"
 #include "vtkDeprecation.h"
@@ -378,6 +379,8 @@ void vtkSubjectHelper::RemoveObserver(unsigned long tag)
       key.Priority.Pinned = true;
       Observers.emplace_hint(it_n, key, std::move(it_n->second));
       Observers.erase(it_n);
+
+      Priorities.insert_or_assign(key.Tag, key.Priority);
     }
   }
 }
@@ -386,6 +389,8 @@ void vtkSubjectHelper::RemoveObserver(unsigned long tag)
 void vtkSubjectHelper::RemoveObservers(unsigned long event)
 {
   bool modified = false;
+
+  std::set<float> modified_priorities;
 
   for (auto it = this->Observers.begin(); it != this->Observers.end();)
   {
@@ -399,6 +404,23 @@ void vtkSubjectHelper::RemoveObservers(unsigned long event)
     else
     {
       ++it;
+    }
+  }
+
+  for (const auto value : modified_priorities)
+  {
+    auto it = this->Observers.lower_bound(vtkObserverKey{ vtkPriority{ value, true } });
+    if (it == Observers.end())
+      continue;
+
+    if (!it->first.Priority.Pinned)
+    {
+      auto key = it->first;
+      key.Priority.Pinned = true;
+      Observers.emplace_hint(it, key, std::move(it->second));
+      Observers.erase(it);
+
+      Priorities.insert_or_assign(key.Tag, key.Priority);
     }
   }
 
@@ -443,6 +465,8 @@ void vtkSubjectHelper::RemoveObservers(unsigned long event, vtkCommand* cmd)
       key.Priority.Pinned = true;
       Observers.emplace_hint(it, key, std::move(it->second));
       Observers.erase(it);
+
+      Priorities.insert_or_assign(key.Tag, key.Priority);
     }
   }
 

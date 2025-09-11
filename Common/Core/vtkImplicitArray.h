@@ -266,6 +266,7 @@ public:
   {
     this->Initialize<BackendT>();
     this->Squeeze();
+    this->GenericDataArrayType::Initialize();
   }
 
   /**
@@ -282,6 +283,7 @@ public:
     return this->GetActualMemorySizeImpl<BackendT>();
   }
 
+  ///@{
   /**
    * Specific DeepCopy for implicit arrays
    *
@@ -303,6 +305,25 @@ public:
     this->SetNumberOfTuples(other->GetNumberOfTuples());
     this->SetBackend(other->GetBackend());
   }
+  using vtkDataArray::DeepCopy;
+  void DeepCopy(vtkDataArray* da) override
+  {
+    if (da == nullptr || da == this)
+    {
+      return;
+    }
+    // dispatch to the templated version if possible
+    if (auto otherImplicit = vtkImplicitArray<BackendT>::FastDownCast(da))
+    {
+      this->ImplicitDeepCopy(otherImplicit);
+    }
+    else
+    {
+      // otherwise fallback to generic implementation that will copy all values
+      this->vtkDataArray::DeepCopy(da);
+    }
+  }
+  ///@}
 
   ///@{
   /**
@@ -519,6 +540,8 @@ class vtkCompositeImplicitBackend;
 template <typename ValueType>
 struct vtkConstantImplicitBackend;
 template <typename ValueType>
+struct vtkCountingImplicitBackend;
+template <typename ValueType>
 class vtkStructuredPointBackend;
 template <typename ValueType>
 class vtkIndexedImplicitBackend;
@@ -560,6 +583,7 @@ namespace vtkDataArrayPrivate
 VTK_ABI_NAMESPACE_BEGIN
 VTK_DECLARE_VALUERANGE_IMPLICIT_BACKENDTYPE(vtkAffineImplicitBackend)
 VTK_DECLARE_VALUERANGE_IMPLICIT_BACKENDTYPE(vtkConstantImplicitBackend)
+VTK_DECLARE_VALUERANGE_IMPLICIT_BACKENDTYPE(vtkCountingImplicitBackend)
 VTK_DECLARE_VALUERANGE_IMPLICIT_BACKENDTYPE(vtkCompositeImplicitBackend)
 VTK_DECLARE_VALUERANGE_IMPLICIT_BACKENDTYPE(vtkStructuredPointBackend)
 VTK_DECLARE_VALUERANGE_IMPLICIT_BACKENDTYPE(vtkIndexedImplicitBackend)

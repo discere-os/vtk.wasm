@@ -138,7 +138,7 @@ bool CopyConnectivity(vtkUnstructuredGrid* input, vtkUnstructuredGrid* output,
 
   vtkNew<vtkCellArray> outCellArray;
   outCellArray->SetData(inOffsets, outConnectivity);
-  output->SetPolyhedralCells(input->GetCellTypesArray(), outCellArray, inFaceLocations, outFaces);
+  output->SetPolyhedralCells(input->GetCellTypes(), outCellArray, inFaceLocations, outFaces);
   return true;
 }
 }

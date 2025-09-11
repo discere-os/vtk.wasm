@@ -1384,9 +1384,12 @@ struct ExtractUG : public ExtractCellBoundaries<TInputIdType>
       auto& polys = localData.Polys;
 
       using ValueType = typename CellStateT::ValueType;
+      using OffsetsArrayType = typename CellStateT::OffsetsArrayType;
+      using TCellArrayType = vtkUnstructuredGrid::CellTypesArray_t<OffsetsArrayType, ValueType>;
       const auto connectivityPtr = state.GetConnectivityRange().begin();
       const auto offsets = state.GetOffsetsRange();
-      const unsigned char* cellTypes = This->Grid->GetCellTypesArray()->GetPointer(0);
+      const auto cellTypes = vtk::DataArrayValueRange<1, unsigned char>(
+        TCellArrayType::FastDownCast(This->Grid->GetCellTypes()));
 
       vtkIdType localFaceId;
       bool isGhost;
@@ -1433,7 +1436,7 @@ struct ExtractUG : public ExtractCellBoundaries<TInputIdType>
           // 2) When RemoveGhostInterfaces is off, we want to keep only the duplicate ghosts.
           // Since isGhost is always false for duplicates, the duplicate cells will be kept and the
           // the rest will be skipped.
-          const unsigned char& type = cellTypes[cellId];
+          const unsigned char type = cellTypes[cellId];
           isGhost = This->CellGhosts && This->CellGhosts[cellId] & This->MASKED_CELL;
           if (isGhost && (vtkCellTypes::GetDimension(type) < 3 || !This->RemoveGhostInterfaces))
           {

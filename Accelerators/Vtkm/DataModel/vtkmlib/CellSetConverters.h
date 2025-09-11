@@ -7,14 +7,15 @@
 #define vtkmlib_CellSetConverters_h
 
 #include "vtkAcceleratorsVTKmDataModelModule.h"
-#include "vtkmConfigDataModel.h" //required for general viskores setup
+#include "vtkSmartPointer.h"     // For vtkSmartPointer
+#include "vtkmConfigDataModel.h" // required for general viskores setup
 
 #include <viskores/cont/UnknownCellSet.h>
 #include <vtkType.h>
 
 VTK_ABI_NAMESPACE_BEGIN
 class vtkCellArray;
-class vtkUnsignedCharArray;
+class vtkDataArray;
 VTK_ABI_NAMESPACE_END
 
 namespace tovtkm
@@ -25,8 +26,8 @@ viskores::cont::UnknownCellSet ConvertSingleType(
   vtkCellArray* cells, int cellType, vtkIdType numberOfPoints, bool fallbackToVTK = true);
 
 VTKACCELERATORSVTKMDATAMODEL_EXPORT
-viskores::cont::UnknownCellSet Convert(vtkUnsignedCharArray* types, vtkCellArray* cells,
-  vtkIdType numberOfPoints, bool fallbackToVTK = true);
+viskores::cont::UnknownCellSet Convert(
+  vtkDataArray* types, vtkCellArray* cells, vtkIdType numberOfPoints, bool fallbackToVTK = true);
 VTK_ABI_NAMESPACE_END
 }
 
@@ -35,8 +36,9 @@ namespace fromvtkm
 VTK_ABI_NAMESPACE_BEGIN
 
 VTKACCELERATORSVTKMDATAMODEL_EXPORT
+bool Convert(const viskores::cont::UnknownCellSet& toConvert, vtkCellArray* cells);
 bool Convert(const viskores::cont::UnknownCellSet& toConvert, vtkCellArray* cells,
-  vtkUnsignedCharArray* types = nullptr);
+  vtkSmartPointer<vtkDataArray>& types);
 VTK_ABI_NAMESPACE_END
 }
 

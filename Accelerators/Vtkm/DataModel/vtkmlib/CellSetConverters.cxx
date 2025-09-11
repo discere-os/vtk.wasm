@@ -364,16 +364,52 @@ struct SupportedCellShape
 
 // convert a cell array of mixed types to a viskores CellSetExplicit
 viskores::cont::UnknownCellSet Convert(
-  vtkUnsignedCharArray* types, vtkCellArray* cells, vtkIdType numberOfPoints, bool fallbackToVTK)
+  vtkDataArray* types, vtkCellArray* cells, vtkIdType numberOfPoints, bool fallbackToVTK)
 {
-  auto shapes = tovtkm::vtkAOSDataArrayToFlatArrayHandle(types);
-  if (!viskores::cont::Algorithm::Reduce(
-        viskores::cont::make_ArrayHandleTransform(shapes, SupportedCellShape{}), true,
-        viskores::LogicalAnd()))
+  if (auto shapesAsAOSArray = vtkUnsignedCharArray::FastDownCast(types))
   {
-    throw viskores::cont::ErrorBadType("Unsupported VTK cell type in CellSet converter.");
+    auto shapes = tovtkm::vtkAOSDataArrayToFlatArrayHandle(shapesAsAOSArray);
+    if (!viskores::cont::Algorithm::Reduce(
+          viskores::cont::make_ArrayHandleTransform(shapes, SupportedCellShape{}), true,
+          viskores::LogicalAnd()))
+    {
+      throw viskores::cont::ErrorBadType("Unsupported VTK cell type in CellSet converter.");
+    }
+    return cells->Visit(BuildExplicitCellSetVisitor{}, shapes, numberOfPoints, fallbackToVTK);
   }
-  return cells->Visit(BuildExplicitCellSetVisitor{}, shapes, numberOfPoints, fallbackToVTK);
+  if (auto shapesAsVTKmArray = vtkmDataArray<viskores::UInt8>::SafeDownCast(types))
+  {
+    auto shapes = shapesAsVTKmArray->GetVtkmUnknownArrayHandle();
+    using ArrayHandle = viskores::cont::ArrayHandleBasic<viskores::UInt8>;
+    if (!shapes.template IsType<ArrayHandle>())
+    {
+      throw viskores::cont::ErrorBadType(
+        "Viskores Cell types array is expected to be of type ArrayHandleBasic<viskores::UInt8>.");
+    }
+    auto shapesHandle = shapes.template AsArrayHandle<ArrayHandle>();
+    // no check needs because it's a vtkmDataArray
+    return cells->Visit(BuildExplicitCellSetVisitor{}, shapesHandle, numberOfPoints, fallbackToVTK);
+  }
+  if (!fallbackToVTK)
+  {
+    auto typesRange = vtk::DataArrayValueRange<1, unsigned char>(types);
+    viskores::cont::ArrayHandleBasic<viskores::UInt8> shapes;
+    shapes.Allocate(typesRange.size());
+    std::copy(typesRange.begin(), typesRange.end(),
+      viskores::cont::ArrayPortalToIteratorBegin(shapes.WritePortal()));
+    if (!viskores::cont::Algorithm::Reduce(
+          viskores::cont::make_ArrayHandleTransform(shapes, SupportedCellShape{}), true,
+          viskores::LogicalAnd()))
+    {
+      throw viskores::cont::ErrorBadType("Unsupported VTK cell type in CellSet converter.");
+    }
+    return cells->Visit(BuildExplicitCellSetVisitor{}, shapes, numberOfPoints, fallbackToVTK);
+  }
+  else
+  {
+    throw viskores::cont::ErrorBadType("Unsupported VTK cell types array type in "
+                                       "CellSetExplicit converter.");
+  }
 }
 
 VTK_ABI_NAMESPACE_END
@@ -383,8 +419,14 @@ namespace fromvtkm
 {
 VTK_ABI_NAMESPACE_BEGIN
 
+bool Convert(const viskores::cont::UnknownCellSet& toConvert, vtkCellArray* cells)
+{
+  vtkSmartPointer<vtkDataArray> types = nullptr;
+  return Convert(toConvert, cells, types);
+}
+
 bool Convert(const viskores::cont::UnknownCellSet& toConvert, vtkCellArray* cells,
-  vtkUnsignedCharArray* typesArray)
+  vtkSmartPointer<vtkDataArray>& typesDAArray)
 {
   const auto* cellset = toConvert.GetCellSetBase();
   const viskores::Id numCells = cellset->GetNumberOfCells();
@@ -398,15 +440,10 @@ bool Convert(const viskores::cont::UnknownCellSet& toConvert, vtkCellArray* cell
     auto connectivity = vtk::TakeSmartPointer(make_vtkmDataArray(single.GetConnectivityArray(
       viskores::TopologyElementTagCell(), viskores::TopologyElementTagPoint())));
     cells->SetData(offsets, connectivity);
-    if (typesArray != nullptr)
+    if (typesDAArray != nullptr)
     {
-      typesArray->SetNumberOfComponents(1);
-      typesArray->SetNumberOfTuples(static_cast<vtkIdType>(numCells));
-      for (viskores::Id cellId = 0; cellId < numCells; ++cellId)
-      {
-        const vtkIdType vtkCellId = static_cast<vtkIdType>(cellId);
-        typesArray->SetValue(vtkCellId, cellset->GetCellShape(cellId));
-      }
+      typesDAArray = vtk::TakeSmartPointer(make_vtkmDataArray(
+        viskores::cont::ArrayHandleConstant<viskores::UInt8>(single.GetCellShape(0), numCells)));
     }
     return true;
   }
@@ -421,28 +458,21 @@ bool Convert(const viskores::cont::UnknownCellSet& toConvert, vtkCellArray* cell
     cells->SetData(offsets, connectivity);
     auto shapesArray = explicitCS.GetShapesArray(
       viskores::TopologyElementTagCell(), viskores::TopologyElementTagPoint());
-    if (typesArray != nullptr)
+    if (typesDAArray != nullptr)
     {
-      typesArray->SetNumberOfComponents(1);
-      typesArray->SetNumberOfTuples(static_cast<vtkIdType>(numCells));
-      for (viskores::Id cellId = 0; cellId < numCells; ++cellId)
-      {
-        const vtkIdType vtkCellId = static_cast<vtkIdType>(cellId);
-        typesArray->SetValue(vtkCellId, cellset->GetCellShape(cellId));
-      }
+      typesDAArray = vtk::TakeSmartPointer(make_vtkmDataArray(shapesArray));
     }
     return true;
   }
   vtkGenericWarningMacro(<< "Zero copy in fromvtkm::Convert failed!");
   const viskores::Id maxSize = numCells * 8; // largest cell type is hex
 
-  // TODO this could steal the guts out of explicit cellsets as a future
-  // no-copy optimization.
   vtkNew<vtkIdTypeArray> offsetsArray;
   offsetsArray->SetNumberOfTuples(static_cast<vtkIdType>(numCells + 1));
   vtkNew<vtkIdTypeArray> connArray;
   connArray->SetNumberOfTuples(static_cast<vtkIdType>(maxSize));
 
+  vtkNew<vtkUnsignedCharArray> typesArray;
   if (typesArray)
   {
     typesArray->SetNumberOfComponents(1);
@@ -474,6 +504,7 @@ bool Convert(const viskores::cont::UnknownCellSet& toConvert, vtkCellArray* cell
   offsetsArray->SetValue(static_cast<vtkIdType>(numCells), connSize);
   connArray->Resize(connSize);
   cells->SetData(offsetsArray, connArray);
+  typesDAArray = typesArray;
 
   return true;
 }

@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: BSD-3-Clause
 #include "vtkAppendFilter.h"
 
+#include "vtkArrayDispatch.h"
 #include "vtkCellData.h"
 #include "vtkDataSetCollection.h"
 #include "vtkIdTypeArray.h"
@@ -101,6 +102,17 @@ vtkDataSetCollection* vtkAppendFilter::GetInputList()
 
 namespace
 {
+struct CopyCellTypes
+{
+  template <class TCellTypesArray>
+  void operator()(
+    TCellTypesArray* cellTypes, vtkUnsignedCharArray* outputCellTypes, vtkIdType cellOffset)
+  {
+    auto cellTypesRange = vtk::DataArrayValueRange<1, unsigned char>(cellTypes);
+    std::copy(
+      cellTypesRange.begin(), cellTypesRange.end(), outputCellTypes->GetPointer(cellOffset));
+  }
+};
 struct AppendCellArray
 {
   template <typename CellStateT>
@@ -491,9 +503,13 @@ int vtkAppendFilter::RequestData(vtkInformation* vtkNotUsed(request),
         if (auto ug = vtkUnstructuredGrid::SafeDownCast(dataset)) // vtkUnstructuredGrid
         {
           // copy cell types
-          auto cellTypes = ug->GetCellTypesArray();
-          std::copy_n(
-            cellTypes->GetPointer(0), numberOfCells, cellTypesArray->GetPointer(cellOffset));
+          auto cellTypes = ug->GetCellTypes();
+          using Dispatcher =
+            vtkArrayDispatch::DispatchByArray<vtkUnstructuredGrid::CellTypesArrays>;
+          if (!Dispatcher::Execute(cellTypes, CopyCellTypes{}, cellTypesArray, cellOffset))
+          {
+            CopyCellTypes{}(cellTypes, cellTypesArray, cellOffset);
+          }
           // copy cells
           ug->GetCells()->Visit(AppendCellArray{}, offsetsArray, connectivityArray, cellOffset,
             cellConnectivityOffset, globalIndices, pointOffset);

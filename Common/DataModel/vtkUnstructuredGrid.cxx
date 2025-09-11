@@ -21,9 +21,7 @@
 #include "vtkNew.h"
 #include "vtkObjectFactory.h"
 #include "vtkPointData.h"
-#include "vtkPolyhedron.h"
 #include "vtkStaticCellLinks.h"
-#include "vtkUnsignedCharArray.h"
 #include "vtkUnstructuredGridCellIterator.h"
 
 #include <algorithm>
@@ -47,7 +45,7 @@ struct RemoveGhostCellsWorker
   template <class ArrayT1, class ArrayT2, class ArrayT3>
   void operator()(ArrayT1* inputOffsets, ArrayT2* inputFacesOffsets,
     ArrayT3* inputFaceLocationsOffsets, vtkDataArray* inputConnectivityDA,
-    vtkDataArray* inputFacesDA, vtkDataArray* inputFaceLocationsDA, vtkUnsignedCharArray* types,
+    vtkDataArray* inputFacesDA, vtkDataArray* inputFaceLocationsDA, vtkDataArray* typesDA,
     vtkUnsignedCharArray* ghostCells, vtkIdType numPoints, vtkDataArray* outputOffsetsDA,
     vtkDataArray* outputConnectivityDA, vtkDataArray* outputFacesOffsetsDA,
     vtkDataArray* outputFacesDA, vtkDataArray* outputFaceLocationsOffsetsDA,
@@ -58,6 +56,9 @@ struct RemoveGhostCellsWorker
       return;
     }
 
+    using TCellTypesArray =
+      vtkUnstructuredGrid::CellTypesArray_t<ArrayT1, vtk::GetAPIType<ArrayT1, vtkIdType>>;
+    auto types = vtkArrayDownCast<TCellTypesArray>(typesDA);
     auto outputOffsets = vtkArrayDownCast<ArrayT1>(outputOffsetsDA);
     auto inputConnectivity = vtkArrayDownCast<ArrayT1>(inputConnectivityDA);
     auto outputConnectivity = vtkArrayDownCast<ArrayT1>(outputConnectivityDA);
@@ -72,7 +73,7 @@ struct RemoveGhostCellsWorker
     auto outputOffsetsRange = vtk::DataArrayValueRange<1>(outputOffsets);
     auto outputConnectivityRange = vtk::DataArrayValueRange<1>(outputConnectivity);
 
-    auto typesRange = vtk::DataArrayValueRange<1>(types);
+    auto typesRange = vtk::DataArrayValueRange<1, unsigned char>(types);
     auto ghostCellsRange = vtk::DataArrayValueRange<1>(ghostCells);
 
     //
@@ -332,8 +333,18 @@ void vtkUnstructuredGrid::Initialize()
 //------------------------------------------------------------------------------
 int vtkUnstructuredGrid::GetCellType(vtkIdType cellId)
 {
-  vtkDebugMacro(<< "Returning cell type " << static_cast<int>(this->Types->GetValue(cellId)));
-  return static_cast<int>(this->Types->GetValue(cellId));
+  if (auto aosTypes = this->GetCellTypes<vtkUnsignedCharArray>())
+  {
+    return static_cast<int>(aosTypes->GetValue(cellId));
+  }
+  else if (auto constantTypes = this->GetCellTypes<vtkConstantUnsignedCharArray>())
+  {
+    return static_cast<int>(constantTypes->GetValue(cellId));
+  }
+  else
+  {
+    return static_cast<int>(this->Types->GetComponent(cellId, 0));
+  }
 }
 
 //------------------------------------------------------------------------------
@@ -352,7 +363,7 @@ vtkCell* vtkUnstructuredGrid::GetCell(vtkIdType cellId)
 //------------------------------------------------------------------------------
 void vtkUnstructuredGrid::GetCell(vtkIdType cellId, vtkGenericCell* cell)
 {
-  const int cellType = static_cast<int>(this->Types->GetValue(cellId));
+  const int cellType = this->GetCellType(cellId);
   cell->SetCellType(cellType);
 
   this->Connectivity->GetCellAtId(cellId, cell->PointIds);
@@ -479,7 +490,20 @@ vtkIdType vtkUnstructuredGrid::InternalInsertNextCell(int type, vtkIdList* ptIds
   }
 
   // insert cell type
-  return this->Types->InsertNextValue(static_cast<unsigned char>(type));
+  if (auto aosTypes = this->GetCellTypes<vtkUnsignedCharArray>())
+  {
+    return aosTypes->InsertNextValue(static_cast<unsigned char>(type));
+  }
+  else if (auto constantTypes = this->GetCellTypes<vtkConstantUnsignedCharArray>())
+  {
+    return constantTypes->InsertNextValue(static_cast<unsigned char>(type));
+  }
+  else
+  {
+    double val = static_cast<double>(type);
+    this->Types->InsertNextTuple(&val);
+    return this->Types->GetNumberOfTuples() - 1;
+  }
 }
 
 //------------------------------------------------------------------------------
@@ -527,7 +551,19 @@ vtkIdType vtkUnstructuredGrid::InternalInsertNextCell(
       npts, ptIds, realnpts, this->Connectivity, this->Faces, this->FaceLocations);
   }
 
-  return this->Types->InsertNextValue(static_cast<unsigned char>(type));
+  if (auto aosTypes = this->GetCellTypes<vtkUnsignedCharArray>())
+  {
+    return aosTypes->InsertNextValue(static_cast<unsigned char>(type));
+  }
+  else if (auto constantTypes = this->GetCellTypes<vtkConstantUnsignedCharArray>())
+  {
+    return constantTypes->InsertNextValue(static_cast<unsigned char>(type));
+  }
+  else
+  {
+    double val = static_cast<double>(type);
+    return this->Types->InsertNextTuple(&val);
+  }
 }
 
 //------------------------------------------------------------------------------
@@ -574,7 +610,19 @@ vtkIdType vtkUnstructuredGrid::InternalInsertNextCell(
     faces += npts + 1;
   } // for all faces
 
-  return this->Types->InsertNextValue(static_cast<unsigned char>(type));
+  if (auto aosTypes = this->GetCellTypes<vtkUnsignedCharArray>())
+  {
+    return aosTypes->InsertNextValue(static_cast<unsigned char>(type));
+  }
+  else if (auto constantTypes = this->GetCellTypes<vtkConstantUnsignedCharArray>())
+  {
+    return constantTypes->InsertNextValue(static_cast<unsigned char>(type));
+  }
+  else
+  {
+    double val = static_cast<double>(type);
+    return this->Types->InsertNextTuple(&val);
+  }
 }
 
 //------------------------------------------------------------------------------
@@ -615,7 +663,19 @@ vtkIdType vtkUnstructuredGrid::InternalInsertNextCell(
   }
   this->Faces->Append(faces); // all faces
 
-  return this->Types->InsertNextValue(static_cast<unsigned char>(type));
+  if (auto aosTypes = this->GetCellTypes<vtkUnsignedCharArray>())
+  {
+    return aosTypes->InsertNextValue(static_cast<unsigned char>(type));
+  }
+  else if (auto constantTypes = this->GetCellTypes<vtkConstantUnsignedCharArray>())
+  {
+    return constantTypes->InsertNextValue(static_cast<unsigned char>(type));
+  }
+  else
+  {
+    double val = static_cast<double>(type);
+    return this->Types->InsertNextTuple(&val);
+  }
 }
 
 //------------------------------------------------------------------------------
@@ -788,10 +848,10 @@ vtkCellArray* vtkUnstructuredGrid::GetPolyhedronFaceLocations()
 //------------------------------------------------------------------------------
 void vtkUnstructuredGrid::SetCells(int type, vtkCellArray* cells)
 {
-  vtkNew<vtkUnsignedCharArray> types;
+  vtkNew<vtkConstantUnsignedCharArray> types;
+  types->ConstructBackend(static_cast<unsigned char>(type));
   types->SetNumberOfComponents(1);
   types->SetNumberOfValues(cells->GetNumberOfCells());
-  types->FillValue(static_cast<unsigned char>(type));
 
   this->SetCells(types, cells);
 }
@@ -812,17 +872,21 @@ void vtkUnstructuredGrid::SetCells(int* types, vtkCellArray* cells)
 }
 
 //------------------------------------------------------------------------------
-void vtkUnstructuredGrid::SetCells(vtkUnsignedCharArray* cellTypes, vtkCellArray* cells)
+void vtkUnstructuredGrid::SetCells(vtkDataArray* cellTypes, vtkCellArray* cells)
 {
+  this->Types = cellTypes;
   // check if cells contain any polyhedron cell
   const vtkIdType ncells = cells->GetNumberOfCells();
-  const auto typeRange = vtk::DataArrayValueRange<1>(cellTypes);
+  this->GetDistinctCellTypesArray();
+  const auto distinctTypes = vtk::DataArrayValueRange<1>(this->GetDistinctCellTypesArray());
   const bool containPolyhedron =
-    std::find(typeRange.cbegin(), typeRange.cend(), VTK_POLYHEDRON) != typeRange.cend();
+    std::find(distinctTypes.cbegin(), distinctTypes.cend(), VTK_POLYHEDRON) != distinctTypes.cend();
 
   if (!containPolyhedron)
   {
-    this->SetPolyhedralCells(cellTypes, cells, nullptr, nullptr);
+    this->Connectivity = cells;
+    // DistinctCellTypes, DistinctCellTypesUpdateMTime are computed above
+    this->Faces = this->FaceLocations = nullptr;
     return;
   }
 
@@ -841,6 +905,7 @@ void vtkUnstructuredGrid::SetCells(vtkUnsignedCharArray* cellTypes, vtkCellArray
 
   auto cellIter = vtkSmartPointer<vtkCellArrayIterator>::Take(cells->NewIterator());
 
+  auto cellTypesRange = vtk::DataArrayValueRange<1, unsigned char>(cellTypes);
   for (cellIter->GoToFirstCell(); !cellIter->IsDoneWithTraversal(); cellIter->GoToNextCell())
   {
     vtkIdType npts;
@@ -848,7 +913,7 @@ void vtkUnstructuredGrid::SetCells(vtkUnsignedCharArray* cellTypes, vtkCellArray
     cellIter->GetCurrentCell(npts, pts);
     const vtkIdType cellId = cellIter->GetCurrentCellId();
 
-    if (cellTypes->GetValue(cellId) != VTK_POLYHEDRON)
+    if (cellTypesRange[cellId] != VTK_POLYHEDRON)
     {
       newCells->InsertNextCell(npts, pts);
       faceLocations->InsertNextCell(0);
@@ -862,7 +927,10 @@ void vtkUnstructuredGrid::SetCells(vtkUnsignedCharArray* cellTypes, vtkCellArray
     }
   }
 
-  this->SetPolyhedralCells(cellTypes, newCells, faceLocations, faces);
+  this->Connectivity = newCells;
+  // DistinctCellTypes, DistinctCellTypesUpdateMTime are compute above
+  this->Faces = faces;
+  this->FaceLocations = faceLocations;
 }
 
 // VTK_DEPRECATED_IN_9_6_0()
@@ -917,8 +985,8 @@ void vtkUnstructuredGrid::SetCells(vtkUnsignedCharArray* cellTypes, vtkCellArray
 }
 
 //------------------------------------------------------------------------------
-void vtkUnstructuredGrid::SetPolyhedralCells(vtkUnsignedCharArray* cellTypes, vtkCellArray* cells,
-  vtkCellArray* faceLocations, vtkCellArray* faces)
+void vtkUnstructuredGrid::SetPolyhedralCells(
+  vtkDataArray* cellTypes, vtkCellArray* cells, vtkCellArray* faceLocations, vtkCellArray* faces)
 {
   this->Connectivity = cells;
   this->Types = cellTypes;
@@ -1015,7 +1083,15 @@ vtkUnsignedCharArray* vtkUnstructuredGrid::GetDistinctCellTypesArray()
       this->DistinctCellTypes->Register(this);
       this->DistinctCellTypes->Delete();
     }
-    vtkDataSet::GetDistinctCellTypes(this->DistinctCellTypes);
+    if (auto constantTypes = this->GetCellTypes<vtkConstantUnsignedCharArray>())
+    {
+      this->DistinctCellTypes->Reset();
+      this->DistinctCellTypes->InsertNextType(constantTypes->GetValue(0));
+    }
+    else
+    {
+      vtkDataSet::GetDistinctCellTypes(this->DistinctCellTypes);
+    }
 
     this->DistinctCellTypesUpdateMTime = this->Types->GetMTime();
   }
@@ -1023,11 +1099,13 @@ vtkUnsignedCharArray* vtkUnstructuredGrid::GetDistinctCellTypesArray()
   return this->DistinctCellTypes->GetCellTypesArray();
 }
 
-//------------------------------------------------------------------------------
-vtkUnsignedCharArray* vtkUnstructuredGrid::GetCellTypesArray()
-{
-  return this->Types;
-}
+//----------------------------------------------------------------------------
+template vtkUnsignedCharArray* vtkUnstructuredGrid::GetCellTypes<vtkUnsignedCharArray>();
+//----------------------------------------------------------------------------
+template vtkConstantUnsignedCharArray*
+vtkUnstructuredGrid::GetCellTypes<vtkConstantUnsignedCharArray>();
+//----------------------------------------------------------------------------
+template vtkDataArray* vtkUnstructuredGrid::GetCellTypes<vtkDataArray>();
 
 //----------------------------------------------------------------------------
 // Supporting functions for GetFaceStream()
@@ -1386,7 +1464,7 @@ void vtkUnstructuredGrid::DeepCopy(vtkDataObject* dataObject)
     }
     if (grid->Types)
     {
-      this->Types = vtkSmartPointer<vtkUnsignedCharArray>::New();
+      this->Types = vtk::TakeSmartPointer(grid->Types->NewInstance());
       this->Types->DeepCopy(grid->Types);
     }
     else
@@ -1799,19 +1877,13 @@ int vtkUnstructuredGrid::GetCellNumberOfFaces(
 //------------------------------------------------------------------------------
 int vtkUnstructuredGrid::IsHomogeneous()
 {
-  unsigned char type;
   if (this->Types && this->Types->GetMaxId() >= 0)
   {
-    type = Types->GetValue(0);
-    vtkIdType numCells = this->GetNumberOfCells();
-    for (vtkIdType cellId = 0; cellId < numCells; ++cellId)
+    if (this->GetCellTypes<vtkConstantUnsignedCharArray>())
     {
-      if (this->Types->GetValue(cellId) != type)
-      {
-        return 0;
-      }
+      return 1;
     }
-    return 1;
+    return this->GetDistinctCellTypesArray()->GetNumberOfValues() == 1 ? 1 : 0;
   }
   return 0;
 }
@@ -1820,9 +1892,10 @@ int vtkUnstructuredGrid::IsHomogeneous()
 // Fill container with indices of cells which match given type.
 void vtkUnstructuredGrid::GetIdsOfCellsOfType(int type, vtkIdTypeArray* array)
 {
+  const auto cellTypesRange = vtk::DataArrayValueRange<1, int>(this->Types);
   for (int cellId = 0; cellId < this->GetNumberOfCells(); cellId++)
   {
-    if (static_cast<int>(Types->GetValue(cellId)) == type)
+    if (cellTypesRange[cellId] == type)
     {
       array->InsertNextValue(cellId);
     }

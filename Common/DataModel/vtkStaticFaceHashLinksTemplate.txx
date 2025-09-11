@@ -138,10 +138,13 @@ struct vtkStaticFaceHashLinksTemplate<TInputIdType, TFaceIdType>::CreateFacesInf
     void operator()(
       CellStateT& state, CreateFacesInformation* This, vtkIdType beginBatchId, vtkIdType endBatchId)
     {
+      using ValueType = typename CellStateT::ValueType;
+      using OffsetsArrayType = typename CellStateT::OffsetsArrayType;
+      using TCellTypesArray = vtkUnstructuredGrid::CellTypesArray_t<OffsetsArrayType, ValueType>;
       const auto connectivity = state.GetConnectivityRange();
       const auto offsets = state.GetOffsetsRange();
-      const unsigned char* cellTypes = This->Input->GetCellTypesArray()->GetPointer(0);
-
+      const auto cellTypes = vtk::DataArrayValueRange<1, unsigned char>(
+        TCellTypesArray::FastDownCast(This->Input->GetCellTypes()));
       auto cell = This->TLCell.Local();
       auto faceIdsList = This->TLFaceIds.Local();
       auto facePointIdsList = This->TLFacePointIds.Local();

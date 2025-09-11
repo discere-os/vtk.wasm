@@ -35,7 +35,7 @@ static nlohmann::json Serialize_vtkUnstructuredGrid(
   state["SuperClassNames"].push_back("vtkUnstructuredGridBase");
   state["DataObjectType"] = object->GetDataObjectType();
   state["Cells"] = serializer->SerializeJSON(object->GetCells());
-  state["CellTypes"] = serializer->SerializeJSON(object->GetCellTypesArray());
+  state["CellTypes"] = serializer->SerializeJSON(object->GetCellTypes());
   state["MeshMTime"] = object->GetMeshMTime();
   return state;
 }

@@ -165,8 +165,9 @@ vtkDataArray* vtkXdmf3DataSet::XdmfToVTKArray(XdmfArray* xArray,
     // deepcopy
     switch (vArray->GetDataType())
     {
-      vtkTemplateMacro(
-        xArray->getValues(0, static_cast<VTK_TT*>(vArray->GetVoidPointer(0)), ntuples * ncomp););
+      vtkTemplateMacro(xArray->getValues(0,
+        vtkAOSDataArrayTemplate<VTK_TT>::FastDownCast(vArray->ToAOSDataArray())->GetPointer(0),
+        ntuples * ncomp););
       default:
         cerr << "UNKNOWN" << endl;
     }
@@ -179,12 +180,6 @@ vtkDataArray* vtkXdmf3DataSet::XdmfToVTKArray(XdmfArray* xArray,
     }
 #endif
 
-    /*
-        cerr
-          << xArray << " " << xArray->getValuesInternal() << " "
-          << vArray->GetVoidPointer(0) << " " << ntuples << " "
-          << vArray << " " << vArray->GetName() << endl;
-    */
     vtkXdmf3DataSet_ReleaseIfNeeded(xArray, freeMe);
   }
   return vArray;
@@ -222,11 +217,14 @@ bool vtkXdmf3DataSet::VTKToXdmfArray(
 #define DO_DEEPWRITE 1
 #if DO_DEEPWRITE
 #define XDMF_ARRAY_COPY(type, xdmfarr, vtkarr)                                                     \
-  xdmfarr->insert(0, static_cast<type*>(vtkarr->GetVoidPointer(0)), vtkarr->GetDataSize())
+  xdmfarr->insert(0,                                                                               \
+    vtkAOSDataArrayTemplate<type>::FastDownCast(vtkarr->ToAOSDataArray())->GetPointer(0)),             \
+    vtkarr->GetDataSize())
 #else
 #define XDMF_ARRAY_COPY(type, xdmfarr, vtkarr)                                                     \
   xdmfarr->setValuesInternal(                                                                      \
-    static_cast<type*>(vtkarr->GetVoidPointer(0)), vtkarr->GetDataSize(), false)
+    vtkAOSDataArrayTemplate<type>::FastDownCast(vtkarr->ToAOSDataArray())->GetPointer(0)),             \
+    vtkarr->GetDataSize(), false)
 #endif
 
   // TODO: verify the 32/64 choices are correct in all configurations
@@ -291,13 +289,6 @@ bool vtkXdmf3DataSet::VTKToXdmfArray(
       break;
     case VTK_STRING:
       return false;
-      // TODO: what is correct syntax here?
-      // xArray->initialize(XdmfArrayType::String(), xdims);
-      // xArray->setValuesInternal(
-      //  static_cast<std::string>(vArray->GetVoidPointer(0)),
-      //  vArray->GetDataSize(),
-      //  false);
-      // break;
     case VTK_OPAQUE:
     case VTK_LONG_LONG:
     case VTK_UNSIGNED_LONG_LONG:

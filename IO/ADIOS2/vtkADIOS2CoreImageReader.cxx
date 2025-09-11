@@ -1,7 +1,6 @@
 // SPDX-FileCopyrightText: Copyright (c) Ken Martin, Will Schroeder, Bill Lorensen
 // SPDX-License-Identifier: BSD-3-Clause
 #include "vtkADIOS2CoreImageReader.h"
-#include "Core/vtkADIOS2CoreTypeTraits.h"
 
 #include "vtkCellData.h"
 #include "vtkCharArray.h"
@@ -773,47 +772,47 @@ void vtkADIOS2CoreImageReader::ReadImageBlocks(vtkMultiBlockDataSet* mbds)
         }
         else if (typeStr == "char")
         {
-          dataArray = this->PopulateDataArrayFromVar<char, NativeToVTKType>(varName, blockI);
+          dataArray = this->PopulateDataArrayFromVar<char>(varName, blockI);
         }
         else if (typeStr == "int8_t")
         {
-          dataArray = this->PopulateDataArrayFromVar<int8_t, NativeToVTKType>(varName, blockI);
+          dataArray = this->PopulateDataArrayFromVar<vtkTypeInt8>(varName, blockI);
         }
         else if (typeStr == "uint8_t")
         {
-          dataArray = this->PopulateDataArrayFromVar<uint8_t, NativeToVTKType>(varName, blockI);
+          dataArray = this->PopulateDataArrayFromVar<vtkTypeUInt8>(varName, blockI);
         }
         else if (typeStr == "int16_t")
         {
-          dataArray = this->PopulateDataArrayFromVar<int16_t, NativeToVTKType>(varName, blockI);
+          dataArray = this->PopulateDataArrayFromVar<vtkTypeInt16>(varName, blockI);
         }
         else if (typeStr == "uint16_t")
         {
-          dataArray = this->PopulateDataArrayFromVar<uint16_t, NativeToVTKType>(varName, blockI);
+          dataArray = this->PopulateDataArrayFromVar<vtkTypeUInt16>(varName, blockI);
         }
         else if (typeStr == "int32_t")
         {
-          dataArray = this->PopulateDataArrayFromVar<int32_t, NativeToVTKType>(varName, blockI);
+          dataArray = this->PopulateDataArrayFromVar<vtkTypeInt32>(varName, blockI);
         }
         else if (typeStr == "uint32_t")
         {
-          dataArray = this->PopulateDataArrayFromVar<uint32_t, NativeToVTKType>(varName, blockI);
+          dataArray = this->PopulateDataArrayFromVar<vtkTypeUInt32>(varName, blockI);
         }
         else if (typeStr == "int64_t")
         {
-          dataArray = this->PopulateDataArrayFromVar<int64_t, NativeToVTKType>(varName, blockI);
+          dataArray = this->PopulateDataArrayFromVar<vtkTypeInt64>(varName, blockI);
         }
         else if (typeStr == "uint64_t")
         {
-          dataArray = this->PopulateDataArrayFromVar<uint64_t, NativeToVTKType>(varName, blockI);
+          dataArray = this->PopulateDataArrayFromVar<vtkTypeUInt64>(varName, blockI);
         }
         else if (typeStr == "float")
         {
-          dataArray = this->PopulateDataArrayFromVar<float, NativeToVTKType>(varName, blockI);
+          dataArray = this->PopulateDataArrayFromVar<vtkTypeFloat32>(varName, blockI);
         }
         else if (typeStr == "double")
         {
-          dataArray = this->PopulateDataArrayFromVar<double, NativeToVTKType>(varName, blockI);
+          dataArray = this->PopulateDataArrayFromVar<vtkTypeFloat64>(varName, blockI);
         }
         else if (typeStr == "long double")
         {
@@ -998,11 +997,11 @@ void vtkADIOS2CoreImageReader::CalculateWorkDistribution(const std::string& varN
 }
 
 //------------------------------------------------------------------------------
-template <typename T, template <typename...> class U>
+template <typename T>
 vtkSmartPointer<vtkAbstractArray> vtkADIOS2CoreImageReader::PopulateDataArrayFromVar(
   const std::string& varName, size_t blockIndex)
 {
-  vtkSmartPointer<vtkAbstractArray> array = vtkDataArray::CreateDataArray(U<T>::VTKType);
+  vtkNew<vtkAOSDataArrayTemplate<T>> array;
   try
   {
     auto varADIOS2 = this->Impl->AdiosIO.InquireVariable<T>(varName);
@@ -1012,7 +1011,7 @@ vtkSmartPointer<vtkAbstractArray> vtkADIOS2CoreImageReader::PopulateDataArrayFro
     array->SetNumberOfComponents(1);
     array->SetName(varName.c_str());
     array->SetNumberOfTuples(static_cast<vtkIdType>(varADIOS2.SelectionSize()));
-    this->Impl->BpReader.Get(varADIOS2, static_cast<T*>(array->GetVoidPointer(0)));
+    this->Impl->BpReader.Get(varADIOS2, array->GetPointer(0)));
   }
   catch (const std::exception& ex)
   {

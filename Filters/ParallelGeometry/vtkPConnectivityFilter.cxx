@@ -69,7 +69,7 @@ struct ExchangeBoundsWorker : public WorkerBase
   {
     memcpy(this->Bounds, bounds, 6 * sizeof(double));
 
-    using Dispatcher = vtkArrayDispatch::DispatchByArray<PointArrayTypes>;
+    using Dispatcher = vtkArrayDispatch::DispatchByArray<vtkArrayDispatch::AoSArrays>;
     return Dispatcher::Execute(allBoundsArray, *this);
   }
 
@@ -90,8 +90,7 @@ struct ExchangeBoundsWorker : public WorkerBase
 
     allBounds->SetNumberOfComponents(6);
     allBounds->SetNumberOfTuples(this->SubController->GetNumberOfProcesses());
-    this->SubController->AllGather(
-      typedBounds, reinterpret_cast<typename TArray::ValueType*>(allBounds->GetVoidPointer(0)), 6);
+    this->SubController->AllGather(typedBounds, allBounds->GetPointer(0), 6);
   }
 
 protected:

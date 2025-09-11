@@ -1294,7 +1294,7 @@ int vtkCGNSReader::vtkPrivate::readSolution(const std::string& solutionNameStr, 
     {
       if (cgio_read_data_type(self->cgioNum, cgioVarId, fieldSrcStart, fieldSrcEnd, fieldSrcStride,
             fieldDataType, cellDim, fieldMemDims, fieldMemStart, fieldMemEnd, fieldMemStride,
-            vtkVars[ff]->GetVoidPointer(0)) != CG_OK)
+            vtkVars[ff]->GetVoidPointer(0)) != CG_OK) // NOLINT(bugprone-unsafe-functions)
       {
         char message[81];
         cgio_error_message(message);
@@ -1305,7 +1305,8 @@ int vtkCGNSReader::vtkPrivate::readSolution(const std::string& solutionNameStr, 
     {
       if (cgio_read_data_type(self->cgioNum, cgioVarId, fieldSrcStart, fieldSrcEnd, fieldSrcStride,
             fieldDataType, cellDim, fieldVectMemDims, fieldVectMemStart, fieldVectMemEnd,
-            fieldVectMemStride, vtkVars[ff]->GetVoidPointer(cgnsVars[ff].xyzIndex - 1)) != CG_OK)
+            fieldVectMemStride, // NOLINTNEXTLINE(bugprone-unsafe-functions)
+            vtkVars[ff]->GetVoidPointer(cgnsVars[ff].xyzIndex - 1)) != CG_OK)
       {
         char message[81];
         cgio_error_message(message);
@@ -1528,7 +1529,7 @@ int vtkCGNSReader::vtkPrivate::readBCData(double nodeId, int cellDim, int physic
             default:
               continue;
           }
-
+          assert(arr->HasStandardMemoryLayout() && "Array must have standard memory layout");
           arr->SetName(iter->name);
           arr->SetNumberOfComponents(physicalDim);
           arr->SetNumberOfTuples(numValues);
@@ -1577,7 +1578,7 @@ int vtkCGNSReader::vtkPrivate::readBCData(double nodeId, int cellDim, int physic
             if (!cgnsVars[ff].isComponent)
             {
               if (cgio_read_all_data_type(self->cgioNum, cgioVarId, fieldDataType,
-                    vtkVars[ff]->GetVoidPointer(0)) != CG_OK)
+                    vtkVars[ff]->GetVoidPointer(0)) != CG_OK) // NOLINT(bugprone-unsafe-functions)
               {
                 char message[81];
                 cgio_error_message(message);
@@ -1614,7 +1615,8 @@ int vtkCGNSReader::vtkPrivate::readBCData(double nodeId, int cellDim, int physic
 
               if (cgio_read_data_type(self->cgioNum, cgioVarId, fieldSrcStart, fieldSrcEnd,
                     fieldSrcStride, fieldDataType, 1, fieldVectMemDims, fieldVectMemStart,
-                    fieldVectMemEnd, fieldVectMemStride,
+                    fieldVectMemEnd,
+                    fieldVectMemStride, // NOLINTNEXTLINE(bugprone-unsafe-functions)
                     vtkVars[ff]->GetVoidPointer(cgnsVars[ff].xyzIndex - 1)) != CG_OK)
               {
                 char message[81];
@@ -1760,6 +1762,7 @@ int vtkCGNSReader::vtkPrivate::AllocateVtkArray(int physicalDim, int requestedVe
         default:
           continue;
       }
+      assert(vtkVars[ff]->HasStandardMemoryLayout() && "Array must have standard memory layout");
       vtkVars[ff]->SetName(cgnsVars[ff].name);
       vtkVars[ff]->SetNumberOfComponents(1);
       vtkVars[ff]->SetNumberOfTuples(nVals);

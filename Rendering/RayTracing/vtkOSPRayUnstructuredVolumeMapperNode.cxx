@@ -125,7 +125,7 @@ void vtkOSPRayUnstructuredVolumeMapperNode::Render(bool prepass)
       vtkFloatArray* vptsArray = vtkFloatArray::FastDownCast(dataSet->GetPoints()->GetData());
       if (vptsArray)
       {
-        verticesData = ospNewSharedData1D(vptsArray->GetVoidPointer(0), OSP_VEC3F, numberOfPoints);
+        verticesData = ospNewSharedData1D(vptsArray->GetPointer(0), OSP_VEC3F, numberOfPoints);
       }
       else
       {
@@ -151,18 +151,33 @@ void vtkOSPRayUnstructuredVolumeMapperNode::Render(bool prepass)
       {
         bool is32bit = !cellArray->IsStorage64Bit();
         auto ctypes = dataSet->GetCellTypesArray();
-        OSPData cellTypeData =
-          ospNewSharedData1D(ctypes->GetVoidPointer(0), OSP_UCHAR, numberOfCells);
+        OSPData cellTypeData = ospNewSharedData1D(ctypes->GetPointer(0), OSP_UCHAR, numberOfCells);
         ospCommit(cellTypeData);
         ospSetObject(this->OSPRayVolume, "cell.type", cellTypeData);
-        auto off = cellArray->GetOffsetsArray();
-        OSPData cellIndexData =
-          ospNewSharedData1D(off->GetVoidPointer(0), is32bit ? OSP_UINT : OSP_ULONG, numberOfCells);
+        OSPData cellIndexData;
+        if (is32bit)
+        {
+          cellIndexData = ospNewSharedData1D(
+            cellArray->GetOffsetsArray32()->GetPointer(0), OSP_UINT, numberOfCells);
+        }
+        else
+        {
+          cellIndexData = ospNewSharedData1D(
+            cellArray->GetOffsetsArray64()->GetPointer(0), OSP_ULONG, numberOfCells);
+        }
         ospCommit(cellIndexData);
         ospSetObject(this->OSPRayVolume, "cell.index", cellIndexData);
-        auto con = cellArray->GetConnectivityArray();
-        OSPData indexData = ospNewSharedData1D(
-          con->GetVoidPointer(0), is32bit ? OSP_UINT : OSP_ULONG, con->GetNumberOfTuples() - 1);
+        OSPData indexData;
+        if (is32bit)
+        {
+          indexData = ospNewSharedData1D(cellArray->GetConnectivityArray32()->GetPointer(0),
+            OSP_UINT, cellArray->GetNumberOfConnectivityIds() - 1);
+        }
+        else
+        {
+          indexData = ospNewSharedData1D(cellArray->GetConnectivityArray64()->GetPointer(0),
+            OSP_ULONG, cellArray->GetNumberOfConnectivityIds() - 1);
+        }
         ospCommit(indexData);
         ospSetObject(this->OSPRayVolume, "index", indexData);
         ospRelease(cellTypeData);
@@ -242,10 +257,10 @@ void vtkOSPRayUnstructuredVolumeMapperNode::Render(bool prepass)
       this->LastArrayComponent = val;
       vtkIdType numberOfElements = (fieldAssociation ? numberOfCells : numberOfPoints);
       OSPData fieldData;
-      bool VKLsupported = array->GetDataType() == VTK_FLOAT;
-      if (array->GetNumberOfComponents() == 1 && VKLsupported)
+      auto floatArray = vtkFloatArray::FastDownCast(array);
+      if (array->GetNumberOfComponents() == 1 && floatArray)
       {
-        fieldData = ospNewSharedData1D(array->GetVoidPointer(0), OSP_FLOAT, numberOfElements);
+        fieldData = ospNewSharedData1D(floatArray->GetPointer(0), OSP_FLOAT, numberOfElements);
       }
       else
       {

@@ -318,7 +318,7 @@ bool CheckFields(vtkUniformGrid* grid)
   {
     return false;
   }
-  double* centers = static_cast<double*>(centroidArray->GetVoidPointer(0));
+  double* centers = centroidArray->GetPointer(0);
 
   vtkDoubleArray* pulseArray = vtkArrayDownCast<vtkDoubleArray>(CD->GetArray("Gaussian-Pulse"));
   assert("pre: pulse array is nullptr!" && (pulseArray != nullptr));
@@ -326,7 +326,7 @@ bool CheckFields(vtkUniformGrid* grid)
   {
     return false;
   }
-  double* pulses = static_cast<double*>(pulseArray->GetVoidPointer(0));
+  double* pulses = pulseArray->GetPointer(0);
 
   // Get default pulse parameters
   double pulseOrigin[3];

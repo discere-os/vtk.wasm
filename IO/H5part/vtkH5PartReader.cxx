@@ -417,34 +417,6 @@ int GetVTKDataType(hid_t datatype)
   return VTK_VOID;
 }
 
-//------------------------------------------------------------------------------
-// A Convenience Macro which does what we want for any dataset type
-#define H5PartReadDataArray(nullptr, T2)                                                           \
-  dataarray->SetNumberOfComponents(Nc);                                                            \
-  dataarray->SetNumberOfTuples(Nt);                                                                \
-  dataarray->SetName(rootname.c_str());                                                            \
-  herr_t r;                                                                                        \
-  hsize_t count1_mem[] = { Nt * Nc };                                                              \
-  hsize_t count2_mem[] = { Nt };                                                                   \
-  hsize_t offset_mem[] = { 0 };                                                                    \
-  hsize_t stride_mem[] = { Nc };                                                                   \
-  for (c = 0; c < Nc; c++)                                                                         \
-  {                                                                                                \
-    const char* name = arraylist[c].c_str();                                                       \
-    hid_t dataset = H5Dopen(H5FileId->timegroup, name);                                            \
-    hid_t diskshape = H5PartGetDiskShape(H5FileId, dataset);                                       \
-    hid_t memspace = H5Screate_simple(1, count1_mem, nullptr);                                     \
-    offset_mem[0] = c;                                                                             \
-    r =                                                                                            \
-      H5Sselect_hyperslab(memspace, H5S_SELECT_SET, offset_mem, stride_mem, count2_mem, nullptr);  \
-    H5Dread(dataset, nullptr##T2, memspace, diskshape, H5P_DEFAULT, dataarray->GetVoidPointer(0)); \
-    if (memspace != H5S_ALL)                                                                       \
-      H5Sclose(memspace);                                                                          \
-    if (diskshape != H5S_ALL)                                                                      \
-      H5Sclose(diskshape);                                                                         \
-    H5Dclose(dataset);                                                                             \
-  }
-
 class H5PartToleranceCheck
 {
 public:
@@ -666,7 +638,7 @@ int vtkH5PartReader::RequestData(vtkInformation* vtkNotUsed(request),
 
         if (H5Tequal(component_datatype, datatype) > 0)
         {
-          H5Dread(
+          H5Dread( // NOLINTNEXTLINE(bugprone-unsafe-functions)
             dataset, datatype, memspace, diskshape, H5P_DEFAULT, dataarray->GetVoidPointer(0));
         }
         else
@@ -682,7 +654,7 @@ int vtkH5PartReader::RequestData(vtkInformation* vtkNotUsed(request),
           H5Sselect_hyperslab(
             memspace, H5S_SELECT_SET, offset_mem, stride_mem, count2_mem, nullptr);
           H5Dread(dataset, component_datatype, memspace, diskshape, H5P_DEFAULT,
-            temparray->GetVoidPointer(0));
+            temparray->GetVoidPointer(0)); // NOLINT(bugprone-unsafe-functions)
           dataarray->CopyComponent(c, temparray, c);
           temparray->Delete();
         }

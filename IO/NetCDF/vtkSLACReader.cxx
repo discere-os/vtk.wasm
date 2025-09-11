@@ -4,6 +4,7 @@
 
 #include "vtkSLACReader.h"
 
+#include "vtkArrayDispatch.h"
 #include "vtkCallbackCommand.h"
 #include "vtkCellArray.h"
 #include "vtkCompositeDataIterator.h"
@@ -1301,6 +1302,20 @@ int vtkSLACReader::ReadConnectivity(
   return 1;
 }
 
+namespace
+{
+struct vtkSLACReaderGetVarsFunctor
+{
+  int Result;
+  template <typename TArray>
+  void operator()(TArray* dataArray, int ncid, int varid, const size_t* startp,
+    const size_t* countp, const ptrdiff_t* stridep)
+  {
+    this->Result = nc_get_vars(ncid, varid, startp, countp, stridep, dataArray->GetPointer(0));
+  }
+};
+}
+
 //------------------------------------------------------------------------------
 vtkSmartPointer<vtkDataArray> vtkSLACReader::ReadPointDataArray(int ncFD, int varId)
 {
@@ -1345,7 +1360,13 @@ vtkSmartPointer<vtkDataArray> vtkSLACReader::ReadPointDataArray(int ncFD, int va
   start[0] = start[1] = 0;
   count[0] = numCoords;
   count[1] = numComponents;
-  CALL_NETCDF_PTR(nc_get_vars(ncFD, varId, start, count, nullptr, dataArray->GetVoidPointer(0)));
+  vtkSLACReaderGetVarsFunctor functor;
+  if (!vtkArrayDispatch::DispatchByArray<vtkArrayDispatch::AoSArrays>::Execute(
+        dataArray, functor, ncFD, varId, start, count, nullptr))
+  {
+    functor.Result = NC_EBADTYPE;
+  }
+  CALL_NETCDF_PTR(functor.Result);
 
   return dataArray;
 }

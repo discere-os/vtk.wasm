@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: BSD-3-Clause
 #include "vtkFlyingEdgesPlaneCutter.h"
 
+#include "vtkArrayDispatch.h"
 #include "vtkArrayListTemplate.h" // For processing attribute data
 #include "vtkCellArray.h"
 #include "vtkCellData.h"
@@ -520,7 +521,7 @@ struct vtkFlyingEdgesPlaneCutterAlgorithm
   // Interface between VTK and templated functions
   static void Contour(vtkFlyingEdgesPlaneCutter* self, vtkImageData* input, vtkDataArray* inScalars,
     int extent[6], vtkIdType* incs, T* scalars, vtkPolyData* output, vtkPoints* newPts,
-    vtkCellArray* newTris, vtkDataArray* newScalars, vtkDataArray* newNormals);
+    vtkCellArray* newTris, vtkDataArray* newScalars, vtkFloatArray* newNormals);
 };
 
 //------------------------------------------------------------------------------
@@ -1331,7 +1332,7 @@ template <class T>
 void vtkFlyingEdgesPlaneCutterAlgorithm<T>::Contour(vtkFlyingEdgesPlaneCutter* self,
   vtkImageData* input, vtkDataArray* inScalars, int extent[6], vtkIdType* incs, T* scalars,
   vtkPolyData* output, vtkPoints* newPts, vtkCellArray* newTris, vtkDataArray* newScalars,
-  vtkDataArray* newNormals)
+  vtkFloatArray* newNormals)
 {
   vtkIdType row, slice, *eMD, zInc;
   vtkIdType numOutXPts, numOutYPts, numOutZPts, numOutTris;
@@ -1439,22 +1440,22 @@ void vtkFlyingEdgesPlaneCutterAlgorithm<T>::Contour(vtkFlyingEdgesPlaneCutter* s
   vtkIdType totalPts = numOutXPts + numOutYPts + numOutZPts;
   if (totalPts > 0)
   {
-    newPts->GetData()->WriteVoidPointer(0, 3 * totalPts);
-    algo.NewPoints = static_cast<float*>(newPts->GetVoidPointer(0));
+    newPts->GetData()->SetNumberOfTuples(totalPts);
+    algo.NewPoints = vtkAOSDataArrayTemplate<float>::FastDownCast(newPts->GetData())->GetPointer(0);
     newTris->ResizeExact(numOutTris, 3 * numOutTris);
     newTris->Visit(FinalizeTrisImpl{}, numOutTris);
     algo.NewTris = newTris;
 
     if (newScalars)
     {
-      newScalars->WriteVoidPointer(0, totalPts);
-      algo.NewScalars = static_cast<T*>(newScalars->GetVoidPointer(0));
+      newScalars->SetNumberOfTuples(totalPts);
+      algo.NewScalars = vtkAOSDataArrayTemplate<T>::FastDownCast(newScalars)->GetPointer(0);
     }
 
     if (newNormals)
     {
-      newNormals->WriteVoidPointer(0, 3 * totalPts);
-      algo.NewNormals = static_cast<float*>(newNormals->GetVoidPointer(0));
+      newNormals->SetNumberOfTuples(totalPts);
+      algo.NewNormals = newNormals->GetPointer(0);
     }
 
     if (algo.InterpolateAttributes)
@@ -1490,7 +1491,18 @@ void vtkFlyingEdgesPlaneCutterAlgorithm<T>::Contour(vtkFlyingEdgesPlaneCutter* s
   delete[] algo.XCases;
   delete[] algo.EdgeMetaData;
 }
-
+struct vtkFlyingEdgesPlaneCutterWorker
+{
+  template <class TArray>
+  void operator()(TArray* inScalars, vtkFlyingEdgesPlaneCutter* self, vtkImageData* input,
+    int extent[6], vtkIdType* incs, vtkPolyData* output, vtkPoints* newPts, vtkCellArray* newTris,
+    vtkDataArray* newScalars, vtkFloatArray* newNormals)
+  {
+    auto inScalarsPtr = inScalars->GetPointer(input->GetArrayIndexForExtent(inScalars, extent));
+    vtkFlyingEdgesPlaneCutterAlgorithm<typename TArray::ValueType>::Contour(self, input, inScalars,
+      extent, incs, inScalarsPtr, output, newPts, newTris, newScalars, newNormals);
+  };
+};
 } // anonymous namespace
 
 //------------------------------------------------------------------------------
@@ -1596,12 +1608,14 @@ int vtkFlyingEdgesPlaneCutter::RequestData(
   vtkNew<vtkCellArray> newTris;
   vtkNew<vtkPoints> newPts;
   newPts->SetDataTypeToFloat();
+  // ensure aos array to greatly simplify the whole algorithm
+  auto inScalarsAOS = inScalars->ToAOSDataArray();
 
   // We are interpolating scalars across the plane
   vtkSmartPointer<vtkDataArray> newScalars;
-  newScalars.TakeReference(inScalars->NewInstance());
+  newScalars.TakeReference(inScalarsAOS->NewInstance());
   newScalars->SetNumberOfComponents(1);
-  newScalars->SetName(inScalars->GetName());
+  newScalars->SetName(inScalarsAOS->GetName());
 
   vtkSmartPointer<vtkFloatArray> newNormals;
   if (this->ComputeNormals)
@@ -1611,13 +1625,15 @@ int vtkFlyingEdgesPlaneCutter::RequestData(
     newNormals->SetName("Normals");
   }
 
-  void* ptr = input->GetArrayPointerForExtent(inScalars, exExt);
   vtkIdType incs[3];
   input->GetIncrements(inScalars, incs);
-  switch (inScalars->GetDataType())
+  vtkFlyingEdgesPlaneCutterWorker worker;
+  if (!vtkArrayDispatch::DispatchByValueTypeUsingArrays<vtkArrayDispatch::AoSArrays,
+        vtkArrayDispatch::AllTypes>::Execute(inScalarsAOS, worker, this, input, exExt, incs, output,
+        newPts, newTris, newScalars, newNormals))
   {
-    vtkTemplateMacro(vtkFlyingEdgesPlaneCutterAlgorithm<VTK_TT>::Contour(this, input, inScalars,
-      exExt, incs, (VTK_TT*)ptr, output, newPts, newTris, newScalars, newNormals));
+    vtkErrorMacro("Execute: Unknown input array type: " << inScalarsAOS->GetClassName());
+    return 0;
   }
 
   vtkDebugMacro(<< "Created: " << newPts->GetNumberOfPoints() << " points, "

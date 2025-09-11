@@ -170,12 +170,12 @@ public:
    * supporting this API, they should override this method.
    */
   void* GetVoidPointer(vtkIdType valueIdx) override;
-  ValueType* GetPointer(vtkIdType valueIdx);
+  virtual ValueType* GetPointer(vtkIdType valueIdx);
   void SetVoidArray(void*, vtkIdType, int) override;
   void SetVoidArray(void*, vtkIdType, int, int) override;
   void SetArrayFreeFunction(void (*callback)(void*)) override;
   void* WriteVoidPointer(vtkIdType valueIdx, vtkIdType numValues) override;
-  ValueType* WritePointer(vtkIdType valueIdx, vtkIdType numValues);
+  virtual ValueType* WritePointer(vtkIdType valueIdx, vtkIdType numValues);
   ///@}
 
   /**

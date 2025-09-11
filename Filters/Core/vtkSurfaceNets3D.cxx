@@ -1755,7 +1755,7 @@ struct NetsWorker
 
     // Compute the starting offset location for scalar data.  We may be operating
     // on a part of the volume.
-    ValueType* scalars = static_cast<ValueType*>(scalarsArray->GetPointer(0));
+    ValueType* scalars = scalarsArray->GetPointer(0);
     algo.Scalars = scalars + incs[0] * (updateExt[0] - ext[0]) + incs[1] * (updateExt[2] - ext[2]) +
       incs[2] * (updateExt[4] - ext[4]) + self->GetArrayComponent();
 
@@ -2061,7 +2061,9 @@ void TransformMeshType(
 
   // The dispatch does not need error checking on type, since a previous dispatch
   // will have caught a type error.
-  using ScalarsDispatch = vtkArrayDispatch::DispatchByValueType<vtkArrayDispatch::AllTypes>;
+  using ScalarsDispatch =
+    vtkArrayDispatch::DispatchByValueTypeUsingArrays<vtkArrayDispatch::AoSArrays,
+      vtkArrayDispatch::AllTypes>;
   ScalarsWorker sWorker;
   ScalarsDispatch::Execute(newScalars, sWorker, numCells, updatedScalars);
 }
@@ -2370,10 +2372,12 @@ int vtkSurfaceNets3D::RequestData(vtkInformation* vtkNotUsed(request),
     vtkNew<vtkCellArray> newQuads;
     vtkNew<vtkPoints> newPts;
     newPts->SetDataTypeToFloat(); // hardwired to float
+    // ensure aos array to greatly simplify the whole algorithm
+    auto inScalarsAOS = inScalars->ToAOSDataArray();
 
     // Note that the output scalars are the same type T as the input
     // scalars due to the use of NewInstance().
-    newScalars.TakeReference(inScalars->NewInstance());
+    newScalars.TakeReference(inScalarsAOS->NewInstance());
     newScalars->SetNumberOfComponents(2);
     newScalars->SetName("BoundaryLabels");
 
@@ -2388,11 +2392,11 @@ int vtkSurfaceNets3D::RequestData(vtkInformation* vtkNotUsed(request),
     // generating output scalars when only a single segmented region is being
     // extracted.
     NetsWorker netsWorker;
-    if (!vtkArrayDispatch::Dispatch::Execute(
-          inScalars, netsWorker, this, input, ext, newPts, newQuads, newScalars, stencils))
+    if (!vtkArrayDispatch::DispatchByArray<vtkArrayDispatch::AoSArrays>::Execute(
+          inScalarsAOS, netsWorker, this, input, ext, newPts, newQuads, newScalars, stencils))
     {
       // shouldn't happen because all types are supported; return if error
-      vtkErrorMacro(<< "Unsupported data type");
+      vtkErrorMacro(<< "Unsupported array type: " << inScalarsAOS->GetClassName());
       return 1;
     }
 

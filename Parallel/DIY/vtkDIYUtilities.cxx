@@ -56,8 +56,8 @@ struct SaveArrayWorker
   {
     switch (array->GetDataType())
     {
-      vtkTemplateMacro(vtkNew<vtkAOSDataArrayTemplate<VTK_TT>> aosArray; aosArray->DeepCopy(array);
-                       this->operator()(aosArray.Get()));
+      vtkTemplateMacro(auto aosArray = array->ToAOSDataArray(); this->operator()(
+        vtkAOSDataArrayTemplate<VTK_TT>::FastDownCast(aosArray.Get())));
     }
   }
 
@@ -88,17 +88,18 @@ struct LoadArrayWorker
     array->SetNumberOfTuples(numberOfTuples);
     array->SetName(name.c_str());
 
-    ValueType* data(nullptr);
+    vtkNew<vtkAOSDataArrayTemplate<ValueType>> aosArray;
     if (array->HasStandardMemoryLayout())
     {
-      // get the void pointer, this is OK for standard memory layout
-      data = static_cast<ValueType*>(array->GetVoidPointer(0));
+      aosArray->ShallowCopy(array);
     }
     else
     {
       // create a temporary array for loading
-      data = new ValueType[numberOfComponents * numberOfTuples];
+      aosArray->SetNumberOfComponents(numberOfComponents);
+      aosArray->SetNumberOfTuples(numberOfTuples);
     }
+    ValueType* data = aosArray->GetPointer(0);
 
     diy::load(this->BB, data, array->GetNumberOfValues());
 
@@ -120,7 +121,6 @@ struct LoadArrayWorker
       }
 
       assert(i == numberOfComponents * numberOfTuples);
-      delete[] data;
     }
   }
 
@@ -235,7 +235,7 @@ void vtkDIYUtilities::Save(diy::BinaryBuffer& bb, vtkDataArray* array)
     }
 
     SaveArrayWorker worker(bb);
-    if (!vtkArrayDispatch::Dispatch::Execute(array, worker))
+    if (!vtkArrayDispatch::DispatchByArray<vtkArrayDispatch::AllArrays>::Execute(array, worker))
     {
       worker(array);
     }

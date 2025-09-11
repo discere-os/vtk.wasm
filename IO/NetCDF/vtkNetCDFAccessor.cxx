@@ -2,6 +2,8 @@
 // SPDX-License-Identifier: BSD-3-Clause
 
 #include "vtkNetCDFAccessor.h"
+
+#include "vtkArrayDispatch.h"
 #include "vtkDataArray.h"
 #include "vtkDoubleArray.h"
 #include "vtkObjectFactory.h"
@@ -92,13 +94,33 @@ int vtkNetCDFAccessor::get_att_float(int ncid, int varid, const char* name, floa
   return nc_get_att_float(ncid, varid, name, value);
 }
 
+namespace
+{
+struct vtkNetCDFAccessorGetVarsFunctor
+{
+  int Result;
+  template <typename TArray>
+  void operator()(TArray* dataArray, int ncid, int varid, const size_t* startp,
+    const size_t* countp, const ptrdiff_t* stridep)
+  {
+    this->Result = nc_get_vars(ncid, varid, startp, countp, stridep, dataArray->GetPointer(0));
+  }
+};
+}
+
 int vtkNetCDFAccessor::get_vars(int ncid, int varid, const size_t* startp, const size_t* countp,
   const ptrdiff_t* stridep, int vtkNotUsed(vtkType), vtkIdType numberOfComponents,
   vtkIdType numberOfTuples, vtkDataArray* dataArray)
 {
   dataArray->SetNumberOfComponents(numberOfComponents);
   dataArray->SetNumberOfTuples(numberOfTuples);
-  return nc_get_vars(ncid, varid, startp, countp, stridep, dataArray->GetVoidPointer(0));
+  vtkNetCDFAccessorGetVarsFunctor functor;
+  if (!vtkArrayDispatch::DispatchByArray<vtkArrayDispatch::AoSArrays>::Execute(
+        dataArray, functor, ncid, varid, startp, countp, stridep))
+  {
+    functor.Result = NC_EBADTYPE;
+  }
+  return functor.Result;
 }
 
 int vtkNetCDFAccessor::get_vars(int ncid, int varid, const size_t* startp, const size_t* countp,

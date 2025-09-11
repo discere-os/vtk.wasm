@@ -7,7 +7,6 @@
 #include "vtkDoubleArray.h"
 #include "vtkFloatArray.h"
 #include "vtkIdTypeArray.h"
-#include "vtkIntArray.h"
 #include "vtkMutableUndirectedGraph.h"
 #include "vtkPointData.h"
 #include "vtkPoints.h"
@@ -16,28 +15,13 @@
 #include "vtkSelectionNode.h"
 #include "vtkSortDataArray.h"
 #include "vtkStringArray.h"
+#include "vtkTestUtilities.h"
 #include "vtkVariant.h"
 
 #include "vtkSmartPointer.h"
 #define VTK_CREATE(type, name) vtkSmartPointer<type> name = vtkSmartPointer<type>::New()
 
 #include <map>
-
-template <typename T>
-int CompareArrays(T* a, T* b, vtkIdType n)
-{
-  int errors = 0;
-  for (vtkIdType i = 0; i < n; i++)
-  {
-    if (a[i] != b[i])
-    {
-      cerr << "ERROR: Arrays do not match at index " << i << " (" << a[i] << "!=" << b[i] << ")"
-           << endl;
-      errors++;
-    }
-  }
-  return errors;
-}
 
 int CompareSelections(vtkSelectionNode* a, vtkSelectionNode* b)
 {
@@ -63,44 +47,8 @@ int CompareSelections(vtkSelectionNode* a, vtkSelectionNode* b)
   }
   vtkAbstractArray* arra = a->GetSelectionList();
   vtkAbstractArray* arrb = b->GetSelectionList();
-  if (arra->GetName() && !arrb->GetName())
-  {
-    cerr << "ERROR: Array name a is not null but b is" << endl;
-    errors++;
-  }
-  else if (!arra->GetName() && arrb->GetName())
-  {
-    cerr << "ERROR: Array name a is null but b is not" << endl;
-    errors++;
-  }
-  else if (arra->GetName() && strcmp(arra->GetName(), arrb->GetName()) != 0)
-  {
-    cerr << "ERROR: Array name " << arra->GetName() << " does not match " << arrb->GetName()
-         << endl;
-    errors++;
-  }
-  if (arra->GetDataType() != arrb->GetDataType())
-  {
-    cerr << "ERROR: Array type " << arra->GetDataType() << " does not match " << arrb->GetDataType()
-         << endl;
-    errors++;
-  }
-  else if (arra->GetNumberOfTuples() != arrb->GetNumberOfTuples())
-  {
-    cerr << "ERROR: Array tuples " << arra->GetNumberOfTuples() << " does not match "
-         << arrb->GetNumberOfTuples() << endl;
-    errors++;
-  }
-  else
-  {
-    vtkSortDataArray::Sort(arra);
-    vtkSortDataArray::Sort(arrb);
-    switch (arra->GetDataType())
-    {
-      vtkExtendedTemplateMacro(errors += CompareArrays((VTK_TT*)arra->GetVoidPointer(0),
-                                 (VTK_TT*)arrb->GetVoidPointer(0), arra->GetNumberOfTuples()));
-    }
-  }
+  errors += !vtkTestUtilities::CompareAbstractArray(arra, arrb);
+
   return errors;
 }
 

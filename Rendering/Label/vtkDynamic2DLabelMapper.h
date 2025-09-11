@@ -42,6 +42,7 @@
 #include "vtkWrappingHints.h"        // For VTK_MARSHALAUTO
 
 VTK_ABI_NAMESPACE_BEGIN
+struct vtkDynamic2DLabelMapperFunctor;
 class VTKRENDERINGLABEL_EXPORT VTK_MARSHALAUTO vtkDynamic2DLabelMapper : public vtkLabeledDataMapper
 {
 public:
@@ -120,6 +121,8 @@ protected:
 private:
   vtkDynamic2DLabelMapper(const vtkDynamic2DLabelMapper&) = delete;
   void operator=(const vtkDynamic2DLabelMapper&) = delete;
+
+  friend struct vtkDynamic2DLabelMapperFunctor;
 };
 
 VTK_ABI_NAMESPACE_END

@@ -804,130 +804,6 @@ void vtkPStructuredGridConnectivity::DeserializeGhostPoints(
 }
 
 //------------------------------------------------------------------------------
-void vtkPStructuredGridConnectivity::SerializeDataArray(
-  vtkDataArray* dataArray, vtkMultiProcessStream& bytestream)
-{
-  assert("pre: Cannot serialize a nullptr data array" && (dataArray != nullptr));
-
-  // STEP 0: Compute number of elements in flat array
-  int k = dataArray->GetNumberOfComponents();
-  assert("pre: number of components must be at least 1" && (k >= 1));
-  vtkIdType N = dataArray->GetNumberOfTuples();
-  assert("pre: number of elements must be at least 1" && (N >= 1));
-
-  unsigned int size = N * k;
-
-  // STEP 1: Push the raw data into the bytestream
-  // TODO: Add more cases here
-  switch (dataArray->GetDataType())
-  {
-    case VTK_FLOAT:
-      bytestream.Push(static_cast<float*>(dataArray->GetVoidPointer(0)), size);
-      break;
-    case VTK_DOUBLE:
-      bytestream.Push(static_cast<double*>(dataArray->GetVoidPointer(0)), size);
-      break;
-    case VTK_INT:
-      bytestream.Push(static_cast<int*>(dataArray->GetVoidPointer(0)), size);
-      break;
-    default:
-      vtkErrorMacro("Cannot serialize data array of type" << dataArray->GetDataType());
-  }
-}
-
-//------------------------------------------------------------------------------
-void vtkPStructuredGridConnectivity::DeserializeDataArray(vtkDataArray*& dataArray, int dataType,
-  int numberOfTuples, int numberOfComponents, vtkMultiProcessStream& bytestream)
-{
-  assert("pre: Cannot deserialize an empty bytestream" && !bytestream.Empty());
-
-  switch (dataType)
-  {
-    case VTK_FLOAT:
-    {
-      // STEP 0: Get the raw data
-      unsigned int size = 0;
-      float* data = nullptr;
-      bytestream.Pop(data, size);
-      assert("pre: de-serialized data array is not of the expected size" &&
-        (size == static_cast<unsigned int>((numberOfTuples * numberOfComponents))));
-
-      // STEP 1: Allocate vtkdata array
-      dataArray = vtkDataArray::CreateDataArray(dataType);
-      dataArray->SetNumberOfComponents(numberOfComponents);
-      dataArray->SetNumberOfTuples(numberOfTuples);
-
-      // STEP 2: Copy the data
-      float* dataArrayPtr = static_cast<float*>(dataArray->GetVoidPointer(0));
-      for (int i = 0; i < numberOfTuples; ++i)
-      {
-        for (int j = 0; j < numberOfComponents; ++j)
-        {
-          dataArrayPtr[i * numberOfComponents + j] = data[i * numberOfComponents + j];
-        } // END for all components
-      }   // END for all tuples
-      delete[] data;
-    } // END VTK_FLOAT case
-    break;
-    case VTK_DOUBLE:
-    {
-      // STEP 0: Get the raw data
-      unsigned int size = 0;
-      double* data = nullptr;
-      bytestream.Pop(data, size);
-      assert("pre: de-serialized data array is not of the expected size" &&
-        (size == static_cast<unsigned int>((numberOfTuples * numberOfComponents))));
-
-      // STEP 1: Allocate vtkdata array
-      dataArray = vtkDataArray::CreateDataArray(dataType);
-      dataArray->SetNumberOfComponents(numberOfComponents);
-      dataArray->SetNumberOfTuples(numberOfTuples);
-
-      // STEP 2: Copy the data
-      double* dataArrayPtr = static_cast<double*>(dataArray->GetVoidPointer(0));
-      for (int i = 0; i < numberOfTuples; ++i)
-      {
-        for (int j = 0; j < numberOfComponents; ++j)
-        {
-          dataArrayPtr[i * numberOfComponents + j] = data[i * numberOfComponents + j];
-        } // END for all components
-      }   // END for all tuples
-      delete[] data;
-    } // END VTK_DOUBLE case
-    break;
-    case VTK_INT:
-    {
-      // STEP 0: Get the raw data
-      unsigned int size = 0;
-      int* data = nullptr;
-      bytestream.Pop(data, size);
-      assert("pre: de-serialized data array is not of the expected size" &&
-        (size == static_cast<unsigned int>((numberOfTuples * numberOfComponents))));
-
-      // STEP 1: Allocate vtkdata array
-      dataArray = vtkDataArray::CreateDataArray(dataType);
-      dataArray->SetNumberOfComponents(numberOfComponents);
-      dataArray->SetNumberOfTuples(numberOfTuples);
-
-      // STEP 2: Copy the data
-      int* dataArrayPtr = static_cast<int*>(dataArray->GetVoidPointer(0));
-      for (int i = 0; i < numberOfTuples; ++i)
-      {
-        for (int j = 0; j < numberOfComponents; ++j)
-        {
-          dataArrayPtr[i * numberOfComponents + j] = data[i * numberOfComponents + j];
-        } // END for all components
-      }   // END for all tuples
-      delete[] data;
-    } // END VTK_INT case
-    break;
-    default:
-      vtkErrorMacro("Cannot de-serialize data array of this type");
-      assert(false);
-  }
-}
-
-//------------------------------------------------------------------------------
 void vtkPStructuredGridConnectivity::SerializeFieldData(
   int GridExtent[6], int ext[6], vtkFieldData* fieldData, vtkMultiProcessStream& bytestream)
 {
@@ -942,21 +818,13 @@ void vtkPStructuredGridConnectivity::SerializeFieldData(
     vtkDataArray* myArray = fieldData->GetArray(array);
     assert("pre: attempting to serialize a nullptr array!" && (myArray != nullptr));
 
-    int dataType = myArray->GetDataType();
-    int numComp = myArray->GetNumberOfComponents();
-    int numTuples = vtkStructuredData::GetNumberOfPoints(ext);
-
-    // STEP 1: Write the datatype and number of components
-    bytestream << dataType << numTuples << numComp;
-    bytestream << std::string(myArray->GetName());
-
-    // STEP 2: Extract the ghost data within the given ext
+    // STEP 1: Extract the ghost data within the given ext
     // Allocate the ghost array where the data will be extracted
     vtkDataArray* ghostArray = vtkDataArray::CreateDataArray(myArray->GetDataType());
 
     ghostArray->SetName(myArray->GetName());
-    ghostArray->SetNumberOfComponents(numComp);
-    ghostArray->SetNumberOfTuples(numTuples);
+    ghostArray->SetNumberOfComponents(myArray->GetNumberOfComponents());
+    ghostArray->SetNumberOfTuples(vtkStructuredData::GetNumberOfPoints(ext));
 
     int ijk[3];
     for (int i = ext[0]; i <= ext[1]; ++i)
@@ -988,8 +856,8 @@ void vtkPStructuredGridConnectivity::SerializeFieldData(
       }   // END for j
     }     // END for i
 
-    // STEP 3: Serialize the ghost array
-    this->SerializeDataArray(ghostArray, bytestream);
+    // STEP 2: Serialize the ghost array
+    bytestream.Push(ghostArray);
     ghostArray->Delete();
   } // END for all arrays
 }
@@ -1005,22 +873,11 @@ void vtkPStructuredGridConnectivity::DeserializeFieldData(
   bytestream >> NumberOfArrays;
   assert("ERROR: number of arrays must be greater or equal to 1" && (NumberOfArrays >= 1));
 
-  vtkDataArray* dataArray;
-  int dataType;
-  int numTuples;
-  int numComponents;
-  std::string arrayName;
-
   for (int i = 0; i < NumberOfArrays; ++i)
   {
-    dataArray = nullptr;
-    bytestream >> dataType >> numTuples >> numComponents;
-    bytestream >> arrayName;
-
-    this->DeserializeDataArray(dataArray, dataType, numTuples, numComponents, bytestream);
+    vtkDataArray* dataArray = nullptr;
+    bytestream.Pop(dataArray);
     assert("ERROR: data array should not be nullptr!" && (dataArray != nullptr));
-
-    dataArray->SetName(arrayName.c_str());
     fieldData->AddArray(dataArray);
     dataArray->Delete();
   } // END for all arrays

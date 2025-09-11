@@ -3,12 +3,14 @@
 
 #include "vtkPlotBar.h"
 
+#include "vtkArrayDispatch.h"
 #include "vtkAxis.h"
 #include "vtkBrush.h"
 #include "vtkColorSeries.h"
 #include "vtkContext2D.h"
 #include "vtkContextDevice2D.h"
 #include "vtkContextMapper2D.h"
+#include "vtkDataArrayRange.h"
 #include "vtkDataSetAttributes.h"
 #include "vtkExecutive.h"
 #include "vtkFloatArray.h"
@@ -36,70 +38,69 @@ VTK_ABI_NAMESPACE_BEGIN
 namespace
 {
 
-// Copy the two arrays into the points array
-template <class A, class B>
-void CopyToPoints(vtkPoints2D* points, vtkPoints2D* previousPoints, A* a, B* b, int n, int logScale,
-  const vtkRectd& ss)
+struct CopyToPointsFunctor
 {
-  points->SetNumberOfPoints(n);
-  float* data = static_cast<float*>(points->GetVoidPointer(0));
-  float* prevData = nullptr;
-  if (previousPoints && static_cast<int>(previousPoints->GetNumberOfPoints()) == n)
+  // Copy the two arrays into the points array
+  template <class TArrayA, class TArrayB>
+  void operator()(TArrayA* arrayA, TArrayB* arrayB, vtkPoints2D* points,
+    vtkPoints2D* previousPoints, int n, int logScale, const vtkRectd& ss)
   {
-    prevData = static_cast<float*>(previousPoints->GetVoidPointer(0));
-  }
-  float prev = 0.0;
-  for (int i = 0; i < n; ++i)
-  {
-    if (prevData)
+    points->SetNumberOfPoints(n);
+    float* data = vtkAOSDataArrayTemplate<float>::FastDownCast(points->GetData())->GetPointer(0);
+    float* prevData = nullptr;
+    if (previousPoints && static_cast<int>(previousPoints->GetNumberOfPoints()) == n)
     {
-      prev = prevData[2 * i + 1];
+      prevData =
+        vtkAOSDataArrayTemplate<float>::FastDownCast(previousPoints->GetData())->GetPointer(0);
     }
-    A tmpA(static_cast<A>((a[i] + ss[0]) * ss[2]));
-    B tmpB(static_cast<B>((b[i] + ss[1]) * ss[3]));
-    data[2 * i] = static_cast<float>((logScale & 1) ? log10(static_cast<double>(tmpA)) : tmpA);
-    data[2 * i + 1] =
-      static_cast<float>((logScale & 2) ? log10(static_cast<double>(tmpB + prev)) : (tmpB + prev));
-  }
-}
-
-// Copy one array into the points array, use the index of that array as x
-template <class A>
-void CopyToPoints(
-  vtkPoints2D* points, vtkPoints2D* previousPoints, A* a, int n, int logScale, const vtkRectd& ss)
-{
-  points->SetNumberOfPoints(n);
-  float* data = static_cast<float*>(points->GetVoidPointer(0));
-  float* prevData = nullptr;
-  if (previousPoints && static_cast<int>(previousPoints->GetNumberOfPoints()) == n)
-  {
-    prevData = static_cast<float*>(previousPoints->GetVoidPointer(0));
-  }
-  float prev = 0.0;
-  for (int i = 0; i < n; ++i)
-  {
-    if (prevData)
+    using A = vtk::GetAPIType<TArrayA>;
+    using B = vtk::GetAPIType<TArrayB>;
+    auto a = vtk::DataArrayValueRange<1>(arrayA);
+    auto b = vtk::DataArrayValueRange<1>(arrayB);
+    float prev = 0.0;
+    for (int i = 0; i < n; ++i)
     {
-      prev = prevData[2 * i + 1];
+      if (prevData)
+      {
+        prev = prevData[2 * i + 1];
+      }
+      A tmpA(static_cast<A>((a[i] + ss[0]) * ss[2]));
+      B tmpB(static_cast<B>((b[i] + ss[1]) * ss[3]));
+      data[2 * i] = static_cast<float>((logScale & 1) ? log10(static_cast<double>(tmpA)) : tmpA);
+      data[2 * i + 1] = static_cast<float>(
+        (logScale & 2) ? log10(static_cast<double>(tmpB + prev)) : (tmpB + prev));
     }
-    A tmpA(static_cast<A>((a[i] + ss[1]) * ss[3]));
-    data[2 * i] = static_cast<float>((logScale & 1) ? log10(static_cast<double>(i + 1.0)) : i);
-    data[2 * i + 1] =
-      static_cast<float>((logScale & 2) ? log10(static_cast<double>(tmpA + prev)) : (tmpA + prev));
   }
-}
 
-// Copy the two arrays into the points array
-template <class A>
-void CopyToPointsSwitch(vtkPoints2D* points, vtkPoints2D* previousPoints, A* a, vtkDataArray* b,
-  int n, int logScale, const vtkRectd& ss)
-{
-  switch (b->GetDataType())
+  // Copy one array into the points array, use the index of that array as x
+  template <class TArray>
+  void operator()(TArray* array, vtkPoints2D* points, vtkPoints2D* previousPoints, int n,
+    int logScale, const vtkRectd& ss)
   {
-    vtkTemplateMacro(CopyToPoints(
-      points, previousPoints, a, static_cast<VTK_TT*>(b->GetVoidPointer(0)), n, logScale, ss));
+    points->SetNumberOfPoints(n);
+    float* data = vtkAOSDataArrayTemplate<float>::FastDownCast(points->GetData())->GetPointer(0);
+    float* prevData = nullptr;
+    if (previousPoints && static_cast<int>(previousPoints->GetNumberOfPoints()) == n)
+    {
+      prevData =
+        vtkAOSDataArrayTemplate<float>::FastDownCast(previousPoints->GetData())->GetPointer(0);
+    }
+    using A = vtk::GetAPIType<TArray>;
+    auto a = vtk::DataArrayValueRange<1>(array);
+    float prev = 0.0;
+    for (int i = 0; i < n; ++i)
+    {
+      if (prevData)
+      {
+        prev = prevData[2 * i + 1];
+      }
+      A tmpA(static_cast<A>((a[i] + ss[1]) * ss[3]));
+      data[2 * i] = static_cast<float>((logScale & 1) ? log10(static_cast<double>(i + 1.0)) : i);
+      data[2 * i + 1] = static_cast<float>(
+        (logScale & 2) ? log10(static_cast<double>(tmpA + prev)) : (tmpA + prev));
+    }
   }
-}
+};
 
 } // namespace
 
@@ -135,24 +136,25 @@ public:
     delete this->Sorted;
 
     int logScale = (xAxis->GetLogScaleActive() ? 1 : 0) + (yAxis->GetLogScaleActive() ? 2 : 0);
+    CopyToPointsFunctor functor;
     if (xArray)
     {
-      switch (xArray->GetDataType())
+      if (!vtkArrayDispatch::Dispatch2::Execute(xArray, yArray, functor, this->Points,
+            this->Previous ? this->Previous->Points : nullptr, xArray->GetNumberOfTuples(),
+            logScale, this->Bar->GetShiftScale()))
       {
-        vtkTemplateMacro(
-          CopyToPointsSwitch(this->Points, this->Previous ? this->Previous->Points : nullptr,
-            static_cast<VTK_TT*>(xArray->GetVoidPointer(0)), yArray, xArray->GetNumberOfTuples(),
-            logScale, this->Bar->GetShiftScale()));
+        functor(xArray, yArray, this->Points, this->Previous ? this->Previous->Points : nullptr,
+          xArray->GetNumberOfTuples(), logScale, this->Bar->GetShiftScale());
       }
     }
     else
     { // Using Index for X Series
-      switch (yArray->GetDataType())
+      if (!vtkArrayDispatch::Dispatch::Execute(yArray, functor, this->Points,
+            this->Previous ? this->Previous->Points : nullptr, yArray->GetNumberOfTuples(),
+            logScale, this->Bar->GetShiftScale()))
       {
-        vtkTemplateMacro(
-          CopyToPoints(this->Points, this->Previous ? this->Previous->Points : nullptr,
-            static_cast<VTK_TT*>(yArray->GetVoidPointer(0)), yArray->GetNumberOfTuples(), logScale,
-            this->Bar->GetShiftScale()));
+        functor(yArray, this->Points, this->Previous ? this->Previous->Points : nullptr,
+          yArray->GetNumberOfTuples(), logScale, this->Bar->GetShiftScale());
       }
     }
   }
@@ -318,7 +320,8 @@ public:
     if (!this->Sorted)
     {
       vtkIdType n = this->Points->GetNumberOfPoints();
-      vtkVector2f* data = static_cast<vtkVector2f*>(this->Points->GetVoidPointer(0));
+      vtkVector2f* data = reinterpret_cast<vtkVector2f*>(
+        vtkAOSDataArrayTemplate<float>::FastDownCast(this->Points->GetData())->GetPointer(0));
       this->Sorted = new VectorPIMPL(data, n);
       std::sort(this->Sorted->begin(), this->Sorted->end());
     }
@@ -389,7 +392,7 @@ public:
     else
     {
       this->Bar->GetSelection()->SetNumberOfTuples(static_cast<vtkIdType>(selected.size()));
-      vtkIdType* ptr = static_cast<vtkIdType*>(this->Bar->GetSelection()->GetVoidPointer(0));
+      vtkIdType* ptr = this->Bar->GetSelection()->GetPointer(0);
       for (size_t i = 0; i < selected.size(); ++i)
       {
         ptr[i] = selected[i];

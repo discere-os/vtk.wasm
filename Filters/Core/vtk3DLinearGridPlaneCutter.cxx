@@ -481,13 +481,6 @@ struct ProduceTriangles
     template <typename CellStateT>
     void operator()(CellStateT& state, vtkIdType triId, vtkIdType endTriId)
     {
-      using ValueType = typename CellStateT::ValueType;
-
-      auto offsetRange = state.GetOffsetsRange().GetSubRange(triId, endTriId + 1);
-      ValueType offset = 3 * (triId - 1); // Incremented before first use
-      std::generate(
-        offsetRange.begin(), offsetRange.end(), [&]() -> ValueType { return offset += 3; });
-
       auto connRange = state.GetConnectivityRange().GetSubRange(3 * triId, 3 * endTriId);
       vtkIdType ptId = 3 * triId;
       std::iota(connRange.begin(), connRange.end(), ptId);
@@ -606,11 +599,6 @@ struct ProduceMergedTriangles
   {
   }
 
-  void Initialize()
-  {
-    // without this method Reduce() is not called
-  }
-
   struct Impl
   {
     template <typename CellStateT>
@@ -652,23 +640,6 @@ struct ProduceMergedTriangles
   {
     this->Tris->Visit(Impl{}, ptId, endPtId, this->Offsets, this->MergeArray, this->Filter);
   }
-
-  struct ReduceImpl
-  {
-    template <typename CellStateT>
-    void operator()(CellStateT& state, const vtkIdType numTris)
-    {
-      using ValueType = typename CellStateT::ValueType;
-
-      auto offsets = state.GetOffsetsRange().GetSubRange(0, numTris + 1);
-      ValueType offset = -3; // +=3 on first access
-      std::generate(offsets.begin(), offsets.end(), [&]() -> ValueType { return offset += 3; });
-    }
-  };
-
-  // Update the triangle connectivity (numPts for each triangle. This could
-  // be done in parallel but it's probably not faster.
-  void Reduce() { this->Tris->Visit(ReduceImpl{}, this->NumTris); }
 };
 
 // This method generates the output isosurface points. One point per
@@ -925,7 +896,7 @@ int ProcessEdges(vtkIdType numCells, vtkPoints* inPts, CellIter* cellIter, vtkPl
 
     // Generate triangles from merged edges.
     ProduceMergedTriangles<TIds> produceTris(mergeEdges, offsets, numTris, newPolys, filter);
-    EXECUTE_REDUCED_SMPFOR(seqProcessing, numPts, produceTris, numThreads);
+    EXECUTE_SMPFOR(seqProcessing, numPts, produceTris);
     numThreads = nt;
 
     // Generate points (one per unique edge)
@@ -1159,6 +1130,7 @@ int vtk3DLinearGridPlaneCutter::ProcessPiece(
 
   // Output triangles go here.
   auto newPolys = vtkSmartPointer<vtkCellArray>::New();
+  newPolys->UseFixedSizeDefaultStorage(3);
 
   // Set up the cells for processing. A specialized iterator is used to traverse the cells.
   unsigned char* cellTypes =

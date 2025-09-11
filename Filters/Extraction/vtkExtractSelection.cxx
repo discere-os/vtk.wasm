@@ -1087,16 +1087,9 @@ void vtkExtractSelection::ExtractSelectedPoints(
       }
     });
   // create offsets array
-  vtkNew<vtkIdTypeArray> offsets;
+  vtkNew<vtkCountingArray<vtkIdType>> offsets;
+  offsets->ConstructBackend(0, 1);
   offsets->SetNumberOfValues(newNumPts + 1);
-  vtkSMPTools::For(0, newNumPts + 1,
-    [&](vtkIdType begin, vtkIdType end)
-    {
-      for (vtkIdType i = begin; i < end; i++)
-      {
-        offsets->SetValue(i, i);
-      }
-    });
   // create cell array
   vtkNew<vtkCellArray> cells;
   cells->SetData(offsets, connectivity);

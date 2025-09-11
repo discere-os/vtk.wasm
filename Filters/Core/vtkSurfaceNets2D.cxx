@@ -291,42 +291,24 @@ struct SurfaceNets
     template <typename CellStateT>
     void operator()(CellStateT& state, unsigned char sqCase, vtkIdType* pIds, vtkIdType& lineId)
     {
-      using ValueType = typename CellStateT::ValueType;
-
-      auto offsetRange = state.GetOffsetsRange();
-      auto offsetIter = offsetRange.begin() + lineId;
       auto connRange = state.GetConnectivityRange();
       auto connIter = connRange.begin() + (lineId * 2);
 
       if (SurfaceNets::GenerateXLine(sqCase))
       {
-        *offsetIter++ = static_cast<ValueType>(2 * lineId++);
+        lineId++;
         *connIter++ = pIds[1];
         *connIter++ = pIds[1] + 1; // in the +x direction
       }
 
       if (SurfaceNets::GenerateYLine(sqCase))
       {
-        *offsetIter++ = static_cast<ValueType>(2 * lineId++);
+        lineId++;
         *connIter++ = pIds[1];
         *connIter++ = pIds[2]; // in the +y direction
       }
     } // operator()
   };  // GenerateLinesImpl
-
-  // Finalize the lines array: after all the lines are inserted,
-  // the last offset has to be added to complete the offsets array.
-  struct FinalizeLinesOffsetsImpl
-  {
-    template <typename CellStateT>
-    void operator()(CellStateT& state, vtkIdType numLines)
-    {
-      using ValueType = typename CellStateT::ValueType;
-      auto offsetRange = state.GetOffsetsRange();
-      auto offsetIter = offsetRange.begin() + numLines;
-      *offsetIter = static_cast<ValueType>(2 * numLines);
-    }
-  };
 
   // Produce the smoothing stencils for this square.
   struct GenerateStencilImpl
@@ -788,8 +770,8 @@ void SurfaceNets<T>::ConfigureOutput(
     this->NewPts = fPts->GetPointer(0);
 
     // Boundaries, a set of lines contained in vtkCellArray
+    newLines->UseFixedSizeDefaultStorage(2);
     newLines->ResizeExact(numOutLines, 2 * numOutLines);
-    newLines->Visit(FinalizeLinesOffsetsImpl{}, numOutLines);
     this->NewLines = newLines;
 
     // Scalars, which are of type T and 2-components

@@ -39,7 +39,8 @@ void RunTest(vtkCellArray::StorageTypes storageType)
       // By passing array types which are NOT in vtkCellArray::InputConnectivityArrays,
       // vtkCellArray can be put into the "Generic" storage mode.
       vtkNew<vtkTypeUInt8Array> placeholderConn;
-      vtkNew<vtkAOSDataArrayTemplate<vtkIdType>> offsets;
+      vtkNew<vtkCountingArray<vtkIdType>> offsets;
+      offsets->ConstructBackend(0, /*cellSize=*/3);
       offsets->InsertNextValue(0); // initialize the offsets array with one element
       ca->SetData(offsets, placeholderConn);
       break;

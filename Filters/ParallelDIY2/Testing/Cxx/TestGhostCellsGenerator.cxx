@@ -3245,10 +3245,9 @@ bool TestPointPrecision(vtkMultiProcessController* controller, int myrank)
   connectivity->SetValue(0, 0);
   connectivity->SetValue(1, 1);
 
-  vtkNew<vtkIdTypeArray> offsets;
+  vtkNew<vtkCountingArray<vtkIdType>> offsets;
+  offsets->ConstructBackend(0, 2);
   offsets->SetNumberOfValues(2);
-  offsets->SetValue(0, 0);
-  offsets->SetValue(1, 2);
 
   vtkNew<vtkUnsignedCharArray> types;
   types->SetNumberOfValues(1);

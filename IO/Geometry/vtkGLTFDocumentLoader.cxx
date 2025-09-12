@@ -242,7 +242,9 @@ struct vtkGLTFDocumentLoader::BufferDataExtractionWorker
     int tupleCount = 0;
     // iterate across elements
     for (auto it = this->Inbuf->begin() + this->ByteOffset;
-         it != this->Inbuf->begin() + this->ByteOffset + this->Count * step; it += step)
+         it != this->Inbuf->begin() + this->ByteOffset + this->Count * step &&
+         it <= this->Inbuf->end();
+         it += step)
     {
       // iterate across element components
       for (auto elemIt = it; elemIt != it + this->NumberOfComponents * size; elemIt += size)

@@ -1741,7 +1741,7 @@ vtkIOSSReaderInternal::CombineTopologies(
     {
       const auto cellarray = block.second;
       numCells += cellarray->GetNumberOfCells();
-      connectivitySize += cellarray->GetNumberOfConnectivityEntries();
+      connectivitySize += cellarray->GetNumberOfConnectivityIds();
     }
     // this happens when side block has mixed topological elements.
     vtkNew<vtkCellArray> appendedCellArray;

@@ -75,13 +75,65 @@ void vtkOBJImporter::ImportEnd()
 //------------------------------------------------------------------------------
 void vtkOBJImporter::ReadData()
 {
-  this->Impl->Update();
-  if (Impl->GetSuccessParsingFiles())
+  std::ifstream fileScan(this->GetFileName());
+  if (!fileScan.is_open())
   {
+    vtkErrorMacro(<< "Failed to open OBJ file: " << this->GetFileName());
+    this->SetUpdateStatus(vtkImporter::UpdateStatusEnum::FAILURE);
+    return;
+  }
+  auto totalLines =
+    std::count_if(std::istreambuf_iterator<char>{ fileScan }, {}, [](char c) { return c == '\n'; });
+  fileScan.close();
+  std::ifstream file(this->GetFileName());
+  if (!file.is_open())
+  {
+    vtkErrorMacro(<< "Failed to open OBJ file: " << this->GetFileName());
+    this->SetUpdateStatus(vtkImporter::UpdateStatusEnum::FAILURE);
+    return;
+  }
+  int currentLine = 0;
+  while (std::getline(file, line))
+  {
+    this->Impl->UpdateLine(line);
+    currentLine++;
+    double progress = 0.5 * static_cast<double>(currentLine) / totalLines;
+    this->UpdateProgress(progress);
+    if (this->GetAbortExecute())
+    {
+      vtkWarningMacro(<< "Execution aborted by the user.");
+      file.close();
+      this->SetUpdateStatus(vtkImporter::UpdateStatusEnum::FAILURE);
+      return;
+    }
+  }
+  file.close();
+  this->Impl->Update();
+  if (this->Impl->GetSuccessParsingFiles())
+  {
+    size_t totalActors = this->ActorCollection->GetNumberOfItems();
+    size_t processedActors = 0;
+
     if (!bindTexturedPolydataToRenderWindow(
-          this->RenderWindow, this->Renderer, Impl, this->ActorCollection))
+          this->RenderWindow, this->Renderer, this->Impl, this->ActorCollection))
     {
       this->SetUpdateStatus(vtkImporter::UpdateStatusEnum::FAILURE);
+    }
+    else
+    {
+      for (vtkActor* actor : this->ActorCollection)
+      {
+        processedActors++;
+        double progress = 0.5 + 0.5 * static_cast<double>(processedActors) / totalActors;
+        this->UpdateProgress(progress);
+
+        if (this->GetAbortExecute())
+        {
+          vtkWarningMacro(<< "Execution aborted by the user during rendering.");
+          this->SetUpdateStatus(vtkImporter::UpdateStatusEnum::FAILURE);
+          return;
+        }
+      }
     }
   }
   else

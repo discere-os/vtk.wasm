@@ -79,6 +79,12 @@ public:
   ///@}
 
   /**
+   * Enable or disable progress reporting.
+   */
+  void SetProgressReportingEnabled(bool enabled) { this->ProgressReportingEnabled = enabled; }
+  bool GetProgressReportingEnabled() const { return this->ProgressReportingEnabled; }
+
+  /**
    * Get a printable string describing all outputs
    */
   std::string GetOutputsDescription() override;
@@ -101,6 +107,7 @@ protected:
 private:
   vtkOBJImporter(const vtkOBJImporter&) = delete;
   void operator=(const vtkOBJImporter&) = delete;
+  bool ProgressReportingEnabled = true;
 };
 
 VTK_ABI_NAMESPACE_END

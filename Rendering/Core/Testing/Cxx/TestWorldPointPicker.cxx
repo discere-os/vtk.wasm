@@ -52,16 +52,33 @@ int TestWorldPointPicker(int argc, char* argv[])
     iren->Start();
   }
 
-  // Verify pick
-  double* coords = picker->GetPickPosition();
-  double expected[3] = { -0.246502, -0.246502, 0.347118 };
-  double epsilon = 0.0001;
-  cout << "\nPicked Coords: (" << coords[0] << ", " << coords[1] << ", " << coords[2] << ")\n";
-  if (fabs(expected[0] - coords[0]) > epsilon || fabs(expected[1] - coords[1]) > epsilon ||
-    fabs(expected[2] - coords[2]) > epsilon)
+  const auto verifyPick = [&picker]
   {
-    cerr << "Incorrect pick coordinates! (if any picks were performed inter"
-            "actively this could be ignored).\n";
+    double expected[3] = { -0.246502, -0.246502, 0.347118 };
+    double epsilon = 0.0001;
+    double* coords = picker->GetPickPosition();
+    cout << "\nPicked Coords: (" << coords[0] << ", " << coords[1] << ", " << coords[2] << ")\n";
+    if (fabs(expected[0] - coords[0]) > epsilon || fabs(expected[1] - coords[1]) > epsilon ||
+      fabs(expected[2] - coords[2]) > epsilon)
+    {
+      cerr << "Incorrect pick coordinates! (if any picks were performed inter"
+              "actively this could be ignored).\n";
+      return false;
+    }
+
+    return true;
+  };
+
+  if (!verifyPick())
+  {
+    return EXIT_FAILURE;
+  }
+
+  // Pick again with safe getz
+  ren->SafeGetZOn();
+  picker->Pick(140, 140, 0, ren);
+  if (!verifyPick())
+  {
     return EXIT_FAILURE;
   }
 

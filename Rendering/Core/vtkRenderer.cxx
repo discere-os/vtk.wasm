@@ -1487,6 +1487,7 @@ double vtkRenderer::GetZ(int x, int y)
   }
 
   // Skip volumes because we are only interested in Z-buffer values that are not updated by volumes
+  auto* oldPickFromProps = this->PickFromProps;
   vtkNew<vtkPropCollection> propsList;
   this->PickFromProps = propsList;
 
@@ -1494,8 +1495,10 @@ double vtkRenderer::GetZ(int x, int y)
   this->Props->InitTraversal(pit);
   for (vtkProp* prop = this->Props->GetNextProp(pit); prop; prop = this->Props->GetNextProp(pit))
   {
-    prop->GetActors(PickFromProps);
-    prop->GetActors2D(PickFromProps);
+    if (!prop->IsA("vtkVolume"))
+    {
+      propsList->AddItem(prop);
+    }
   }
 
   // Use a hardware selector because calling
@@ -1511,7 +1514,7 @@ double vtkRenderer::GetZ(int x, int y)
   sel.TakeReference(hsel->Select());
 
   // Reset pick list
-  this->PickFromProps = nullptr;
+  this->PickFromProps = oldPickFromProps;
 
   // find the closest z-buffer value
   if (sel && sel->GetNode(0))

@@ -1,6 +1,6 @@
 """
 This file is obsolete.
-All the constants are part of the base vtk module.
+All the constants are part of the base vtk module and can be imported from vtkmodules.vtkCommonDataModel.
 """
 
 # Some constants used throughout code

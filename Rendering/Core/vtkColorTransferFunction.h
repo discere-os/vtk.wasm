@@ -96,6 +96,14 @@ public:
   void RemoveAllPoints();
 
   /**
+   * Perform any processing required before processing scalars.
+   *
+   * vtkColorTransferFunction calls Modified() only when range is modified.
+   * Build is needed when all Add*Point has been called.
+   */
+  void Build() override;
+
+  /**
    * Returns an RGB color for the specified scalar value
    */
   double* GetColor(double x) VTK_SIZEHINT(3) { return vtkScalarsToColors::GetColor(x); }

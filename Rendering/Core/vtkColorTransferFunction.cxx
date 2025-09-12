@@ -700,6 +700,13 @@ void vtkColorTransferFunction::AddHSVSegment(
 }
 
 //------------------------------------------------------------------------------
+// Force Modified() when all Add*Points has been called
+void vtkColorTransferFunction::Build()
+{
+  this->Modified();
+}
+
+//------------------------------------------------------------------------------
 // Returns the RGBA color evaluated at the specified location
 const unsigned char* vtkColorTransferFunction::MapValue(double x)
 {

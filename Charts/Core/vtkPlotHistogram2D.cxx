@@ -99,13 +99,8 @@ void vtkPlotHistogram2D::Update()
     return;
   }
 
-  bool dataUpdated = false;
-  if (this->Input->GetMTime() > this->BuildTime)
-  {
-    dataUpdated = true;
-  }
-
-  if (dataUpdated || this->CacheRequiresUpdate())
+  if (this->Input->GetMTime() > this->BuildTime ||
+    this->TransferFunction->GetMTime() > this->BuildTime || this->CacheRequiresUpdate())
   {
     vtkDebugMacro(<< "Updating cached values.");
     this->UpdateCache();
@@ -145,7 +140,11 @@ vtkImageData* vtkPlotHistogram2D::GetInputImageData()
 //------------------------------------------------------------------------------
 void vtkPlotHistogram2D::SetTransferFunction(vtkScalarsToColors* function)
 {
-  this->TransferFunction = function;
+  if (this->TransferFunction.Get() != function)
+  {
+    this->TransferFunction = function;
+    this->Modified();
+  }
 }
 
 //------------------------------------------------------------------------------

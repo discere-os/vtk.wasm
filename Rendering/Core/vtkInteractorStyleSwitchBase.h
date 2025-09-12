@@ -30,7 +30,7 @@ public:
   void PrintSelf(ostream& os, vtkIndent indent) override;
 
   VTK_MARSHALEXCLUDE(VTK_MARSHAL_EXCLUDE_REASON_IS_REDUNDANT)
-  vtkRenderWindowInteractor* GetInteractor() override;
+  vtkRenderWindowInteractor* GetInteractor() VTK_FUTURE_CONST override;
 
 protected:
   vtkInteractorStyleSwitchBase();

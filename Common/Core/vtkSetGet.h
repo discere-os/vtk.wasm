@@ -366,11 +366,11 @@
       this->Modified();                                                                            \
     }                                                                                              \
   }                                                                                                \
-  virtual type Get##name##MinValue()                                                               \
+  virtual type Get##name##MinValue() VTK_FUTURE_CONST                                              \
   {                                                                                                \
     return min;                                                                                    \
   }                                                                                                \
-  virtual type Get##name##MaxValue()                                                               \
+  virtual type Get##name##MaxValue() VTK_FUTURE_CONST                                              \
   {                                                                                                \
     return max;                                                                                    \
   }
@@ -384,11 +384,11 @@
       this->Modified();                                                                            \
     }                                                                                              \
   }                                                                                                \
-  type Get##name##MinValue() override                                                              \
+  type Get##name##MinValue() override VTK_FUTURE_CONST                                             \
   {                                                                                                \
     return min;                                                                                    \
   }                                                                                                \
-  type Get##name##MaxValue() override                                                              \
+  type Get##name##MaxValue() override VTK_FUTURE_CONST                                             \
   {                                                                                                \
     return max;                                                                                    \
   }
@@ -510,7 +510,7 @@
 // This macro should be used in the header file.
 //
 #define vtkGetObjectMacro(name, type)                                                              \
-  virtual type* Get##name()                                                                        \
+  virtual type* Get##name() VTK_FUTURE_CONST                                                       \
   {                                                                                                \
     vtkDebugMacro(<< " returning " #name " address " << static_cast<type*>(this->name));           \
     return this->name;                                                                             \

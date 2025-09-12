@@ -2294,103 +2294,146 @@ vtkImageData* vtkOpenGLContextDevice2D::GenerateMarker(int shape, int width, boo
   unsigned char* image = static_cast<unsigned char*>(result->GetScalarPointer());
   memset(image, 0, width * width * 4);
 
+  bool emptyMarker = true;
   // Generate the marker image at the required size
   switch (shape)
   {
     case VTK_MARKER_CROSS:
-    {
-      int center = (width + 1) / 2;
-      for (int i = 0; i < center; ++i)
-      {
-        int j = width - i - 1;
-        memset(image + (4 * (width * i + i)), 255, 4);
-        memset(image + (4 * (width * i + j)), 255, 4);
-        memset(image + (4 * (width * j + i)), 255, 4);
-        memset(image + (4 * (width * j + j)), 255, 4);
-        if (highlight)
-        {
-          memset(image + (4 * (width * (j - 1) + (i))), 255, 4);
-          memset(image + (4 * (width * (i + 1) + (i))), 255, 4);
-          memset(image + (4 * (width * (i) + (i + 1))), 255, 4);
-          memset(image + (4 * (width * (i) + (j - 1))), 255, 4);
-          memset(image + (4 * (width * (i + 1) + (j))), 255, 4);
-          memset(image + (4 * (width * (j - 1) + (j))), 255, 4);
-          memset(image + (4 * (width * (j) + (j - 1))), 255, 4);
-          memset(image + (4 * (width * (j) + (i + 1))), 255, 4);
-        }
-      }
+      this->GenerateCrossMarker(image, width, highlight);
       break;
-    }
     default: // Maintaining old behavior, which produces plus for unknown shape
       vtkWarningMacro(<< "Invalid marker shape: " << shape);
       [[fallthrough]];
     case VTK_MARKER_PLUS:
-    {
-      int center = (width + 1) / 2;
-      for (int i = 0; i < center; ++i)
-      {
-        int j = width - i - 1;
-        int c = center - 1;
-        memset(image + (4 * (width * c + i)), 255, 4);
-        memset(image + (4 * (width * c + j)), 255, 4);
-        memset(image + (4 * (width * i + c)), 255, 4);
-        memset(image + (4 * (width * j + c)), 255, 4);
-        if (highlight)
-        {
-          memset(image + (4 * (width * (c - 1) + i)), 255, 4);
-          memset(image + (4 * (width * (c + 1) + i)), 255, 4);
-          memset(image + (4 * (width * (c - 1) + j)), 255, 4);
-          memset(image + (4 * (width * (c + 1) + j)), 255, 4);
-          memset(image + (4 * (width * i + (c - 1))), 255, 4);
-          memset(image + (4 * (width * i + (c + 1))), 255, 4);
-          memset(image + (4 * (width * j + (c - 1))), 255, 4);
-          memset(image + (4 * (width * j + (c + 1))), 255, 4);
-        }
-      }
+      this->GeneratePlusMarker(image, width, highlight);
       break;
-    }
     case VTK_MARKER_SQUARE:
-    {
-      memset(image, 255, width * width * 4);
+      this->GenerateSquareMarker(image, width, highlight, emptyMarker);
       break;
-    }
     case VTK_MARKER_CIRCLE:
-    {
-      double r = width / 2.0;
-      double r2 = r * r;
-      for (int i = 0; i < width; ++i)
-      {
-        double dx2 = (i - r) * (i - r);
-        for (int j = 0; j < width; ++j)
-        {
-          double dy2 = (j - r) * (j - r);
-          if ((dx2 + dy2) < r2)
-          {
-            memset(image + (4 * width * i) + (4 * j), 255, 4);
-          }
-        }
-      }
+      this->GenerateCircleMarker(image, width, highlight, emptyMarker);
       break;
-    }
     case VTK_MARKER_DIAMOND:
-    {
-      int r = width / 2;
-      for (int i = 0; i < width; ++i)
-      {
-        int dx = abs(i - r);
-        for (int j = 0; j < width; ++j)
-        {
-          int dy = abs(j - r);
-          if (r - dx >= dy)
-          {
-            memset(image + (4 * width * i) + (4 * j), 255, 4);
-          }
-        }
-      }
+      this->GenerateDiamondMarker(image, width, highlight, emptyMarker);
       break;
+  }
+
+  return result;
+}
+
+//------------------------------------------------------------------------------
+void vtkOpenGLContextDevice2D::GenerateCrossMarker(unsigned char* image, int width, bool highlight)
+{
+  int center = (width + 1) / 2;
+
+  for (int i = 0; i < center; ++i)
+  {
+    int j = width - i - 1;
+    memset(image + (4 * (width * i + i)), 255, 4);
+    memset(image + (4 * (width * i + j)), 255, 4);
+    memset(image + (4 * (width * j + i)), 255, 4);
+    memset(image + (4 * (width * j + j)), 255, 4);
+    if (highlight)
+    {
+      memset(image + (4 * (width * (j - 1) + (i))), 255, 4);
+      memset(image + (4 * (width * (i + 1) + (i))), 255, 4);
+      memset(image + (4 * (width * (i) + (i + 1))), 255, 4);
+      memset(image + (4 * (width * (i) + (j - 1))), 255, 4);
+      memset(image + (4 * (width * (i + 1) + (j))), 255, 4);
+      memset(image + (4 * (width * (j - 1) + (j))), 255, 4);
+      memset(image + (4 * (width * (j) + (j - 1))), 255, 4);
+      memset(image + (4 * (width * (j) + (i + 1))), 255, 4);
     }
   }
-  return result;
+}
+
+//------------------------------------------------------------------------------
+void vtkOpenGLContextDevice2D::GeneratePlusMarker(unsigned char* image, int width, bool highlight)
+{
+  int center = (width + 1) / 2;
+
+  for (int i = 0; i < center; ++i)
+  {
+    int j = width - i - 1;
+    int c = center - 1;
+    memset(image + (4 * (width * c + i)), 255, 4);
+    memset(image + (4 * (width * c + j)), 255, 4);
+    memset(image + (4 * (width * i + c)), 255, 4);
+    memset(image + (4 * (width * j + c)), 255, 4);
+    if (highlight)
+    {
+      memset(image + (4 * (width * (c - 1) + i)), 255, 4);
+      memset(image + (4 * (width * (c + 1) + i)), 255, 4);
+      memset(image + (4 * (width * (c - 1) + j)), 255, 4);
+      memset(image + (4 * (width * (c + 1) + j)), 255, 4);
+      memset(image + (4 * (width * i + (c - 1))), 255, 4);
+      memset(image + (4 * (width * i + (c + 1))), 255, 4);
+      memset(image + (4 * (width * j + (c - 1))), 255, 4);
+      memset(image + (4 * (width * j + (c + 1))), 255, 4);
+    }
+  }
+}
+
+//------------------------------------------------------------------------------
+void vtkOpenGLContextDevice2D::GenerateSquareMarker(
+  unsigned char* image, int width, bool highlight, bool empty)
+{
+  memset(image, 255, width * width * 4);
+}
+
+//------------------------------------------------------------------------------
+void vtkOpenGLContextDevice2D::GenerateCircleMarker(
+  unsigned char* image, int width, bool highlight, bool empty)
+{
+  double outerRadius = width / 2.0;
+  double innerRadius = empty ? outerRadius / 4.0 : 0;
+
+  double outerRadius2 = outerRadius * outerRadius;
+  double innerRadius2 = innerRadius * innerRadius;
+
+  for (int i = 0; i < width; ++i)
+  {
+    double dx2 = (i - outerRadius) * (i - outerRadius);
+    for (int j = 0; j < width; ++j)
+    {
+      double dy2 = (j - outerRadius) * (j - outerRadius);
+      if ((dx2 + dy2) < outerRadius2 && (dx2 + dy2) >= innerRadius2)
+      {
+        // memset(image + (4 * width * i) + (4 * j), 255, 4);
+        this->WritePixelData(image, i, j, width, 255);
+      }
+    }
+  }
+}
+
+//------------------------------------------------------------------------------
+void vtkOpenGLContextDevice2D::GenerateDiamondMarker(
+  unsigned char* image, int width, bool highlight, bool empty)
+{
+  int r = width / 2;
+
+  for (int i = 0; i < width; ++i)
+  {
+    int dx = abs(i - r);
+    for (int j = 0; j < width; ++j)
+    {
+      int dy = abs(j - r);
+      if (r - dx >= dy)
+      {
+        memset(image + (4 * width * i) + (4 * j), 255, 4);
+      }
+    }
+  }
+}
+
+//------------------------------------------------------------------------------
+void vtkOpenGLContextDevice2D::WritePixelData(
+  unsigned char* imageDest, int x, int y, int width, int pixelValue)
+{
+  const int channels = 4;
+
+  int offset = channels * width * x + channels * y;
+  memset(imageDest + offset, pixelValue, channels);
 }
 
 //------------------------------------------------------------------------------

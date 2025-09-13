@@ -1365,12 +1365,6 @@ class DataSet(DataObject):
         "Returns if current object support this attributes type"
         return type == ArrayAssociation.POINT or type == ArrayAssociation.CELL or DataObject.HasAttributes(self, type)
 
-    PointData = property(GetPointData, None, None, "This property returns the point data of the dataset.")
-    CellData = property(GetCellData, None, None, "This property returns the cell data of a dataset.")
-
-class PointSet(DataSet):
-    """This is a python friendly wrapper of a vtkPointSet that defines
-    a few useful properties."""
     def GetPoints(self):
         """Returns the points as a VTKArray instance. Returns None if the
         dataset has implicit points."""
@@ -1380,6 +1374,24 @@ class PointSet(DataSet):
             self.VTKObject.GetPoints().GetData(), self)
         array.Association = ArrayAssociation.POINT
         return array
+
+    PointData = property(GetPointData, None, None, "This property returns the point data of the dataset.")
+    CellData = property(GetCellData, None, None, "This property returns the cell data of a dataset.")
+    Points = property(GetPoints, None, None, "This property returns the point coordinates of dataset.")
+
+class ImageData(DataSet):
+    def GetPoints(self):
+        if self.GetNumberOfPoints() == 0:
+            return NoneArray
+        return super().GetPoints()
+
+    Points = property(GetPoints, None, None, "This property returns the point coordinates of dataset.")
+
+class PointSet(DataSet):
+    """This is a python friendly wrapper of a vtkPointSet that defines
+    a few useful properties."""
+    def GetPoints(self):
+        return super().GetPoints()
 
     def SetPoints(self, pts):
         """Given a VTKArray instance, sets the points of the dataset."""
@@ -1483,6 +1495,8 @@ def WrapDataObject(ds):
         return PolyData(ds)
     elif ds.IsA("vtkUnstructuredGrid"):
         return UnstructuredGrid(ds)
+    elif ds.IsA("vtkImageData"):
+        return ImageData(ds)
     elif ds.IsA("vtkPointSet"):
         return PointSet(ds)
     elif ds.IsA("vtkDataSet"):

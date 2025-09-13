@@ -17,10 +17,17 @@ from vtkmodules.vtkCommonDataModel import (
     vtkPolyData,
     vtkStructuredGrid,
     vtkRectilinearGrid,
+    vtkTable,
     vtkUnstructuredGrid,
     vtkOverlappingAMR,
     vtkPartitionedDataSet,
     vtkPartitionedDataSetCollection,
+    vtkDirectedGraph,
+    vtkUndirectedGraph,
+    vtkDirectedAcyclicGraph,
+    vtkMutableDirectedGraph,
+    vtkMutableUndirectedGraph,
+    vtkMolecule,
 )
 
 import weakref
@@ -29,7 +36,7 @@ NUMPY_AVAILABLE = False
 
 with suppress(ImportError):
     import numpy
-    from vtkmodules.numpy_interface import dataset_adapter as dsa
+    from . import arrays as dsa
 
     NUMPY_AVAILABLE = True
 
@@ -62,7 +69,7 @@ class FieldDataBase(object):
                 return vtkarray
             return dsa.NoneArray
         array = dsa.vtkDataArrayToVTKArray(vtkarray, self.dataset)
-        array.Association = self.association
+        array.association = self.association
         return array
 
     def __contains__(self, aname):
@@ -117,6 +124,10 @@ class FieldDataBase(object):
             arrLength = self.dataset.GetNumberOfPoints()
         elif self.association == vtkDataObject.CELL:
             arrLength = self.dataset.GetNumberOfCells()
+        elif self.association == vtkDataObject.VERTEX:
+            arrLength = self.dataset.GetNumberOfVertices()
+        elif self.association == vtkDataObject.EDGE:
+            arrLength = self.dataset.GetNumberOfEdges()
         elif (
             self.association == vtkDataObject.ROW
             and self.dataset.GetNumberOfColumns() > 0
@@ -210,6 +221,11 @@ class FieldDataBase(object):
     def __len__(self):
         return self.GetNumberOfArrays()
 
+    # For backwards compatibility with dataset_adapter
+    def append(self, array, name):
+        self[name] = array
+
+
 @vtkFieldData.override
 class FieldData(FieldDataBase, vtkFieldData):
     pass
@@ -290,10 +306,10 @@ class CompositeDataSetAttributes(object):
     union of DataSetAttributes associated with all leaf nodes."""
 
     def __init__(self, dataset, association):
-        self.DataSet = dataset
-        self.Association = association
-        self.ArrayNames = []
-        self.Arrays = {}
+        self.dataset = dataset
+        self.association = association
+        self.arrays_names = []
+        self.arrays = {}
 
         # build the set of arrays available in the composite dataset. Since
         # composite datasets can have partial arrays, we need to iterate over
@@ -303,13 +319,13 @@ class CompositeDataSetAttributes(object):
     def __determine_arraynames(self):
         array_set = set()
         array_list = []
-        for dataset in self.DataSet:
-            dsa = dataset.GetAttributesAsFieldData(self.Association)
+        for dataset in self.dataset:
+            dsa = dataset.GetAttributesAsFieldData(self.association)
             for array_name in dsa.keys():
                 if array_name not in array_set:
                     array_set.add(array_name)
                     array_list.append(array_name)
-        self.ArrayNames = array_list
+        self.array_names = array_list
 
     def modified(self):
         """Rescans the contained dataset to update the
@@ -319,11 +335,11 @@ class CompositeDataSetAttributes(object):
     def __contains__(self, aname):
         """Returns true if the container contains arrays
         with the given name, false otherwise"""
-        return aname in self.ArrayNames
+        return aname in self.array_names
 
     def keys(self):
         """Returns the names of the arrays as a tuple."""
-        return tuple(self.ArrayNames)
+        return tuple(self.array_names)
 
     def values(self):
         """Returns all the arrays as a tuple."""
@@ -359,21 +375,21 @@ class CompositeDataSetAttributes(object):
 
         added = False
         if not isinstance(narray, dsa.VTKCompositeDataArray):  # Scalar input
-            for ds in self.DataSet:
-                ds.GetAttributesAsFieldData(self.Association).set_array(name, narray)
+            for ds in self.dataset:
+                ds.GetAttributesAsFieldData(self.association).set_array(name, narray)
                 added = True
             if added:
-                self.ArrayNames.append(name)
+                self.array_names.append(name)
                 # don't add the narray since it's a scalar. GetArray() will create a
                 # VTKCompositeArray on-demand.
         else:
-            for ds, array in zip(self.DataSet, narray.Arrays):
+            for ds, array in zip(self.dataset, narray.arrays):
                 if array is not None:
-                    ds.GetAttributesAsFieldData(self.Association).set_array(name, array)
+                    ds.GetAttributesAsFieldData(self.association).set_array(name, array)
                     added = True
             if added:
-                self.ArrayNames.append(name)
-                self.Arrays[name] = weakref.ref(narray)
+                self.array_names.append(name)
+                self.arrays[name] = weakref.ref(narray)
 
     def get_array(self, idx):
         """Given a name, returns a VTKCompositeArray."""
@@ -383,15 +399,15 @@ class CompositeDataSetAttributes(object):
             # don't know how to handle composite dataset attribute when numpy not around
             raise NotImplementedError("Only available with numpy")
 
-        if arrayname not in self.ArrayNames:
+        if arrayname not in self.array_names:
             return dsa.NoneArray
-        if arrayname not in self.Arrays or self.Arrays[arrayname]() is None:
+        if arrayname not in self.arrays or self.arrays[arrayname]() is None:
             array = dsa.VTKCompositeDataArray(
-                dataset=self.DataSet, name=arrayname, association=self.Association
+                dataset=self.dataset, name=arrayname, association=self.association
             )
-            self.Arrays[arrayname] = weakref.ref(array)
+            self.arrays[arrayname] = weakref.ref(array)
         else:
-            array = self.Arrays[arrayname]()
+            array = self.arrays[arrayname]()
         return array
 
     def __iter__(self):
@@ -401,24 +417,17 @@ class CompositeDataSetAttributes(object):
     def __len__(self):
         return len(self.ArrayNames)
 
-# class DataSet(DataObjectBase):
-class DataSet(object):
+    # For backwards compatibility with dataset_adapter
+    def append(self, array, name):
+        self[name] = array
+
+class DataObject(object):
     def __init__(self, **kwargs) -> None:
         self._numpy_attrs = []
 
     @property
-    def point_data(self):
-        pd = super().GetPointData()
-        pd.dataset = self
-        pd.association = self.POINT
-        return pd
-
-    @property
-    def cell_data(self):
-        cd = super().GetCellData()
-        cd.dataset = self
-        cd.association = self.CELL
-        return cd
+    def FieldData(self):
+        return self.field_data
 
     @property
     def field_data(self):
@@ -447,11 +456,63 @@ class DataSet(object):
                 if not numpy.array_equal(getattr(self, attr), getattr(other, attr)):
                     return False
 
-        for attr in ["field_data", "point_data", "cell_data"]:
+        for attr in ["field_data"]:
             if getattr(self, attr) != getattr(other, attr):
                 return False
 
         return True
+
+class DataSet(DataObject):
+    def __init__(self, **kwargs) -> None:
+        DataObject.__init__(self, **kwargs)
+        self._numpy_attrs.append("point_data")
+        self._numpy_attrs.append("cell_data")
+
+    def GetAttributes(self, attr_type):
+        attrs = super().GetAttributesAsFieldData(attr_type)
+        attrs.dataset = self
+        attrs.association = attr_type
+        return attrs
+
+    # Backwards compatibility with dataset_adapter
+    @property
+    def PointData(self):
+        return self.point_data
+    @property
+    def CellData(self):
+        return self.cell_data
+    @property
+    def Points(self):
+        return self.points
+
+    @property
+    def point_data(self):
+        pd = super().GetPointData()
+        pd.dataset = self
+        pd.association = self.POINT
+        return pd
+
+    @property
+    def cell_data(self):
+        cd = super().GetCellData()
+        cd.dataset = self
+        cd.association = self.CELL
+        return cd
+
+    def get_points(self):
+        pts = self.GetPoints()
+
+        if not NUMPY_AVAILABLE:
+            return pts
+
+        if not pts or not pts.GetData():
+            return None
+        return dsa.vtkDataArrayToVTKArray(pts.GetData())
+
+    @property
+    def points(self):
+        return self.get_points()
+
 
     def convert_to_unstructured_grid(self):
         from vtkmodules.vtkFiltersCore import vtkExtractCells
@@ -470,14 +531,7 @@ class PointSet(DataSet):
 
     @property
     def points(self):
-        pts = self.GetPoints()
-
-        if not NUMPY_AVAILABLE:
-            return pts
-
-        if not pts or not pts.GetData():
-            return None
-        return dsa.vtkDataArrayToVTKArray(pts.GetData())
+        return self.get_points()
 
     @points.setter
     def points(self, points):
@@ -493,6 +547,74 @@ class PointSet(DataSet):
         vtkpts.SetData(pts)
         self.SetPoints(vtkpts)
 
+@vtkTable.override
+class Table(DataObject, vtkTable):
+    def __init__(self, **kwargs):
+        DataObject.__init__(self, **kwargs)
+        vtkTable.__init__(self, **kwargs)
+
+    # For backwards compatibility with dataset_adapter
+    @property
+    def RowData(self):
+        return self.row_data
+
+    @property
+    def row_data(self):
+        rd = super().GetRowData()
+        rd.dataset = self
+        rd.association = self.ROW
+        return rd
+
+class Graph(DataObject):
+    def __init__(self, **kwargs):
+        DataObject.__init__(self, **kwargs)
+
+    # For backwards compatibility with dataset_adapter
+    @property
+    def VertexData(self):
+        return self.vertex_data
+
+    @property
+    def vertex_data(self):
+        vd = super().GetVertexData()
+        vd.dataset = self
+        vd.association = self.VERTEX
+        return vd
+
+    @property
+    def EdgeData(self):
+        return self.edge_data
+
+    @property
+    def edge_data(self):
+        vd = super().GetEdgeData()
+        vd.dataset = self
+        vd.association = self.EDGE
+        return vd
+
+@vtkDirectedGraph.override
+class DirectedGraph(Graph, vtkDirectedGraph):
+    pass
+
+@vtkUndirectedGraph.override
+class UndirectedGraph(Graph, vtkUndirectedGraph):
+    pass
+
+@vtkDirectedAcyclicGraph.override
+class DirectedAcyclicGraph(Graph, vtkDirectedAcyclicGraph):
+    pass
+
+@vtkMutableDirectedGraph.override
+class MutableDirectedGraph(Graph, vtkMutableDirectedGraph):
+    pass
+
+@vtkMutableUndirectedGraph.override
+class MutableUndirectedGraph(Graph, vtkMutableUndirectedGraph):
+    pass
+
+@vtkMolecule.override
+class Molecule(Graph, vtkMolecule):
+    pass
 
 @vtkUnstructuredGrid.override
 class UnstructuredGrid(PointSet, vtkUnstructuredGrid):
@@ -540,6 +662,12 @@ class ImageData(DataSet, vtkImageData):
     def __init__(self, **kwargs):
         DataSet.__init__(self, **kwargs)
         vtkImageData.__init__(self, **kwargs)
+
+    @property
+    def points(self):
+        if self.GetNumberOfPoints() == 0:
+            return dsa.NoneArray
+        return PointSet.get_points(self)
 
 
 @vtkPolyData.override
@@ -699,22 +827,22 @@ class CompositeDataIterator(object):
     """
 
     def __init__(self, cds):
-        self.Iterator = cds.NewIterator()
-        if self.Iterator:
-            self.Iterator.UnRegister(None)
-            self.Iterator.GoToFirstItem()
+        self.iterator = cds.NewIterator()
+        if self.iterator:
+            self.iterator.UnRegister(None)
+            self.iterator.GoToFirstItem()
 
     def __iter__(self):
         return self
 
     def __next__(self):
-        if not self.Iterator:
+        if not self.iterator:
             raise StopIteration
 
-        if self.Iterator.IsDoneWithTraversal():
+        if self.iterator.IsDoneWithTraversal():
             raise StopIteration
-        retVal = self.Iterator.GetCurrentDataObject()
-        self.Iterator.GoToNextItem()
+        retVal = self.iterator.GetCurrentDataObject()
+        self.iterator.GoToNextItem()
         return retVal
 
     def next(self):
@@ -722,7 +850,7 @@ class CompositeDataIterator(object):
 
     def __getattr__(self, name):
         """Returns attributes from the vtkCompositeDataIterator."""
-        return getattr(self.Iterator, name)
+        return getattr(self.iterator, name)
 
 
 class CompositeDataSetBase(object):
@@ -731,10 +859,10 @@ class CompositeDataSetBase(object):
     provides a Python type iterator."""
 
     def __init__(self, **kwargs):
-        self._PointData = None
-        self._CellData = None
-        self._FieldData = None
-        self._Points = None
+        self._pointdata = None
+        self._celldata = None
+        self._fielddata = None
+        self._points = None
 
     def __iter__(self):
         "Creates an iterator for the contained datasets."
@@ -745,29 +873,46 @@ class CompositeDataSetBase(object):
         CompositeDataSetAttributes instance."""
         return CompositeDataSetAttributes(self, type)
 
+    # Backwards compatibility with dataset_adapter
+    @property
+    def PointData(self):
+        return self.point_data
+    @property
+    def CellData(self):
+        return self.cell_data
+    @property
+    def FieldData(self):
+        return self.field_data
+    @property
+    def GlobalData(self):
+        return self.GetFieldData()
+    @property
+    def Points(self):
+        return self.points
+
     @property
     def point_data(self):
         "Returns the point data as a DataSetAttributes instance."
-        if self._PointData is None or self._PointData() is None:
+        if self._pointdata is None or self._pointdata() is None:
             pdata = self.get_attributes(vtkDataObject.POINT)
-            self._PointData = weakref.ref(pdata)
-        return self._PointData()
+            self._pointdata = weakref.ref(pdata)
+        return self._pointdata()
 
     @property
     def cell_data(self):
         "Returns the cell data as a DataSetAttributes instance."
-        if self._CellData is None or self._CellData() is None:
+        if self._celldata is None or self._celldata() is None:
             cdata = self.get_attributes(vtkDataObject.CELL)
-            self._CellData = weakref.ref(cdata)
-        return self._CellData()
+            self._celldata = weakref.ref(cdata)
+        return self._celldata()
 
     @property
     def field_data(self):
         "Returns the field data as a DataSetAttributes instance."
-        if self._FieldData is None or self._FieldData() is None:
+        if self._fielddata is None or self.aa() is None:
             fdata = self.get_attributes(vtkDataObject.FIELD)
-            self._FieldData = weakref.ref(fdata)
-        return self._FieldData()
+            self._fielddata = weakref.ref(fdata)
+        return self._fielddata()
 
     @property
     def points(self):
@@ -776,11 +921,11 @@ class CompositeDataSetBase(object):
             # don't know how to handle composite dataset when numpy not around
             raise NotImplementedError("Only available with numpy")
 
-        if self._Points is None or self._Points() is None:
+        if self._points is None or self._points() is None:
             pts = []
             for ds in self:
                 try:
-                    _pts = ds.Points
+                    _pts = ds.points
                 except AttributeError:
                     _pts = None
 
@@ -792,8 +937,8 @@ class CompositeDataSetBase(object):
                 cpts = dsa.NoneArray
             else:
                 cpts = dsa.VTKCompositeDataArray(pts, dataset=self)
-            self._Points = weakref.ref(cpts)
-        return self._Points()
+            self._points = weakref.ref(cpts)
+        return self._points()
 
 
 @vtkPartitionedDataSet.override
@@ -859,3 +1004,14 @@ with suppress(ImportError):
     copyreg.pickle(ImageData, serialize_VTK_data_object)
     copyreg.pickle(PartitionedDataSet, serialize_VTK_data_object)
     copyreg.pickle(StructuredGrid, serialize_VTK_data_object)
+    copyreg.pickle(DirectedGraph, serialize_VTK_data_object)
+    copyreg.pickle(UndirectedGraph, serialize_VTK_data_object)
+    copyreg.pickle(DirectedAcyclicGraph, serialize_VTK_data_object)
+    copyreg.pickle(MutableDirectedGraph, serialize_VTK_data_object)
+    copyreg.pickle(MutableUndirectedGraph, serialize_VTK_data_object)
+    copyreg.pickle(Molecule, serialize_VTK_data_object)
+    copyreg.pickle(PartitionedDataSet, serialize_VTK_data_object)
+    copyreg.pickle(PartitionedDataSetCollection, serialize_VTK_data_object)
+    copyreg.pickle(OverlappingAMR, serialize_VTK_data_object)
+    copyreg.pickle(Molecule, serialize_VTK_data_object)
+    copyreg.pickle(MultiBlockDataSet, serialize_VTK_data_object)

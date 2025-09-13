@@ -141,9 +141,12 @@ set(python_files
   vtkmodules/tk/vtkTkRenderWidget.py
   vtkmodules/tk/vtkTkRenderWindowInteractor.py
   vtkmodules/util/__init__.py
+  vtkmodules/util/algorithms.py
+  vtkmodules/util/arrays.py
   vtkmodules/util/colors.py
   vtkmodules/util/data_model.py
   vtkmodules/util/execution_model.py
+  vtkmodules/util/internal_algorithms.py
   vtkmodules/util/keys.py
   vtkmodules/util/misc.py
   vtkmodules/util/numpy_support.py

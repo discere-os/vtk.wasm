@@ -273,13 +273,6 @@ void vtkSurfaceLICHelper::RenderQuad(
 {
   vtkOpenGLStaticCheckErrorMacro("failed at RenderQuad");
 
-  // cell to node
-  vtkPixelExtent next(viewportExt);
-  next.CellToNode();
-
-  GLfloat quadPts[4];
-  next.GetData(quadPts);
-
   GLfloat quadTCoords[4];
   this->ViewportQuadTextureCoords(viewExt, viewportExt, quadTCoords);
 

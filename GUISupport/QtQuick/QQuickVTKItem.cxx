@@ -191,6 +191,16 @@ public:
                            << ", YIKES!! Only QVTKInteractor is supported";
       return;
     }
+
+    vtkWindow->GetRenderers()->InitTraversal();
+    while (auto renderer = vtkWindow->GetRenderers()->GetNextItem())
+    {
+      if (renderer->GetBackgroundAlpha() < 1. / 255)
+      {
+        renderer->SetBackgroundAlpha(1.0);
+      }
+    }
+
     vtkWindow->SetReadyForRendering(false);
     vtkWindow->GetInteractor()->Initialize();
     vtkWindow->SetMapped(true);

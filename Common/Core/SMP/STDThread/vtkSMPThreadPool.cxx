@@ -11,6 +11,10 @@
 #include <future>
 #include <iostream>
 
+#ifdef __EMSCRIPTEN_PTHREAD__
+#include <emscripten/threading.h>
+#endif
+
 namespace vtk
 {
 namespace detail
@@ -213,8 +217,11 @@ bool vtkSMPThreadPool::Proxy::IsTopLevel() const noexcept
 
 vtkSMPThreadPool::vtkSMPThreadPool()
 {
+#ifdef __EMSCRIPTEN_PTHREAD__
+  const auto threadCount = static_cast<std::size_t>(EM_ASM_INT(PThread.unusedWorkers));
+#else
   const auto threadCount = static_cast<std::size_t>(std::thread::hardware_concurrency());
-
+#endif
   this->Threads.reserve(threadCount);
   for (std::size_t i{}; i < threadCount; ++i)
   {

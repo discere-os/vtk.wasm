@@ -8,6 +8,10 @@
 #include <cstdlib> // For std::getenv()
 #include <thread>  // For std::thread::hardware_concurrency()
 
+#ifdef __EMSCRIPTEN_PTHREAD__
+#include <emscripten/threading.h>
+#endif
+
 namespace vtk
 {
 namespace detail
@@ -20,14 +24,23 @@ static int specifiedNumThreadsSTD; // Default initialized to zero
 //------------------------------------------------------------------------------
 int GetNumberOfThreadsSTDThread()
 {
-  return specifiedNumThreadsSTD ? specifiedNumThreadsSTD : std::thread::hardware_concurrency();
+#ifdef __EMSCRIPTEN_PTHREAD__
+  const int maxThreads = EM_ASM_INT(PThread.unusedWorkers);
+#else
+  const int maxThreads = std::thread::hardware_concurrency();
+#endif
+  return specifiedNumThreadsSTD ? specifiedNumThreadsSTD : maxThreads;
 }
 
 //------------------------------------------------------------------------------
 template <>
 void vtkSMPToolsImpl<BackendType::STDThread>::Initialize(int numThreads)
 {
+#ifdef __EMSCRIPTEN_PTHREAD__
+  const int maxThreads = EM_ASM_INT(PThread.unusedWorkers);
+#else
   const int maxThreads = std::thread::hardware_concurrency();
+#endif
   if (numThreads == 0)
   {
     const char* vtkSmpNumThreads = std::getenv("VTK_SMP_MAX_THREADS");
@@ -51,14 +64,23 @@ void vtkSMPToolsImpl<BackendType::STDThread>::Initialize(int numThreads)
 template <>
 int vtkSMPToolsImpl<BackendType::STDThread>::GetEstimatedNumberOfThreads()
 {
-  return specifiedNumThreadsSTD > 0 ? specifiedNumThreadsSTD : std::thread::hardware_concurrency();
+#ifdef __EMSCRIPTEN_PTHREAD__
+  const int maxThreadCount = EM_ASM_INT(PThread.unusedWorkers);
+#else
+  const int maxThreadCount = std::thread::hardware_concurrency();
+#endif
+  return specifiedNumThreadsSTD > 0 ? specifiedNumThreadsSTD : maxThreadCount;
 }
 
 //------------------------------------------------------------------------------
 template <>
 int vtkSMPToolsImpl<BackendType::STDThread>::GetEstimatedDefaultNumberOfThreads()
 {
+#ifdef __EMSCRIPTEN_PTHREAD__
+  return EM_ASM_INT(PThread.unusedWorkers);
+#else
   return std::thread::hardware_concurrency();
+#endif
 }
 
 //------------------------------------------------------------------------------

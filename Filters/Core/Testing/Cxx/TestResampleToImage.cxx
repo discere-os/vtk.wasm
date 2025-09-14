@@ -64,9 +64,9 @@ int TestResampleToImage(int, char*[])
     }
   }
 
-  if (numHiddenPoints != 1998)
+  if (numHiddenPoints != 2000)
   {
-    std::cout << "Number of Hidden points: expecting 1998 got " << numHiddenPoints << std::endl;
+    std::cout << "Number of Hidden points: expecting 2000 got " << numHiddenPoints << std::endl;
     status = 1;
   }
 
@@ -80,9 +80,9 @@ int TestResampleToImage(int, char*[])
     }
   }
 
-  if (numHiddenCells != 2169)
+  if (numHiddenCells != 2171)
   {
-    std::cout << "Number of Hidden cells: expecting 2169 got " << numHiddenCells << std::endl;
+    std::cout << "Number of Hidden cells: expecting 2171 got " << numHiddenCells << std::endl;
     status = 1;
   }
 
@@ -117,9 +117,9 @@ int TestResampleToImage(int, char*[])
   {
     zeros += !val;
   }
-  if (zeros != 744725)
+  if (zeros != 744752)
   {
-    std::cout << "Caught " << zeros << " invalid points, it should have been 744725" << std::endl;
+    std::cout << "Caught " << zeros << " invalid points, it should have been 744752" << std::endl;
     status = 1;
   }
 

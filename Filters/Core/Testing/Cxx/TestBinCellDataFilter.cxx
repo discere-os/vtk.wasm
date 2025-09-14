@@ -3,6 +3,7 @@
 // This tests the vtkBinCellDataFilter class.
 
 #include <vtkBinCellDataFilter.h>
+#include <vtkCellArray.h>
 #include <vtkCellData.h>
 #include <vtkCellIterator.h>
 #include <vtkCellLocator.h>
@@ -19,6 +20,22 @@
 #include <vtkPolyData.h>
 #include <vtkSmartPointer.h>
 #include <vtkUnstructuredGrid.h>
+
+vtkSmartPointer<vtkUnstructuredGrid> ReorderCells(vtkUnstructuredGrid* mesh, vtkIdType targetIds[])
+{
+  vtkNew<vtkCellArray> reorderedCells;
+  vtkNew<vtkUnsignedCharArray> reorderedCellTypes;
+  for (vtkIdType i = 0; i < mesh->GetNumberOfCells(); ++i)
+  {
+    reorderedCells->InsertNextCell(mesh->GetCell(targetIds[i])->GetPointIds());
+    reorderedCellTypes->InsertNextValue(mesh->GetCellType(targetIds[i]));
+  }
+  vtkNew<vtkUnstructuredGrid> reorderedMesh;
+  reorderedMesh->DeepCopy(mesh);
+  reorderedMesh->SetCells(reorderedCellTypes, reorderedCells);
+  reorderedMesh->Modified();
+  return reorderedMesh;
+}
 
 vtkSmartPointer<vtkUnstructuredGrid> ConstructDelaunay3DSphere(
   vtkIdType numberOfPoints, vtkMersenneTwister* seq, bool sampleShellOnly)
@@ -106,21 +123,37 @@ int TestBinCellDataFilter(int, char*[])
   vtkNew<vtkCellLocator> locator;
 
   vtkNew<vtkBinCellDataFilter> binDataFilter;
-  binDataFilter->SetInputData(inputGrid);
   binDataFilter->SetSourceData(sourceGrid);
   binDataFilter->SetCellLocator(locator);
   binDataFilter->SetComputeTolerance(false);
   binDataFilter->GenerateValues(3, .2, .8);
-  binDataFilter->Update();
 
+  vtkIdType cellPermutation[10][18] = {
+    { 0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17 },
+    { 10, 6, 11, 14, 3, 13, 8, 0, 2, 7, 15, 9, 17, 16, 5, 4, 1, 12 },
+    { 3, 9, 4, 8, 0, 15, 13, 5, 10, 6, 11, 16, 2, 12, 1, 7, 14, 17 },
+    { 14, 2, 12, 13, 11, 17, 6, 3, 7, 4, 8, 5, 9, 1, 15, 0, 10, 16 },
+    { 1, 4, 8, 6, 10, 9, 5, 12, 11, 3, 17, 0, 7, 13, 2, 14, 16, 15 },
+    { 14, 17, 11, 9, 13, 4, 16, 8, 3, 10, 7, 0, 15, 1, 6, 2, 5, 12 },
+    { 0, 5, 14, 11, 3, 6, 2, 17, 4, 16, 9, 1, 13, 10, 7, 15, 12, 8 },
+    { 17, 2, 7, 11, 0, 1, 12, 8, 6, 15, 5, 16, 10, 9, 14, 3, 13, 4 },
+    { 2, 9, 4, 8, 0, 15, 7, 17, 16, 3, 14, 13, 1, 12, 10, 5, 11, 6 },
+    { 17, 16, 15, 14, 13, 12, 11, 10, 9, 8, 7, 6, 5, 4, 3, 2, 1, 0 }
+  };
+  for (unsigned int permId = 0; permId < 2; ++permId)
   {
+    vtkSmartPointer<vtkUnstructuredGrid> reorderedInputGrid =
+      ReorderCells(inputGrid, cellPermutation[permId]);
+    binDataFilter->SetInputData(reorderedInputGrid);
+    binDataFilter->Update();
+
     vtkIdTypeArray* binnedData = vtkIdTypeArray::SafeDownCast(
       binDataFilter->GetOutput()->GetCellData()->GetArray("binned_radius"));
 
     if (!binnedData)
     {
       cerr << "No binned data!" << endl;
-      return 1;
+      return EXIT_FAILURE;
     }
 
     for (vtkIdType i = 0; i < binnedData->GetNumberOfTuples(); i++)
@@ -138,42 +171,45 @@ int TestBinCellDataFilter(int, char*[])
       cout << endl;
     }
 
-    vtkIdType expectedBins[18][4] = { { 0, 0, 223, 257 }, { 432, 2268, 1660, 137 },
-      { 0, 0, 115, 85 }, { 0, 693, 2252, 188 }, { 0, 0, 2, 194 }, { 0, 9, 936, 416 },
-      { 118, 1811, 1766, 174 }, { 0, 137, 207, 19 }, { 0, 146, 663, 156 }, { 0, 0, 123, 42 },
-      { 0, 196, 585, 92 }, { 0, 18, 97, 39 }, { 0, 0, 1374, 302 }, { 9, 38, 30, 3 },
-      { 0, 0, 884, 530 }, { 0, 22, 194, 14 }, { 0, 181, 192, 28 }, { 0, 0, 28, 13 } };
+    vtkIdType expectedBins[18][4] = { { 0, 0, 219, 253 }, { 428, 2246, 1636, 137 },
+      { 0, 0, 115, 83 }, { 0, 688, 2242, 185 }, { 0, 0, 2, 193 }, { 0, 10, 940, 406 },
+      { 118, 1792, 1740, 167 }, { 0, 145, 217, 20 }, { 0, 153, 669, 158 }, { 0, 0, 131, 52 },
+      { 0, 194, 580, 91 }, { 0, 20, 102, 42 }, { 0, 0, 1367, 294 }, { 13, 51, 41, 3 },
+      { 0, 0, 883, 526 }, { 0, 26, 211, 18 }, { 0, 184, 193, 27 }, { 0, 0, 30, 15 } };
 
     if (binnedData->GetNumberOfTuples() != 18)
     {
       cerr << "Number of cells (" << binnedData->GetNumberOfTuples()
            << ") has deviated from expected value " << 18 << endl;
-      return 1;
+      return EXIT_FAILURE;
     }
 
     if (binnedData->GetNumberOfComponents() != 4)
     {
       cerr << "Number of bin values has deviated from expected value " << 4 << endl;
-      return 1;
+      return EXIT_FAILURE;
     }
 
     for (vtkIdType i = 0; i < binnedData->GetNumberOfTuples(); i++)
     {
+      vtkIdType iPerm = cellPermutation[permId][i];
       for (vtkIdType j = 0; j < binnedData->GetNumberOfComponents(); j++)
       {
-        if (binnedData->GetTypedComponent(i, j) != expectedBins[i][j])
+        if (binnedData->GetTypedComponent(i, j) != expectedBins[iPerm][j])
         {
-          cerr << "Bin value (" << i << "," << j << ") has deviated from expected value "
-               << expectedBins[i][j] << endl;
-          return 1;
+          cerr << "Bin value (" << i << "," << j << ") = " << binnedData->GetTypedComponent(i, j)
+               << " has deviated from expected value " << expectedBins[iPerm][j] << endl;
+          return EXIT_FAILURE;
         }
       }
     }
   }
 
+  binDataFilter->SetInputData(inputGrid);
   binDataFilter->SetCellOverlapMethod(vtkBinCellDataFilter::CELL_POINTS);
   binDataFilter->Update();
-
+  // The method vtkBinCellDataFilter::CELL_POINTS is dependent on the cells' order.
+  // Thus, it is not stable to cell permutations.
   {
     vtkIdTypeArray* binnedData = vtkIdTypeArray::SafeDownCast(
       binDataFilter->GetOutput()->GetCellData()->GetArray("binned_radius"));
@@ -181,7 +217,7 @@ int TestBinCellDataFilter(int, char*[])
     if (!binnedData)
     {
       cerr << "No binned data!" << endl;
-      return 1;
+      return EXIT_FAILURE;
     }
 
     for (vtkIdType i = 0; i < binnedData->GetNumberOfTuples(); i++)
@@ -199,23 +235,23 @@ int TestBinCellDataFilter(int, char*[])
       cout << endl;
     }
 
-    vtkIdType expectedBins[18][4] = { { 0, 0, 430, 533 }, { 445, 2837, 2388, 258 },
-      { 0, 0, 176, 153 }, { 0, 787, 2484, 379 }, { 0, 0, 5, 311 }, { 0, 6, 1025, 759 },
-      { 114, 1713, 1933, 271 }, { 0, 68, 97, 10 }, { 0, 157, 682, 219 }, { 0, 0, 121, 92 },
-      { 0, 215, 739, 159 }, { 0, 2, 20, 40 }, { 0, 7, 1761, 638 }, { 0, 6, 36, 0 },
-      { 0, 0, 922, 876 }, { 0, 12, 54, 2 }, { 0, 261, 242, 62 }, { 0, 0, 6, 12 } };
+    vtkIdType expectedBins[18][4] = { { 0, 0, 417, 533 }, { 445, 2803, 2314, 244 },
+      { 0, 0, 175, 139 }, { 0, 790, 2492, 379 }, { 0, 0, 5, 311 }, { 0, 6, 1020, 732 },
+      { 114, 1721, 1934, 265 }, { 0, 68, 105, 26 }, { 0, 157, 681, 223 }, { 0, 0, 138, 97 },
+      { 0, 215, 740, 173 }, { 0, 2, 20, 40 }, { 0, 4, 1740, 621 }, { 0, 10, 36, 0 },
+      { 0, 0, 925, 882 }, { 0, 13, 62, 2 }, { 0, 277, 284, 63 }, { 0, 0, 6, 12 } };
 
     if (binnedData->GetNumberOfTuples() != 18)
     {
       cerr << "Number of cells (" << binnedData->GetNumberOfTuples()
            << ") has deviated from expected value " << 18 << endl;
-      return 1;
+      return EXIT_FAILURE;
     }
 
     if (binnedData->GetNumberOfComponents() != 4)
     {
       cerr << "Number of bin values has deviated from expected value " << 4 << endl;
-      return 1;
+      return EXIT_FAILURE;
     }
 
     for (vtkIdType i = 0; i < binnedData->GetNumberOfTuples(); i++)
@@ -224,9 +260,9 @@ int TestBinCellDataFilter(int, char*[])
       {
         if (binnedData->GetTypedComponent(i, j) != expectedBins[i][j])
         {
-          cerr << "Bin value (" << i << "," << j << ") has deviated from expected value "
-               << expectedBins[i][j] << endl;
-          return 1;
+          cerr << "Bin value (" << i << "," << j << ") = " << binnedData->GetTypedComponent(i, j)
+               << " has deviated from expected value " << expectedBins[i][j] << endl;
+          return EXIT_FAILURE;
         }
       }
     }

@@ -44,13 +44,12 @@ vtkTetra::~vtkTetra()
 }
 
 //------------------------------------------------------------------------------
+// The finding of the closest point is an implementation of the method sketched in
+// [Ericson, C. (2004). Real-time collision detection. CRC Press] in page 145,
+// using barycentric coordinates.
 int vtkTetra::EvaluatePosition(const double x[3], double closestPoint[3], int& subId,
   double pcoords[3], double& minDist2, double weights[])
 {
-  int i;
-  double rhs[3], c1[3], c2[3], c3[3];
-  double det, p4;
-
   subId = 0;
   pcoords[0] = pcoords[1] = pcoords[2] = 0.0;
 
@@ -62,70 +61,194 @@ int vtkTetra::EvaluatePosition(const double x[3], double closestPoint[3], int& s
     return 0;
   }
   const double* pts = pointsArray->GetPointer(0);
+  const double* pt0 = pts;
   const double* pt1 = pts + 3;
   const double* pt2 = pts + 6;
   const double* pt3 = pts + 9;
-  const double* pt4 = pts;
 
-  for (i = 0; i < 3; i++)
+  double c1[3], c2[3], c3[3], p[3];
+  for (unsigned int i = 0; i < 3; ++i)
   {
-    rhs[i] = x[i] - pt4[i];
-    c1[i] = pt1[i] - pt4[i];
-    c2[i] = pt2[i] - pt4[i];
-    c3[i] = pt3[i] - pt4[i];
+    c1[i] = pt1[i] - pt0[i];
+    c2[i] = pt2[i] - pt0[i];
+    c3[i] = pt3[i] - pt0[i];
+    p[i] = x[i] - pt0[i];
   }
 
-  if ((det = vtkMath::Determinant3x3(c1, c2, c3)) == 0.0)
+  double det = vtkMath::Determinant3x3(c1, c2, c3);
+  if (det == 0.0)
   {
     return -1;
   }
 
-  pcoords[0] = vtkMath::Determinant3x3(rhs, c2, c3) / det;
-  pcoords[1] = vtkMath::Determinant3x3(c1, rhs, c3) / det;
-  pcoords[2] = vtkMath::Determinant3x3(c1, c2, rhs) / det;
-  p4 = 1.0 - pcoords[0] - pcoords[1] - pcoords[2];
+  pcoords[0] = vtkMath::Determinant3x3(p, c2, c3) / det;
+  pcoords[1] = vtkMath::Determinant3x3(c1, p, c3) / det;
+  pcoords[2] = vtkMath::Determinant3x3(c1, c2, p) / det;
+  double rho0 = 1.0 - pcoords[0] - pcoords[1] - pcoords[2];
 
-  weights[0] = p4;
+  static constexpr double eps = 100.0 * std::numeric_limits<double>::epsilon();
+
+  bool inside = (pcoords[0] > -eps && pcoords[1] > -eps && pcoords[2] > -eps && rho0 > -eps);
+
+  if (closestPoint)
+  {
+    if (inside)
+    {
+      for (unsigned int i = 0; i < 3; ++i)
+      {
+        closestPoint[i] = x[i];
+      }
+      minDist2 = 0;
+    }
+    else
+    {
+      double rho1, rho2, rho3;
+      // Metric of the edge vectors with origin at pt0
+      const double g11 = vtkMath::Dot(c1, c1);
+      const double g12 = vtkMath::Dot(c1, c2);
+      const double g13 = vtkMath::Dot(c1, c3);
+      const double g22 = vtkMath::Dot(c2, c2);
+      const double g23 = vtkMath::Dot(c2, c3);
+      const double g33 = vtkMath::Dot(c3, c3);
+      // Metric of the edge vectors with origin at different vertices
+      // g_{i,jk} = (c_j - c_i) \cdot (c_k - c_i)
+      const double g1_22 = g22 + g11 - 2 * g12;
+      const double g1_33 = g33 + g11 - 2 * g13;
+      const double g1_23 = g23 + g11 - g12 - g13;
+      const double g2_33 = g33 + g22 - 2 * g23;
+      const double g2_13 = g13 + g22 - g12 - g23;
+      const double g1_02 = g11 - g12;
+      const double g1_03 = g11 - g13;
+      const double g2_03 = g22 - g23;
+      // Project point to each of the edge vectors with origin at vertex pt0
+      const double p1 = vtkMath::Dot(p, c1);
+      const double p2 = vtkMath::Dot(p, c2);
+      const double p3 = vtkMath::Dot(p, c3);
+      // Project point to each of the edge vectors with origin at different vertices
+      // p_{i,j} = (p - c_i) \cdot (c_j - c_i)
+      const double p1_0 = g11 - p1;
+      const double p2_0 = g22 - p2;
+      const double p3_0 = g33 - p3;
+      const double p1_2 = p2 - p1 + g1_02;
+      const double p1_3 = p3 - p1 + g1_03;
+      const double p2_3 = p3 - p2 + g2_03;
+      const double p2_1 = g1_22 - p1_2;
+      const double p3_1 = g1_33 - p1_3;
+      const double p3_2 = g2_33 - p2_3;
+      // Multiple of the signed distance of the point to the plane
+      // perpendicular to each of the faces and containing each of their edges:
+      // q_{ij,k} = (((c_k - c_i) \wedge (c_j - c_i)) \cdot (c_j - c_i)) \cdot (p - c_i)
+      //          = g_{i,jj} p_{i,k} - g_{i,jk} p_{i,j}
+      // Although not evident in the expression, it satisfies the simmetry
+      // q_{ij,k} = q_{ji,k}
+      const double q01_2 = g11 * p2 - g12 * p1;
+      const double q01_3 = g11 * p3 - g13 * p1;
+      const double q02_1 = g22 * p1 - g12 * p2;
+      const double q02_3 = g22 * p3 - g23 * p2;
+      const double q03_1 = g33 * p1 - g13 * p3;
+      const double q03_2 = g33 * p2 - g23 * p3;
+      const double q12_3 = g1_22 * p1_3 - g1_23 * p1_2;
+      const double q13_2 = g1_33 * p1_2 - g1_23 * p1_3;
+      const double q23_1 = g2_33 * p2_1 - g2_13 * p2_3;
+      const double q12_0 = g1_22 * p1_0 - g1_02 * p1_2;
+      const double q13_0 = g1_33 * p1_0 - g1_03 * p1_3;
+      const double q23_0 = g2_33 * p2_0 - g2_03 * p2_3;
+
+      if (pcoords[0] <= 0 && q02_3 >= 0 && q23_0 >= 0 && q03_2 >= 0) // Face 0-2-3
+      {
+        const double adjg11 = vtkMath::Determinant2x2(g22, g23, g23, g33);
+        rho1 = 0;
+        rho2 = q03_2 / adjg11;
+        rho3 = q02_3 / adjg11;
+      }
+      else if (pcoords[1] <= 0 && q01_3 >= 0 && q13_0 >= 0 && q03_1 >= 0) // Face 0-1-3
+      {
+        const double adjg22 = vtkMath::Determinant2x2(g11, g13, g13, g33);
+        rho1 = q03_1 / adjg22;
+        rho2 = 0;
+        rho3 = q01_3 / adjg22;
+      }
+      else if (pcoords[2] <= 0 && q01_2 >= 0 && q12_0 >= 0 && q02_1 >= 0) // Face 0-1-2
+      {
+        const double adjg33 = vtkMath::Determinant2x2(g11, g12, g12, g22);
+        rho1 = q02_1 / adjg33;
+        rho2 = q01_2 / adjg33;
+        rho3 = 0;
+      }
+      else if (rho0 <= 0 && q13_2 >= 0 && q12_3 >= 0 && q23_1 >= 0) // Face 1-2-3
+      {
+        const double adjg1_00 = vtkMath::Determinant2x2(g1_22, g1_23, g1_23, g1_33);
+        rho2 = q13_2 / adjg1_00;
+        rho3 = q12_3 / adjg1_00;
+        rho1 = 1 - rho2 - rho3;
+      }
+      else if (q01_2 <= 0 && q01_3 <= 0 && p1 >= 0 && p1_0 >= 0) // Edge 0-1
+      {
+        rho1 = p1 / g11;
+        rho2 = rho3 = 0;
+      }
+      else if (q02_1 <= 0 && q02_3 <= 0 && p2 >= 0 && p2_0 >= 0) // Edge 0-2
+      {
+        rho2 = p2 / g22;
+        rho1 = rho3 = 0;
+      }
+      else if (q03_1 <= 0 && q03_2 <= 0 && p3 >= 0 && p3_0 >= 0) // Edge 0-3
+      {
+        rho3 = p3 / g33;
+        rho1 = rho2 = 0;
+      }
+      else if (q12_0 <= 0 && q12_3 <= 0 && p1_2 >= 0 && p2_1 >= 0) // Edge 1-2
+      {
+        rho2 = p1_2 / g1_22;
+        rho1 = 1 - rho2;
+        rho3 = 0;
+      }
+      else if (q13_0 <= 0 && q13_2 <= 0 && p1_3 >= 0 && p3_1 >= 0) // Edge 1-3
+      {
+        rho3 = p1_3 / g1_33;
+        rho1 = 1 - rho3;
+        rho2 = 0;
+      }
+      else if (q23_0 <= 0 && q23_1 <= 0 && p2_3 >= 0 && p3_2 >= 0) // Edge 2-3
+      {
+        rho3 = p2_3 / g2_33;
+        rho2 = 1 - rho3;
+        rho1 = 0;
+      }
+      else if (p1 <= 0 && p2 <= 0 && p3 <= 0) // Vertex 0
+      {
+        rho1 = rho2 = rho3 = 0;
+      }
+      else if (p1_2 <= 0 && p1_3 <= 0) // Vertex 1 (p1_0 <= 0 ensured by previous ifs)
+      {
+        rho1 = 1;
+        rho2 = rho3 = 0;
+      }
+      else if (p2_3 <= 0) // Vertex 2 (p1_2 <= 0 && p1_3 <= 0 ensured by previous ifs)
+      {
+        rho2 = 1;
+        rho1 = rho3 = 0;
+      }
+      else // Vertex 3 (p2_0 <= 0 && p2_1 <= 0 && p2_3 <= 0 ensured by previous ifs)
+      {
+        rho3 = 1;
+        rho1 = rho2 = 0;
+      }
+
+      for (unsigned int i = 0; i < 3; ++i)
+      {
+        closestPoint[i] = pt0[i] + rho1 * c1[i] + rho2 * c2[i] + rho3 * c3[i];
+      }
+      minDist2 = vtkMath::Distance2BetweenPoints(closestPoint, x);
+    }
+  }
+
+  weights[0] = rho0;
   weights[1] = pcoords[0];
   weights[2] = pcoords[1];
   weights[3] = pcoords[2];
 
-  if (pcoords[0] >= -0.001 && pcoords[0] <= 1.001 && pcoords[1] >= -0.001 && pcoords[1] <= 1.001 &&
-    pcoords[2] >= -0.001 && pcoords[2] <= 1.001 && p4 >= -0.001 && p4 <= 1.001)
-  {
-    if (closestPoint)
-    {
-      closestPoint[0] = x[0];
-      closestPoint[1] = x[1];
-      closestPoint[2] = x[2];
-      minDist2 = 0.0; // inside tetra
-    }
-    return 1;
-  }
-  else
-  { // could easily be sped up using parametric localization - next release
-    double dist2, w[3], closest[3], pc[3];
-    int sub;
-    vtkTriangle* triangle;
-
-    if (closestPoint)
-    {
-      for (minDist2 = VTK_DOUBLE_MAX, i = 0; i < 4; i++)
-      {
-        triangle = static_cast<vtkTriangle*>(this->GetFace(i));
-        triangle->EvaluatePosition(x, closest, sub, pc, dist2, static_cast<double*>(w));
-
-        if (dist2 < minDist2)
-        {
-          closestPoint[0] = closest[0];
-          closestPoint[1] = closest[1];
-          closestPoint[2] = closest[2];
-          minDist2 = dist2;
-        }
-      }
-    }
-    return 0;
-  }
+  return static_cast<int>(inside);
 }
 
 //------------------------------------------------------------------------------

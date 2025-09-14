@@ -72,6 +72,9 @@ public:
   bool GetSingleThread();
 
   //--------------------------------------------------------------------------------
+  void SetNumberOfSTDBackendThreads(int threadCount);
+
+  //--------------------------------------------------------------------------------
   int GetInternalDesiredNumberOfThread() { return this->DesiredNumberOfThread; }
 
   //------------------------------------------------------------------------------

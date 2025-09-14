@@ -449,6 +449,12 @@ public:
   static bool GetSingleThread();
 
   /**
+   * Set the number of backend threads. For the WASM platform, the
+   * threads are not available during initialization of the underlying pool.
+   */
+  static void SetNumberOfBackendThreads(int threadCount);
+
+  /**
    * Structure used to specify configuration for LocalScope() method.
    * Several parameters can be configured:
    *    - MaxNumberOfThreads set the maximum number of threads.

@@ -5,6 +5,10 @@
 
 #include <vtkObject.h>
 
+#if defined(__EMSCRIPTEN__PTHREAD__)
+#include <emscripten/threading.h>
+#endif
+
 #include <algorithm>
 #include <cassert>
 #include <condition_variable>
@@ -206,6 +210,54 @@ std::vector<std::reference_wrapper<std::thread>> vtkSMPThreadPool::Proxy::GetThr
   return output;
 }
 
+void vtkSMPThreadPool::SetNumberOfThreads(size_t threadCount)
+{
+  if (threadCount != this->ThreadCount())
+  {
+#if defined(__EMSCRIPTEN__PTHREAD__)
+    size_t nMaxThreads =
+      static_cast<std::size_t>(EM_ASM_INT({ return PThread.unusedWorkers.length }));
+#else
+    size_t nMaxThreads = static_cast<std::size_t>(std::thread::hardware_concurrency());
+#endif
+    if (threadCount <= nMaxThreads)
+    {
+      // Stop all running threads
+      this->Joining.store(true, std::memory_order_release);
+
+      for (auto& threadData : this->Threads)
+      {
+        threadData->ConditionVariable.notify_one();
+      }
+
+      for (auto& threadData : this->Threads)
+      {
+        threadData->SystemThread.join();
+      }
+      this->Threads.clear();
+    }
+    // Start new threads
+    this->ThreadsStarted.store(0, std::memory_order_release);
+
+    this->Threads.reserve(threadCount);
+    for (std::size_t i{}; i < threadCount; ++i)
+    {
+      std::unique_ptr<ThreadData> data{ new ThreadData{} };
+      data->SystemThread = this->MakeThread();
+      this->Threads.emplace_back(std::move(data));
+    }
+
+#if defined(__EMSCRIPTEN__PTHREAD__)
+    // WASM threads are started asynchronously, so we need to wait.
+    while (this->ThreadsStarted.load(std::memory_order_acquire) != threadCount)
+    {
+      std::this_thread::yield();
+    }
+#endif
+    // Signal that all threads are started
+    this->Initialized.store(true, std::memory_order_release);
+  }
+}
 bool vtkSMPThreadPool::Proxy::IsTopLevel() const noexcept
 {
   return this->Data->Parent == nullptr;
@@ -213,7 +265,13 @@ bool vtkSMPThreadPool::Proxy::IsTopLevel() const noexcept
 
 vtkSMPThreadPool::vtkSMPThreadPool()
 {
+#if defined(__EMSCRIPTEN__PTHREAD__)
+  // For emscripten, we create an empty pool
+  const auto threadCount = 0;
+  return false;
+#else
   const auto threadCount = static_cast<std::size_t>(std::thread::hardware_concurrency());
+#endif
 
   this->Threads.reserve(threadCount);
   for (std::size_t i{}; i < threadCount; ++i)
@@ -341,6 +399,11 @@ std::thread vtkSMPThreadPool::MakeThread()
 {
   return std::thread{ [this]()
     {
+#if defined(__EMSCRIPTEN__PTHREAD__)
+      // Wait for threads to signal that they are ready. They are started asynchronously in WASM
+      this->ThreadsStarted.fetch_add(1, std::memory_order_relaxed) + 1;
+#endif
+      // Wait for all threads to be ready
       while (!this->Initialized.load(std::memory_order_acquire))
       {
       }
@@ -356,9 +419,9 @@ std::thread vtkSMPThreadPool::MakeThread()
 
         // Job stealing could be implemented but it will requires some changes in the process
         // A thread that as no longer work to do could look at other threads jobs to "steal" a job
-        // from them and thus increase parallelism. This must take care of not generating deadlocks
-        // and should not increase Proxy parallelism above requested thread count.
-        // This goes out of the scope of current implementation.
+        // from them and thus increase parallelism. This must take care of not generating
+        // deadlocks and should not increase Proxy parallelism above requested thread count. This
+        // goes out of the scope of current implementation.
         threadData.ConditionVariable.wait(lock,
           [this, &threadData]
           { return !threadData.Jobs.empty() || this->Joining.load(std::memory_order_acquire); });
@@ -377,7 +440,8 @@ void vtkSMPThreadPool::FillThreadsForNestedProxy(ProxyData* proxy, std::size_t m
 {
   // This function assigns thread for proxies, this function assumes that the calling thread is
   // already part of the assigned thread for the proxy.
-  // Otherwise it will assign thread pool threads that are not already used by any of proxy parents
+  // Otherwise it will assign thread pool threads that are not already used by any of proxy
+  // parents
 
   if (proxy->Parent->Threads.size() == this->Threads.size())
   {

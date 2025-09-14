@@ -3,6 +3,7 @@
 
 #include "vtkSMPTools.h"
 
+#include "SMP/Common/vtkSMPToolsAPI.h"
 #include "vtkSMP.h"
 
 //------------------------------------------------------------------------------
@@ -60,6 +61,13 @@ bool vtkSMPTools::IsParallelScope()
 {
   auto& SMPToolsAPI = vtk::detail::smp::vtkSMPToolsAPI::GetInstance();
   return SMPToolsAPI.IsParallelScope();
+}
+
+//------------------------------------------------------------------------------
+void vtkSMPTools::SetNumberOfBackendThreads(int threadCount)
+{
+  auto& SMPToolsAPI = vtk::detail::smp::vtkSMPToolsAPI::GetInstance();
+  SMPToolsAPI.SetNumberOfSTDBackendThreads(threadCount);
 }
 
 //------------------------------------------------------------------------------

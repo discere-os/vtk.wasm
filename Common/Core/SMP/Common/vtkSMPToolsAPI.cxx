@@ -94,6 +94,14 @@ const char* vtkSMPToolsAPI::GetBackend()
   return nullptr;
 }
 
+void vtkSMPToolsAPI::SetNumberOfSTDBackendThreads(int threadCount)
+{
+  if (this->ActivatedBackend == BackendType::Sequential)
+  {
+    this->STDThreadBackend->SetNumberOfBackendThreads(threadCount);
+  }
+}
+
 //------------------------------------------------------------------------------
 bool vtkSMPToolsAPI::SetBackend(const char* type)
 {

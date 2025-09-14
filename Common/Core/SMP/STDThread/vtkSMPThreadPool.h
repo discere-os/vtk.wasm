@@ -167,9 +167,14 @@ private:
   std::atomic<bool> Joining{};
   std::vector<std::unique_ptr<ThreadData>> Threads; // Thread pool, fixed size
   std::atomic<std::size_t> NextProxyThreadId{ 1 };
+  std::atomic<std::size_t> ThreadsStarted{ 0 };
 
 public:
   static vtkSMPThreadPool& GetInstance();
+  /**
+   * @brief Set number of backend threads. We cannot rely on max concurrency on WASM
+   */
+  void SetNumberOfThreads(size_t nThreads);
 };
 
 VTK_ABI_NAMESPACE_END

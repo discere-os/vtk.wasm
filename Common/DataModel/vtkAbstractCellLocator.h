@@ -116,18 +116,14 @@ public:
 
   /**
    * Take the passed line segment and intersect it with the data set.
-   * The return value of the function is 0 if no intersections were found,
-   * -1 if point 'a0' lies inside the closed surface, or +1 if point 'a0'
-   * lies outside the closed surface. This method assumes that the data set
-   * is a vtkPolyData that describes a closed surface, and the intersection
-   * points that are returned in 'points' alternate between entrance points and exit points.
+   * The return value of the function is 0 if no intersections were found.
+   * For each intersection with a cell, the points and cellIds have the relevant information
+   * added sorted by t. If points or cellIds are nullptr pointers, then no information is
+   * generated for that list.
    *
-   * Either 'points' or 'cellIds' can be set to nullptr if you don't want
-   * to receive that information.
+   * This function is the same as the one below, but with a tolerance of 0.0.
    *
-   * This method is only implemented in vtkOBBTree.
-   *
-   * THIS FUNCTION IS THREAD SAFE.
+   * THIS FUNCTION IS NOT THREAD SAFE.
    */
   virtual int IntersectWithLine(
     const double p1[3], const double p2[3], vtkPoints* points, vtkIdList* cellIds);
@@ -250,8 +246,7 @@ public:
    *
    * THIS FUNCTION IS THREAD SAFE.
    */
-  virtual void FindCellsAlongLine(
-    const double p1[3], const double p2[3], double tolerance, vtkIdList* cells);
+  void FindCellsAlongLine(const double p1[3], const double p2[3], double tol, vtkIdList* cells);
 
   /**
    * Given an unbounded plane defined by an origin o[3] and unit normal n[3],
@@ -263,7 +258,7 @@ public:
    * THIS FUNCTION IS THREAD SAFE.
    */
   virtual void FindCellsAlongPlane(
-    const double o[3], const double n[3], double tolerance, vtkIdList* cells);
+    const double o[3], const double n[3], double tol, vtkIdList* cells);
 
   /**
    * Returns the Id of the cell containing the point,
@@ -271,7 +266,15 @@ public:
    *
    * THIS FUNCTION IS NOT THREAD SAFE.
    */
-  virtual vtkIdType FindCell(double x[3]);
+  vtkIdType FindCell(double x[3]);
+
+  /**
+   * Returns the Id of the cell containing the point within provided squared tolerance,
+   * returns -1 if no cell found.
+   *
+   * THIS FUNCTION IS NOT THREAD SAFE.
+   */
+  vtkIdType FindCell(double x[3], double tol2);
 
   ///@{
   /**
@@ -281,7 +284,7 @@ public:
    *
    * THIS FUNCTION IS THREAD SAFE.
    */
-  virtual vtkIdType FindCell(
+  vtkIdType FindCell(
     double x[3], double tol2, vtkGenericCell* GenCell, double pcoords[3], double* weights);
   virtual vtkIdType FindCell(double x[3], double tol2, vtkGenericCell* GenCell, int& subId,
     double pcoords[3], double* weights);
@@ -292,7 +295,7 @@ public:
    * Some locators cache cell bounds and this function can make use
    * of fast access to the data. This function should be used ONLY after the locator is built.
    */
-  virtual bool InsideCellBounds(double x[3], vtkIdType cell_ID);
+  virtual bool InsideCellBounds(double x[3], vtkIdType cell_ID, double tol = 0.0);
 
   /**
    * Shallow copy of a vtkAbstractCellLocator.

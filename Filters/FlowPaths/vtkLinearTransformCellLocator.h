@@ -77,6 +77,7 @@ public:
 
   // Reuse any superclass signatures that we don't override.
   using vtkAbstractCellLocator::FindCell;
+  using vtkAbstractCellLocator::FindCellsAlongLine;
   using vtkAbstractCellLocator::FindClosestPoint;
   using vtkAbstractCellLocator::FindClosestPointWithinRadius;
   using vtkAbstractCellLocator::IntersectWithLine;
@@ -139,23 +140,11 @@ public:
   /**
    * Take the passed line segment and intersect it with the data set.
    * For each intersection with the bounds of a cell, the cellIds
-   * have the relevant information added. If cellIds is nullptr
-   * pointer, then no information is generated for that list.
-   */
-  void FindCellsAlongLine(
-    const double p1[3], const double p2[3], double tolerance, vtkIdList* cellsIds) override
-  {
-    this->Superclass::FindCellsAlongLine(p1, p2, tolerance, cellsIds);
-  }
-
-  /**
-   * Take the passed line segment and intersect it with the data set.
-   * For each intersection with the bounds of a cell, the cellIds
    * have the relevant information added sort by t. If cellIds is nullptr
    * pointer, then no information is generated for that list.
    */
   void FindCellsAlongPlane(
-    const double o[3], const double n[3], double tolerance, vtkIdList* cells) override;
+    const double o[3], const double n[3], double tol, vtkIdList* cells) override;
 
   /**
    * Find the cell containing a given point. returns -1 if no cell found
@@ -164,14 +153,14 @@ public:
    *
    * For other FindCell signatures, see vtkAbstractCellLocator.
    */
-  vtkIdType FindCell(double x[3], double vtkNotUsed(tol2), vtkGenericCell* cell, int& subId,
-    double pcoords[3], double* weights) override;
+  vtkIdType FindCell(double x[3], double tol2, vtkGenericCell* cell, int& subId, double pcoords[3],
+    double* weights) override;
 
   /**
    * Quickly test if a point is inside the bounds of a particular cell.
    * This function should be used ONLY after the locator is built.
    */
-  bool InsideCellBounds(double x[3], vtkIdType cellId) override;
+  bool InsideCellBounds(double x[3], vtkIdType cellId, double tol = 0.0) override;
 
   ///@{
   /**

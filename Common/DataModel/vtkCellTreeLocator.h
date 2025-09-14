@@ -98,13 +98,14 @@ public:
 
   // Reuse any superclass signatures that we don't override.
   using vtkAbstractCellLocator::FindCell;
+  using vtkAbstractCellLocator::FindCellsAlongLine;
   using vtkAbstractCellLocator::IntersectWithLine;
 
   /**
    * Return intersection point (if any) AND the cell which was intersected by
    * the finite line. The cell is returned as a cell id and as a generic cell.
    */
-  int IntersectWithLine(const double a0[3], const double a1[3], double tol, double& t, double x[3],
+  int IntersectWithLine(const double p1[3], const double p2[3], double tol, double& t, double x[3],
     double pcoords[3], int& subId, vtkIdType& cellId, vtkGenericCell* cell) override;
 
   /**
@@ -126,25 +127,11 @@ public:
   void FindCellsWithinBounds(double* bbox, vtkIdList* cells) override;
 
   /**
-   * Take the passed line segment and intersect it with the data set.
-   * For each intersection with the bounds of a cell, the cellIds
-   * have the relevant information added sort by t. If cellIds is nullptr
-   * pointer, then no information is generated for that list.
-   *
-   * Reimplemented from vtkAbstractCellLocator to showcase that it's a supported function.
-   */
-  void FindCellsAlongLine(
-    const double p1[3], const double p2[3], double tolerance, vtkIdList* cellsIds) override
-  {
-    this->Superclass::FindCellsAlongLine(p1, p2, tolerance, cellsIds);
-  }
-
-  /**
    * Find the cell containing a given point. returns -1 if no cell found
    * the cell parameters are copied into the supplied variables, a cell must
    * be provided to store the information.
    */
-  vtkIdType FindCell(double pos[3], double vtkNotUsed(tol2), vtkGenericCell* cell, int& subId,
+  vtkIdType FindCell(double pos[3], double tol2, vtkGenericCell* cell, int& subId,
     double pcoords[3], double* weights) override;
 
   ///@{

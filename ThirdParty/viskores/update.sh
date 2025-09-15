@@ -8,7 +8,7 @@ readonly name="viskores"
 readonly ownership="Viskores upstream <kwrobot@kitware.com>"
 readonly subtree="ThirdParty/$name/vtk$name/$name"
 readonly repo="https://github.com/Viskores/viskores.git"
-readonly tag="521f3b72aabe0bf37e9972975700df27adbbae71" # Commit just past v1.0.0
+readonly tag="ea6f85dcc0b6b89cf4aab31b94bf55889ec194c0" # Commit just before v1.1.0-RC1
 readonly paths="
 CMake/testing/ViskoresTestWrappers.cmake
 CMake/FindPyexpander.cmake
@@ -48,7 +48,6 @@ extract_source () {
     # paths that can over the limit of characters for Windows NTFS paths.
     rm -rf viskores/filter/scalar_topology
     sed -i 's/^.*FindTBB.cmake.*$/# XXX(kitware): removed by VTK: &/' CMake/ViskoresInstallCMakePackage.cmake
-    sed -i 's/include(ViskoresCMakeBackports)$/# XXX(kitware): removed by VTK: &/' CMake/ViskoresWrappers.cmake
     sed -i 'H;1h;$!d;x;s/install(\n[^(]*FindMPI.cmake[^)]*)/# XXX(kitware): removed by VTK\n/g' CMakeLists.txt
     sed -i 's/CACHE STRING/CACHE INTERNAL/g' CMake/ViskoresModules.cmake CMake/ViskoresCPUVectorization.cmake
     popd

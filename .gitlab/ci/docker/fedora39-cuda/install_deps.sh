@@ -20,6 +20,6 @@ dnf install -y --setopt=install_weak_deps=False \
 
 # External dependencies
 dnf install -y --setopt=install_weak_deps=False \
-    libXcursor-devel freeglut-devel
+    libXcursor-devel freeglut-devel nasm
 
 dnf clean all

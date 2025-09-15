@@ -79,10 +79,23 @@ class vtkAbstractArray::vtkInternalComponentNames : public vtkInternalComponentN
 };
 
 //------------------------------------------------------------------------------
+// Supress warning for this use of deprecated Size member
+#if defined(__clang__)
+#pragma clang diagnostic push
+#pragma clang diagnostic ignored "-Wdeprecated-declarations"
+#elif defined(__GNUC__)
+#pragma GCC diagnostic push
+#pragma GCC diagnostic ignored "-Wdeprecated-declarations"
+#elif defined(_MSC_VER)
+#pragma warning(push)
+#pragma warning(disable : 4996)
+#endif
 // Construct object with sane defaults.
+// Note: vtkAbstractArray::Size VTK_DEPRECATED_IN_9_6_0
 vtkAbstractArray::vtkAbstractArray()
+  : Size(Capacity)
 {
-  this->Size = 0;
+  this->Capacity = 0;
   this->MaxId = -1;
   this->NumberOfComponents = 1;
   this->Name = nullptr;
@@ -92,6 +105,13 @@ vtkAbstractArray::vtkAbstractArray()
 
   this->MaxDiscreteValues = vtkAbstractArray::MAX_DISCRETE_VALUES; // 32
 }
+#if defined(__clang__)
+#pragma clang diagnostic pop
+#elif defined(__GNUC__)
+#pragma GCC diagnostic pop
+#elif defined(_MSC_VER)
+#pragma warning(pop)
+#endif
 
 //------------------------------------------------------------------------------
 vtkAbstractArray::~vtkAbstractArray()
@@ -549,7 +569,7 @@ void vtkAbstractArray::PrintSelf(ostream& os, vtkIndent indent)
     os << indent << "Name: (none)\n";
   }
   os << indent << "Data type: " << this->GetDataTypeAsString() << "\n";
-  os << indent << "Size: " << this->Size << "\n";
+  os << indent << "Capacity: " << this->Capacity << "\n";
   os << indent << "MaxId: " << this->MaxId << "\n";
   os << indent << "NumberOfComponents: " << this->NumberOfComponents << endl;
   if (this->ComponentNames)

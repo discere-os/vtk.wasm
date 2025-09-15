@@ -77,7 +77,7 @@ void vtkBitArray::InitializeUnusedBitsInLastByte()
 unsigned char* vtkBitArray::WritePointer(vtkIdType id, vtkIdType number)
 {
   vtkIdType newSize = id + number;
-  if (newSize > this->Size)
+  if (newSize > this->Capacity)
   {
     this->ResizeAndExtend(newSize);
   }
@@ -112,7 +112,7 @@ void vtkBitArray::SetArray(unsigned char* array, vtkIdType size, int save, int d
   vtkDebugMacro(<< "Setting array to: " << array);
 
   this->Array = array;
-  this->Size = size;
+  this->Capacity = size;
   this->MaxId = size - 1;
   this->InitializeUnusedBitsInLastByte();
 
@@ -157,14 +157,14 @@ int vtkBitArray::GetValue(vtkIdType id) const
 // Allocate memory for this array. Delete old storage only if necessary.
 vtkTypeBool vtkBitArray::Allocate(vtkIdType sz, vtkIdType vtkNotUsed(ext))
 {
-  if (sz > this->Size)
+  if (sz > this->Capacity)
   {
     if (this->DeleteFunction)
     {
       this->DeleteFunction(this->Array);
     }
-    this->Size = (sz > 0 ? sz : 1);
-    if ((this->Array = new unsigned char[(this->Size + 7) / 8]) == nullptr)
+    this->Capacity = (sz > 0 ? sz : 1);
+    if ((this->Array = new unsigned char[(this->Capacity + 7) / 8]) == nullptr)
     {
       return 0;
     }
@@ -186,7 +186,7 @@ void vtkBitArray::Initialize()
     this->DeleteFunction(this->Array);
   }
   this->Array = nullptr;
-  this->Size = 0;
+  this->Capacity = 0;
   this->MaxId = -1;
   this->DeleteFunction = ::operator delete[];
   this->DataChanged();
@@ -226,12 +226,12 @@ void vtkBitArray::DeepCopy(vtkDataArray* ia)
 
     this->NumberOfComponents = ia->GetNumberOfComponents();
     this->MaxId = ia->GetMaxId();
-    this->Size = ia->GetSize();
+    this->Capacity = ia->GetCapacity();
     this->DeleteFunction = ::operator delete[];
 
-    this->Array = new unsigned char[(this->Size + 7) / 8];
+    this->Array = new unsigned char[(this->Capacity + 7) / 8];
     memcpy(this->Array, static_cast<unsigned char*>(ia->GetVoidPointer(0)),
-      static_cast<size_t>((this->Size + 7) / 8) * sizeof(unsigned char));
+      static_cast<size_t>((this->Capacity + 7) / 8) * sizeof(unsigned char));
   }
 }
 
@@ -258,11 +258,11 @@ unsigned char* vtkBitArray::ResizeAndExtend(vtkIdType sz)
   unsigned char* newArray;
   vtkIdType newSize;
 
-  if (sz > this->Size)
+  if (sz > this->Capacity)
   {
-    newSize = this->Size + sz;
+    newSize = this->Capacity + sz;
   }
-  else if (sz == this->Size)
+  else if (sz == this->Capacity)
   {
     return this->Array;
   }
@@ -285,7 +285,7 @@ unsigned char* vtkBitArray::ResizeAndExtend(vtkIdType sz)
 
   if (this->Array)
   {
-    vtkIdType usedSize = (sz < this->Size) ? sz : this->Size;
+    vtkIdType usedSize = (sz < this->Capacity) ? sz : this->Capacity;
 
     memcpy(newArray, this->Array, static_cast<size_t>((usedSize + 7) / 8) * sizeof(unsigned char));
     if (this->DeleteFunction)
@@ -295,12 +295,12 @@ unsigned char* vtkBitArray::ResizeAndExtend(vtkIdType sz)
   }
 
   this->Array = newArray;
-  if (newSize < this->Size)
+  if (newSize < this->Capacity)
   {
     this->MaxId = newSize - 1;
     this->InitializeUnusedBitsInLastByte();
   }
-  this->Size = newSize;
+  this->Capacity = newSize;
   this->DeleteFunction = ::operator delete[];
   this->DataChanged();
 
@@ -313,7 +313,7 @@ vtkTypeBool vtkBitArray::Resize(vtkIdType sz)
   unsigned char* newArray;
   vtkIdType newSize = sz * this->NumberOfComponents;
 
-  if (newSize == this->Size)
+  if (newSize == this->Capacity)
   {
     return 1;
   }
@@ -332,7 +332,7 @@ vtkTypeBool vtkBitArray::Resize(vtkIdType sz)
 
   if (this->Array)
   {
-    vtkIdType usedSize = (newSize < this->Size) ? newSize : this->Size;
+    vtkIdType usedSize = (newSize < this->Capacity) ? newSize : this->Capacity;
 
     memcpy(newArray, this->Array, static_cast<size_t>((usedSize + 7) / 8) * sizeof(unsigned char));
     if (this->DeleteFunction)
@@ -342,12 +342,12 @@ vtkTypeBool vtkBitArray::Resize(vtkIdType sz)
   }
 
   this->Array = newArray;
-  if (newSize < this->Size)
+  if (newSize < this->Capacity)
   {
     this->MaxId = newSize - 1;
     this->InitializeUnusedBitsInLastByte();
   }
-  this->Size = newSize;
+  this->Capacity = newSize;
   this->DeleteFunction = ::operator delete[];
   this->DataChanged();
 

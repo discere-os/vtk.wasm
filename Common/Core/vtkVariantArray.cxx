@@ -110,15 +110,15 @@ vtkVariantArray::~vtkVariantArray()
 //------------------------------------------------------------------------------
 vtkTypeBool vtkVariantArray::Allocate(vtkIdType sz, vtkIdType)
 {
-  if (sz > this->Size)
+  if (sz > this->Capacity)
   {
     if (this->DeleteFunction)
     {
       this->DeleteFunction(this->Array);
     }
 
-    this->Size = (sz > 0 ? sz : 1);
-    this->Array = new vtkVariant[this->Size];
+    this->Capacity = (sz > 0 ? sz : 1);
+    this->Array = new vtkVariant[this->Capacity];
     if (!this->Array)
     {
       return 0;
@@ -140,7 +140,7 @@ void vtkVariantArray::Initialize()
     this->DeleteFunction(this->Array);
   }
   this->Array = nullptr;
-  this->Size = 0;
+  this->Capacity = 0;
   this->MaxId = -1;
   this->DeleteFunction = DefaultDeleteFunction;
   this->DataChanged();
@@ -522,9 +522,9 @@ void vtkVariantArray::DeepCopy(vtkAbstractArray* aa)
 
   // Copy the given array into new memory.
   this->MaxId = va->GetMaxId();
-  this->Size = va->GetSize();
+  this->Capacity = va->GetCapacity();
   this->DeleteFunction = DefaultDeleteFunction;
-  this->Array = new vtkVariant[this->Size];
+  this->Array = new vtkVariant[this->Capacity];
 
   for (int i = 0; i < (this->MaxId + 1); ++i)
   {
@@ -605,7 +605,7 @@ vtkTypeBool vtkVariantArray::Resize(vtkIdType sz)
   vtkVariant* newArray;
   vtkIdType newSize = sz * this->GetNumberOfComponents();
 
-  if (newSize == this->Size)
+  if (newSize == this->Capacity)
   {
     return 1;
   }
@@ -625,7 +625,7 @@ vtkTypeBool vtkVariantArray::Resize(vtkIdType sz)
 
   if (this->Array)
   {
-    vtkIdType numCopy = (newSize < this->Size ? newSize : this->Size);
+    vtkIdType numCopy = (newSize < this->Capacity ? newSize : this->Capacity);
 
     for (vtkIdType i = 0; i < numCopy; ++i)
     {
@@ -638,11 +638,11 @@ vtkTypeBool vtkVariantArray::Resize(vtkIdType sz)
     }
   }
 
-  if (newSize < this->Size)
+  if (newSize < this->Capacity)
   {
     this->MaxId = newSize - 1;
   }
-  this->Size = newSize;
+  this->Capacity = newSize;
   this->Array = newArray;
   this->DeleteFunction = DefaultDeleteFunction;
   this->DataChanged();
@@ -668,7 +668,7 @@ unsigned long vtkVariantArray::GetActualMemorySize() const
 {
   // NOTE: Currently does not take into account the "pointed to" data.
   size_t totalSize = 0;
-  size_t numPrims = static_cast<size_t>(this->GetSize());
+  size_t numPrims = static_cast<size_t>(this->GetCapacity());
 
   totalSize = numPrims * sizeof(vtkVariant);
 
@@ -711,7 +711,7 @@ void vtkVariantArray::SetValue(vtkIdType id, vtkVariant value)
 //------------------------------------------------------------------------------
 void vtkVariantArray::InsertValue(vtkIdType id, vtkVariant value)
 {
-  if (id >= this->Size)
+  if (id >= this->Capacity)
   {
     if (!this->ResizeAndExtend(id + 1))
     {
@@ -768,7 +768,7 @@ void vtkVariantArray::SetArray(vtkVariant* arr, vtkIdType size, int save, int de
   vtkDebugMacro(<< "Setting array to: " << arr);
 
   this->Array = arr;
-  this->Size = size;
+  this->Capacity = size;
   this->MaxId = size - 1;
 
   if (save != 0)
@@ -807,14 +807,14 @@ vtkVariant* vtkVariantArray::ResizeAndExtend(vtkIdType sz)
   vtkVariant* newArray;
   vtkIdType newSize;
 
-  if (sz > this->Size)
+  if (sz > this->Capacity)
   {
     // Requested size is bigger than current size.  Allocate enough
     // memory to fit the requested size and be more than double the
     // currently allocated memory.
-    newSize = this->Size + sz;
+    newSize = this->Capacity + sz;
   }
-  else if (sz == this->Size)
+  else if (sz == this->Capacity)
   {
     // Requested size is equal to current size.  Do nothing.
     return this->Array;
@@ -842,7 +842,7 @@ vtkVariant* vtkVariantArray::ResizeAndExtend(vtkIdType sz)
   if (this->Array)
   {
     // can't use memcpy here
-    vtkIdType numCopy = (newSize < this->Size ? newSize : this->Size);
+    vtkIdType numCopy = (newSize < this->Capacity ? newSize : this->Capacity);
     for (vtkIdType i = 0; i < numCopy; ++i)
     {
       newArray[i] = this->Array[i];
@@ -853,11 +853,11 @@ vtkVariant* vtkVariantArray::ResizeAndExtend(vtkIdType sz)
     }
   }
 
-  if (newSize < this->Size)
+  if (newSize < this->Capacity)
   {
     this->MaxId = newSize - 1;
   }
-  this->Size = newSize;
+  this->Capacity = newSize;
   this->Array = newArray;
   this->DeleteFunction = DefaultDeleteFunction;
   this->DataChanged();

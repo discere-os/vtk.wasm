@@ -114,13 +114,13 @@ void TestAllocate(vtkSmartPointer<vtkCellArray> cellArray)
 
   cellArray->Initialize();
   cellArray->AllocateEstimate(100, 4);
-  TEST_ASSERT(cellArray->GetOffsetsArray()->GetSize() == 101);
-  TEST_ASSERT(cellArray->GetConnectivityArray()->GetSize() == 400);
+  TEST_ASSERT(cellArray->GetOffsetsArray()->GetCapacity() == 101);
+  TEST_ASSERT(cellArray->GetConnectivityArray()->GetCapacity() == 400);
 
   cellArray->Initialize();
   cellArray->AllocateExact(100, 256);
-  TEST_ASSERT(cellArray->GetOffsetsArray()->GetSize() == 101);
-  TEST_ASSERT(cellArray->GetConnectivityArray()->GetSize() == 256);
+  TEST_ASSERT(cellArray->GetOffsetsArray()->GetCapacity() == 101);
+  TEST_ASSERT(cellArray->GetConnectivityArray()->GetCapacity() == 256);
 }
 
 void TestResize(vtkSmartPointer<vtkCellArray> cellArray)
@@ -142,8 +142,8 @@ void TestInitialize(vtkSmartPointer<vtkCellArray> cellArray)
   cellArray->Initialize();
   TEST_ASSERT(cellArray->GetOffsetsArray()->GetNumberOfValues() == 1);
   TEST_ASSERT(cellArray->GetConnectivityArray()->GetNumberOfValues() == 0);
-  TEST_ASSERT(cellArray->GetOffsetsArray()->GetSize() == 1);
-  TEST_ASSERT(cellArray->GetConnectivityArray()->GetSize() == 0);
+  TEST_ASSERT(cellArray->GetOffsetsArray()->GetCapacity() == 1);
+  TEST_ASSERT(cellArray->GetConnectivityArray()->GetCapacity() == 0);
 }
 
 void TestSqueeze(vtkSmartPointer<vtkCellArray> cellArray)
@@ -161,8 +161,8 @@ void TestSqueeze(vtkSmartPointer<vtkCellArray> cellArray)
 
   TEST_ASSERT(cellArray->GetOffsetsArray()->GetNumberOfValues() == 4);
   TEST_ASSERT(cellArray->GetConnectivityArray()->GetNumberOfValues() == 8);
-  TEST_ASSERT(cellArray->GetOffsetsArray()->GetSize() == 4);
-  TEST_ASSERT(cellArray->GetConnectivityArray()->GetSize() == 8);
+  TEST_ASSERT(cellArray->GetOffsetsArray()->GetCapacity() == 4);
+  TEST_ASSERT(cellArray->GetConnectivityArray()->GetCapacity() == 8);
 
   auto validate = [&](const vtkIdType cellId, const std::initializer_list<vtkIdType>& ref)
   {
@@ -188,8 +188,8 @@ void TestReset(vtkSmartPointer<vtkCellArray> cellArray)
   cellArray->Reset();
   TEST_ASSERT(cellArray->GetOffsetsArray()->GetNumberOfValues() == 1);
   TEST_ASSERT(cellArray->GetConnectivityArray()->GetNumberOfValues() == 0);
-  TEST_ASSERT(cellArray->GetOffsetsArray()->GetSize() >= 129);
-  TEST_ASSERT(cellArray->GetConnectivityArray()->GetSize() >= 256);
+  TEST_ASSERT(cellArray->GetOffsetsArray()->GetCapacity() >= 129);
+  TEST_ASSERT(cellArray->GetConnectivityArray()->GetCapacity() >= 256);
 }
 
 void TestIsValid(vtkSmartPointer<vtkCellArray> cellArray)
@@ -1071,8 +1071,8 @@ void TestLegacyAllocate(vtkSmartPointer<vtkCellArray> cellArray)
   constexpr vtkIdType numTri = 1024;
   cellArray->Allocate(numTri * 4); // 4 legacy ids per triangle
 
-  TEST_ASSERT(cellArray->GetOffsetsArray()->GetSize() == numTri * 4 + 1);
-  TEST_ASSERT(cellArray->GetConnectivityArray()->GetSize() == numTri * 4);
+  TEST_ASSERT(cellArray->GetOffsetsArray()->GetCapacity() == numTri * 4 + 1);
+  TEST_ASSERT(cellArray->GetConnectivityArray()->GetCapacity() == numTri * 4);
 }
 
 void TestLegacyEstimateSize(vtkSmartPointer<vtkCellArray> cellArray)

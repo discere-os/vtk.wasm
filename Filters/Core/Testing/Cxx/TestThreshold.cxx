@@ -5,6 +5,7 @@
 #include "vtkDataSetAttributes.h"
 #include "vtkFloatArray.h"
 #include "vtkImageData.h"
+#include "vtkLogger.h"
 #include "vtkNew.h"
 #include "vtkPointData.h"
 #include "vtkRTAnalyticSource.h"
@@ -40,18 +41,18 @@ int TestThreshold(int, char*[])
   vtkNew<vtkThreshold> filter;
   filter->SetInputData(ghostedWavelet);
 
-  double L = 100.0;
-  double U = 200.0;
+  constexpr double L = 100.0;
+  constexpr double U = 200.0;
   filter->SetThresholdFunction(vtkThreshold::THRESHOLD_BETWEEN);
   filter->SetLowerThreshold(L);
   filter->SetUpperThreshold(U);
   filter->SetAllScalars(0);
   filter->Update();
-  int n1 = filter->GetOutput()->GetNumberOfCells();
+  const int n1 = filter->GetOutput()->GetNumberOfCells();
 
   filter->UseContinuousCellRangeOn();
   filter->Update();
-  int n2 = filter->GetOutput()->GetNumberOfCells();
+  const int n2 = filter->GetOutput()->GetNumberOfCells();
 
   // we are using a large query range,
   // whether to use continuous range or not should not matter
@@ -77,8 +78,8 @@ int TestThreshold(int, char*[])
   }
 
   // Get the total number of cells
-  int totalCellCount = source->GetOutput()->GetNumberOfCells();
-  int thresholdedCellCount = filter->GetOutput()->GetNumberOfCells();
+  const int totalCellCount = source->GetOutput()->GetNumberOfCells();
+  const int thresholdedCellCount = filter->GetOutput()->GetNumberOfCells();
 
   // Now invert the threshold and test the number of cells
   filter->InvertOn();
@@ -86,7 +87,7 @@ int TestThreshold(int, char*[])
   int invertedCellCount = filter->GetOutput()->GetNumberOfCells();
   if (invertedCellCount + thresholdedCellCount != totalCellCount - numberOfHiddenCells)
   {
-    std::cerr << "Cell count and inverted cell count inconsistent" << std::endl;
+    vtkLog(ERROR, << "Cell count and inverted cell count inconsistent");
     return EXIT_FAILURE;
   }
 
@@ -99,9 +100,13 @@ int TestThreshold(int, char*[])
   filter->SetThresholdFunction(vtkThreshold::THRESHOLD_LOWER);
   filter->SetLowerThreshold(L);
   filter->Update();
-  if (filter->GetOutput()->GetNumberOfCells() != 131)
+  vtkIdType lowerThresholdedCellCount = filter->GetOutput()->GetNumberOfCells();
+  const vtkIdType expectedLowerThresholdedCellCount = 131;
+  if (lowerThresholdedCellCount != expectedLowerThresholdedCellCount)
   {
-    std::cerr << "Unexpected cell count after thresholding below" << std::endl;
+    vtkLog(ERROR, << "Unexpected cell count of " << lowerThresholdedCellCount
+                  << " after setting vtkThreshold::THRESHOLD_LOWER. Expected: "
+                  << expectedLowerThresholdedCellCount);
     return EXIT_FAILURE;
   }
 
@@ -109,9 +114,62 @@ int TestThreshold(int, char*[])
   filter->SetThresholdFunction(vtkThreshold::THRESHOLD_UPPER);
   filter->SetUpperThreshold(U);
   filter->Update();
-  if (filter->GetOutput()->GetNumberOfCells() != 780)
+  vtkIdType upperThresholdedCellCount = filter->GetOutput()->GetNumberOfCells();
+  const vtkIdType expectedUpperThresholdedCellCount = 780;
+  if (upperThresholdedCellCount != expectedUpperThresholdedCellCount)
   {
-    std::cerr << "Unexpected cell count after thresholding above" << std::endl;
+    vtkLog(ERROR, << "Unexpected cell count of " << upperThresholdedCellCount
+                  << " after setting vtkThreshold::THRESHOLD_UPPER. Expected: "
+                  << expectedUpperThresholdedCellCount);
+    return EXIT_FAILURE;
+  }
+
+  filter->SetThresholdFunction(vtkThreshold::THRESHOLD_BETWEEN);
+  filter->SetLowerThreshold(L);
+  filter->SetUpperThreshold(U);
+  filter->Update();
+  vtkIdType betweenThresholdedCellCount = filter->GetOutput()->GetNumberOfCells();
+  const vtkIdType expectedBetweenThresholdedCellCount = 4214;
+  if (betweenThresholdedCellCount != expectedBetweenThresholdedCellCount)
+  {
+    vtkLog(ERROR, << "Unexpected cell count of " << betweenThresholdedCellCount
+                  << " after setting vtkThreshold::THRESHOLD_BETWEEN. Expected: "
+                  << expectedBetweenThresholdedCellCount);
+    return EXIT_FAILURE;
+  }
+
+  // Check convenience methods for thresholding by lower
+  filter->ThresholdByLower(L);
+  filter->Update();
+  lowerThresholdedCellCount = filter->GetOutput()->GetNumberOfCells();
+  if (lowerThresholdedCellCount != expectedLowerThresholdedCellCount)
+  {
+    vtkLog(
+      ERROR, << "Unexpected cell count of " << lowerThresholdedCellCount
+             << " after calling ThresholdByLower. Expected: " << expectedLowerThresholdedCellCount);
+    return EXIT_FAILURE;
+  }
+
+  // Check convenience methods for thresholding by upper
+  filter->ThresholdByUpper(U);
+  filter->Update();
+  upperThresholdedCellCount = filter->GetOutput()->GetNumberOfCells();
+  if (upperThresholdedCellCount != expectedUpperThresholdedCellCount)
+  {
+    vtkLog(
+      ERROR, << "Unexpected cell count of " << upperThresholdedCellCount
+             << " after calling ThresholdByUpper. Expected: " << expectedUpperThresholdedCellCount);
+    return EXIT_FAILURE;
+  }
+
+  // Check convenience methods for thresholding between
+  filter->ThresholdBetween(L, U);
+  filter->Update();
+  betweenThresholdedCellCount = filter->GetOutput()->GetNumberOfCells();
+  if (betweenThresholdedCellCount != expectedBetweenThresholdedCellCount)
+  {
+    vtkLog(ERROR, << "Unexpected cell count of " << betweenThresholdedCellCount
+                  << " after calling ThresholdBetween");
     return EXIT_FAILURE;
   }
 

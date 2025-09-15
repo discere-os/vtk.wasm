@@ -107,7 +107,7 @@ struct FieldInfo
       info.Name = array->GetName() ? std::string(array->GetName()) : std::string();
       info.Type = array->GetDataType();
       info.NumberOfComponents = array->GetNumberOfComponents();
-      if (auto da = vtkDataArray::SafeDownCast(array))
+      if (auto* da = vtkDataArray::SafeDownCast(array))
       {
         info.LUT = da->GetLookupTable();
       }

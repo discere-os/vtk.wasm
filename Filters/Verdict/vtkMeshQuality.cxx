@@ -137,7 +137,7 @@ public:
     : Output(output)
   {
     // instantiate any data-structure that needs to be cached for parallel execution.
-    if (auto pd = vtkPolyData::SafeDownCast(this->Output))
+    if (auto* pd = vtkPolyData::SafeDownCast(this->Output))
     {
       if (pd->NeedToBuildCells())
       {
@@ -387,7 +387,7 @@ public:
     , HexQuality(hexQuality)
   {
     // instantiate any data-structure that needs to be cached for parallel execution.
-    if (auto pd = vtkPolyData::SafeDownCast(this->Output))
+    if (auto* pd = vtkPolyData::SafeDownCast(this->Output))
     {
       if (pd->NeedToBuildCells())
       {

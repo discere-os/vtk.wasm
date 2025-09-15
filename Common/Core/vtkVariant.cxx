@@ -818,8 +818,8 @@ std::size_t vtkVariantStringToNumericInternal(const char* it, const char* end, T
 template <typename T>
 T vtkVariantStringToNumeric(const vtkStdString& str, bool* valid, T* vtkNotUsed(ignored) = nullptr)
 {
-  auto it = str.data();
-  const auto end = str.data() + str.size();
+  const auto* it = str.data();
+  const auto* const end = str.data() + str.size();
 
   const auto consumeWhitespaces = [&it, end]()
   {

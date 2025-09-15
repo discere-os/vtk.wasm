@@ -263,7 +263,7 @@ int vtkContourFilter::RequestData(
   int sType = inScalars->GetDataType();
 
   // handle 2D images
-  auto uG = vtkUniformGrid::SafeDownCast(input);
+  auto* uG = vtkUniformGrid::SafeDownCast(input);
   if (vtkImageData::SafeDownCast(input) && sType != VTK_BIT && (!uG || uG->GetDataDimension() == 3))
   {
     int dim = 3;
@@ -380,9 +380,9 @@ int vtkContourFilter::RequestData(
 
   this->CreateDefaultLocator();
 
-  if (auto ugridBase = vtkUnstructuredGridBase::SafeDownCast(input))
+  if (auto* ugridBase = vtkUnstructuredGridBase::SafeDownCast(input))
   {
-    auto ugrid = vtkUnstructuredGrid::SafeDownCast(ugridBase);
+    auto* ugrid = vtkUnstructuredGrid::SafeDownCast(ugridBase);
     if (ugrid && this->GenerateTriangles && sType != VTK_BIT &&
       vtkContour3DLinearGrid::CanFullyProcessDataObject(ugrid, inScalars->GetName()))
     {

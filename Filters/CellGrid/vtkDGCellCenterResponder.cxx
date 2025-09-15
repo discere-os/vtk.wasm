@@ -181,7 +181,7 @@ void vtkDGCellCenterResponder::AllocateOutputVertices(vtkCellGridCellCenters::Qu
         vconn->SetValue(ii, ii);
       }
     });
-  auto dgVert = request->GetOutput()->AddCellMetadata<vtkDGVert>();
+  auto* dgVert = request->GetOutput()->AddCellMetadata<vtkDGVert>();
   auto* vtxGroup = request->GetOutput()->GetAttributes("vtkDGVert"_token);
   vtxGroup->SetScalars(vconn);
   dgVert->GetCellSpec().Connectivity = vconn;
@@ -277,7 +277,7 @@ void vtkDGCellCenterResponder::GenerateOutputVertices(
     auto vertBegin = cit->second;
     auto vertEnd = vertBegin + cellType->GetNumberOfCells();
 
-    auto outCellAtt = request->GetOutputAttribute(inCellAtt);
+    auto* outCellAtt = request->GetOutputAttribute(inCellAtt);
     if (!outCellAtt)
     {
       vtkWarningMacro("No output attribute matching \"" << inCellAtt->GetName().Data() << "\".");
@@ -285,7 +285,7 @@ void vtkDGCellCenterResponder::GenerateOutputVertices(
     }
     auto outCellTypeInfo = outCellAtt->GetCellTypeInfo("vtkDGVert"_token);
     auto rawCalc = interpolateProto->PrepareForGrid(cellType, inCellAtt);
-    auto dgCalc = vtkDGInterpolateCalculator::SafeDownCast(rawCalc);
+    auto* dgCalc = vtkDGInterpolateCalculator::SafeDownCast(rawCalc);
     vertBegin = cit->second;
     auto* attValues = outCellTypeInfo.GetArrayForRoleAs<vtkDoubleArray>("values"_token);
     int nc = attValues->GetNumberOfComponents();

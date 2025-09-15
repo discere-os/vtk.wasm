@@ -196,7 +196,7 @@ vtkSmartPointer<vtkResourceStream> vtkURILoader::LoadFile(const vtkURI& uri)
   // Decode
   auto decodedPath = vtkURI::PercentDecode(uri.GetPath().GetValue());
 
-  auto cpath = decodedPath.c_str();
+  const auto* cpath = decodedPath.c_str();
 #if defined(_WIN32)
   if (*cpath == '/') // discard first / on Windows
   {
@@ -238,7 +238,7 @@ DataURIInfo ExtractDataURI(const char* begin, const char* end)
     return output;
   }
 
-  const auto typeEnd = std::find_if(begin, end, [](char c) { return c == ';' || c == ','; });
+  const auto* const typeEnd = std::find_if(begin, end, [](char c) { return c == ';' || c == ','; });
 
   if (typeEnd == end)
   {
@@ -261,7 +261,8 @@ DataURIInfo ExtractDataURI(const char* begin, const char* end)
   while (*begin == ';')
   {
     ++begin; // discard ;
-    const auto paramEnd = std::find_if(begin, end, [](char c) { return c == ';' || c == ','; });
+    const auto* const paramEnd =
+      std::find_if(begin, end, [](char c) { return c == ';' || c == ','; });
 
     if (paramEnd == end)
     {

@@ -524,15 +524,15 @@ vtkIdType vtkMergeCells::AddNewCellsUnstructuredGrid(vtkDataSet* set, vtkIdType*
     if (cellType == VTK_POLYHEDRON)
     {
       havePolyhedron = true;
-      auto newPolyFaces = newGrid->GetPolyhedronFaces();
-      auto newPolyFacesLoc = newGrid->GetPolyhedronFaceLocations();
+      auto* newPolyFaces = newGrid->GetPolyhedronFaces();
+      auto* newPolyFacesLoc = newGrid->GetPolyhedronFaceLocations();
       vtkIdType nfaces;
 
       nfaces = newPolyFacesLoc->Visit(CopyMappedPolyhedronCell{}, oldCellId, newPolyFaces,
         facesArray, this->NumberOfPoints, idMap);
 
-      auto faceLocOff = facesLocationArray->GetOffsetsArray();
-      auto faceLocCon = facesLocationArray->GetConnectivityArray();
+      auto* faceLocOff = facesLocationArray->GetOffsetsArray();
+      auto* faceLocCon = facesLocationArray->GetConnectivityArray();
 
       auto startFace = faceLocCon->GetNumberOfValues();
       faceLocOff->SetTuple1(finalCellId, startFace);

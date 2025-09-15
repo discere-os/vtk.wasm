@@ -228,7 +228,7 @@ void vtkHyperTreeGridGhostCellsGeneratorInternals::InitializeCellData()
 
   for (int iA = 0; iA < nbArrays; iA++)
   {
-    auto da = vtkDataArray::SafeDownCast(this->InputHTG->GetCellData()->GetAbstractArray(iA));
+    auto* da = vtkDataArray::SafeDownCast(this->InputHTG->GetCellData()->GetAbstractArray(iA));
     if (!da || !da->GetName()) // Name are required here
     {
       continue;
@@ -705,7 +705,7 @@ void vtkHyperTreeGridGhostCellsGeneratorInternals::FinalizeCellData()
   int nbArrays = outputCD->GetNumberOfArrays();
   for (int iA = 0; iA < nbArrays; iA++)
   {
-    auto da = vtkDataArray::SafeDownCast(outputCD->GetAbstractArray(iA));
+    auto* da = vtkDataArray::SafeDownCast(outputCD->GetAbstractArray(iA));
     if (!da)
     {
       continue;

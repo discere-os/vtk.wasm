@@ -47,7 +47,7 @@ bool vtkDGWarp::Query(
   }
 
   // Fetch arrays that define element shapes.
-  auto shapeAtt = grid->GetShapeAttribute();
+  auto* shapeAtt = grid->GetShapeAttribute();
   if (!shapeAtt)
   {
     vtkErrorMacro("No shape attribute.");

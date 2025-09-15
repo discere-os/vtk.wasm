@@ -232,7 +232,7 @@ bool vtkDGEvaluator::ClassifyPoints(
       }
       for (int sideId = sideIdRange.first; sideId < sideIdRange.second; ++sideId)
       {
-        auto& sideConn = dgCell->GetSideConnectivity(sideId);
+        const auto& sideConn = dgCell->GetSideConnectivity(sideId);
         vtkVector3d origin;
         vtkVector3d normal;
         getSideHalfspace(origin, normal, sideShape, sideConn, cellShape, cellCornerData);
@@ -304,8 +304,8 @@ bool vtkDGEvaluator::EvaluatePositions(
   {
     return false;
   }
-  auto grid = dgCell->GetCellGrid();
-  auto shape = grid ? grid->GetShapeAttribute() : nullptr;
+  auto* grid = dgCell->GetCellGrid();
+  auto* shape = grid ? grid->GetShapeAttribute() : nullptr;
   auto calc = caches->AttributeCalculator<vtkInterpolateCalculator>(
     dgCell, shape, dgCell->GetAttributeTags(shape, true));
   if (!calc)
@@ -313,9 +313,9 @@ bool vtkDGEvaluator::EvaluatePositions(
     return false;
   }
   auto* inputPoints = query->GetInputPoints();
-  auto pointIds = query->GetClassifierPointIDs();
-  auto cellIds = query->GetClassifierCellIndices();
-  auto pointParams = query->GetClassifierPointParameters();
+  auto* pointIds = query->GetClassifierPointIDs();
+  auto* cellIds = query->GetClassifierCellIndices();
+  auto* pointParams = query->GetClassifierPointParameters();
   auto& alloc = query->GetAllocationsForCellType(dgCell->GetClassName());
   vtkIdType outputPointId = alloc.Offset;
   int numCorners = dgCell->GetNumberOfCorners();
@@ -404,7 +404,7 @@ bool vtkDGEvaluator::InterpolatePoints(
   {
     return false;
   }
-  auto attribute = query->GetCellAttribute();
+  auto* attribute = query->GetCellAttribute();
   // Get a calculator initialized to work on the attribute we wish to interpolate:
   auto calc = caches->AttributeCalculator<vtkInterpolateCalculator>(
     dgCell, attribute, dgCell->GetAttributeTags(attribute, true));
@@ -414,9 +414,9 @@ bool vtkDGEvaluator::InterpolatePoints(
   }
 
   // We must have cell IDs and parametric coordinates to interpolate attributes.
-  auto cellIds = query->GetClassifierCellIndices();
-  auto pointParams = query->GetClassifierPointParameters();
-  auto values = query->GetInterpolatedValues();
+  auto* cellIds = query->GetClassifierCellIndices();
+  auto* pointParams = query->GetClassifierPointParameters();
+  auto* values = query->GetInterpolatedValues();
   auto& alloc = query->GetAllocationsForCellType(dgCell->GetClassName());
   vtkIdType outputPointId = alloc.Offset; // The start of the output points we will interpolate
   vtkIdType numberOfPoints = alloc.GetNumberOfOutputPoints(); // The number of points to process.

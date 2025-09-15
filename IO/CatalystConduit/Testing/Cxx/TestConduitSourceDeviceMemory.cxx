@@ -261,7 +261,7 @@ void CreateCoords(unsigned int nptsX, unsigned int nptsY, unsigned int nptsZ,
   const char* axes[3] = { "x", "y", "z" };
   for (int dim = 0; dim < 3; ++dim)
   {
-    if (auto ptr = outCoords.GetArray(dim).GetReadPointer(device))
+    if (auto* ptr = outCoords.GetArray(dim).GetReadPointer(device))
     {
       coordVals[axes[dim]].set_external(ptr, npts);
     }

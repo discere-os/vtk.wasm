@@ -821,7 +821,7 @@ inline void vtkPolyData::RemoveCellReference(vtkIdType cellId)
   vtkIdType npts;
 
   this->GetCellPoints(cellId, npts, pts);
-  auto links = static_cast<vtkCellLinks*>(this->Links.Get());
+  auto* links = static_cast<vtkCellLinks*>(this->Links.Get());
   for (vtkIdType i = 0; i < npts; i++)
   {
     links->RemoveCellReference(cellId, pts[i]);
@@ -835,7 +835,7 @@ inline void vtkPolyData::AddCellReference(vtkIdType cellId)
   vtkIdType npts;
 
   this->GetCellPoints(cellId, npts, pts);
-  auto links = static_cast<vtkCellLinks*>(this->Links.Get());
+  auto* links = static_cast<vtkCellLinks*>(this->Links.Get());
   for (vtkIdType i = 0; i < npts; i++)
   {
     links->AddCellReference(cellId, pts[i]);

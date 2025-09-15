@@ -102,7 +102,7 @@ struct vtkDataArraySerializer
     }
 
     auto values = vtk::DataArrayValueRange(array);
-    auto context = serializer->GetContext();
+    auto* context = serializer->GetContext();
     auto blob = vtk::TakeSmartPointer(vtkTypeUInt8Array::New());
     vtkIdType arrSize = values.size() * array->GetDataTypeSize();
     if (array->IsA("vtkBitArray"))
@@ -179,7 +179,7 @@ struct vtkDataArrayDeserializer
 
 static nlohmann::json Serialize_vtkDataArray(vtkObjectBase* object, vtkSerializer* serializer)
 {
-  auto da = vtkDataArray::SafeDownCast(object);
+  auto* da = vtkDataArray::SafeDownCast(object);
   if (!da)
   {
     return {};

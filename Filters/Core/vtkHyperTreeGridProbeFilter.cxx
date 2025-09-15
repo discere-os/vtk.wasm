@@ -582,7 +582,7 @@ void vtkHyperTreeGridProbeFilter::Finalize(
   // Handle mask points
   // Mask equals 1 id == NaN id
   // Mask equals 0 otherwise
-  auto maskPoints = vtkCharArray::SafeDownCast(
+  auto* maskPoints = vtkCharArray::SafeDownCast(
     output->GetPointData()->GetArray(this->GetValidPointMaskArrayName().c_str()));
   if (!maskPoints)
   {

@@ -368,7 +368,7 @@ struct ExtractLines
       {
         break;
       }
-      auto& batch = this->EC.Batches[batchNum];
+      const auto& batch = this->EC.Batches[batchNum];
 
       // What's going on here is the line offsets are being updated, and
       // the merged edges are being created with indices into the line
@@ -814,7 +814,7 @@ VTK_ABI_NAMESPACE_BEGIN
 bool vtkPolyDataPlaneCutter::CanFullyProcessDataObject(vtkDataObject* object)
 {
   // Perform some quick checks
-  auto pdata = vtkPolyData::SafeDownCast(object);
+  auto* pdata = vtkPolyData::SafeDownCast(object);
   if (!pdata || pdata->GetVerts()->GetNumberOfCells() > 0 ||
     pdata->GetLines()->GetNumberOfCells() > 0 || pdata->GetStrips()->GetNumberOfCells() > 0)
   {

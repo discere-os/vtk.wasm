@@ -62,8 +62,8 @@ int vtkPassSelectedArrays::FillInputPortInformation(int, vtkInformation* info)
 int vtkPassSelectedArrays::RequestData(
   vtkInformation*, vtkInformationVector** inputVector, vtkInformationVector* outputVector)
 {
-  auto input = vtkDataObject::GetData(inputVector[0], 0);
-  auto output = vtkDataObject::GetData(outputVector, 0);
+  auto* input = vtkDataObject::GetData(inputVector[0], 0);
+  auto* output = vtkDataObject::GetData(outputVector, 0);
   output->ShallowCopy(input);
 
   if (!this->Enabled)
@@ -88,21 +88,21 @@ int vtkPassSelectedArrays::RequestData(
       continue;
     }
 
-    auto inFD = input->GetAttributesAsFieldData(association);
-    auto outFD = output->GetAttributesAsFieldData(association);
-    auto selection = this->GetArraySelection(association);
+    auto* inFD = input->GetAttributesAsFieldData(association);
+    auto* outFD = output->GetAttributesAsFieldData(association);
+    auto* selection = this->GetArraySelection(association);
     if (!inFD || !outFD || !selection)
     {
       continue;
     }
 
-    auto inDSA = vtkDataSetAttributes::SafeDownCast(inFD);
-    auto outDSA = vtkDataSetAttributes::SafeDownCast(outFD);
+    auto* inDSA = vtkDataSetAttributes::SafeDownCast(inFD);
+    auto* outDSA = vtkDataSetAttributes::SafeDownCast(outFD);
 
     outFD->Initialize();
     for (int idx = 0, max = inFD->GetNumberOfArrays(); idx < max; ++idx)
     {
-      auto inarray = inFD->GetAbstractArray(idx);
+      auto* inarray = inFD->GetAbstractArray(idx);
       if (inarray && inarray->GetName())
       {
         if (selection->ArrayIsEnabled(inarray->GetName()) ||

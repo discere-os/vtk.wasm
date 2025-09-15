@@ -31,7 +31,7 @@ vtkGroupTimeStepsFilter::~vtkGroupTimeStepsFilter() = default;
 int vtkGroupTimeStepsFilter::RequestDataObject(
   vtkInformation*, vtkInformationVector** inputVector, vtkInformationVector* outputVector)
 {
-  auto inputDO = vtkDataObject::GetData(inputVector[0], 0);
+  auto* inputDO = vtkDataObject::GetData(inputVector[0], 0);
   const int outputType = vtkMultiBlockDataSet::SafeDownCast(inputDO) != nullptr
     ? VTK_MULTIBLOCK_DATA_SET
     : VTK_PARTITIONED_DATA_SET_COLLECTION;
@@ -60,13 +60,13 @@ int vtkGroupTimeStepsFilter::RequestInformation(vtkInformation* vtkNotUsed(reque
 {
   this->UpdateTimeIndex = 0;
 
-  auto info = inInfo[0]->GetInformationObject(0);
+  auto* info = inInfo[0]->GetInformationObject(0);
   int len = info->Length(vtkStreamingDemandDrivenPipeline::TIME_STEPS());
   const double* timeSteps = info->Get(vtkStreamingDemandDrivenPipeline::TIME_STEPS());
   this->TimeSteps.resize(len);
   std::copy(timeSteps, timeSteps + len, this->TimeSteps.begin());
 
-  auto outInfo = outInfoVec->GetInformationObject(0);
+  auto* outInfo = outInfoVec->GetInformationObject(0);
   outInfo->Remove(vtkStreamingDemandDrivenPipeline::TIME_STEPS());
   outInfo->Remove(vtkStreamingDemandDrivenPipeline::TIME_RANGE());
   return 1;
@@ -76,9 +76,9 @@ int vtkGroupTimeStepsFilter::RequestInformation(vtkInformation* vtkNotUsed(reque
 int vtkGroupTimeStepsFilter::RequestData(
   vtkInformation* request, vtkInformationVector** inInfo, vtkInformationVector* outInfo)
 {
-  auto inputDO = vtkDataObject::GetData(inInfo[0], 0);
-  auto dataInfo = inputDO->GetInformation();
-  auto outputDO = vtkDataObject::GetData(outInfo);
+  auto* inputDO = vtkDataObject::GetData(inInfo[0], 0);
+  auto* dataInfo = inputDO->GetInformation();
+  auto* outputDO = vtkDataObject::GetData(outInfo);
 
   vtkSmartPointer<vtkDataObject> clone =
     vtkSmartPointer<vtkDataObject>::Take(inputDO->NewInstance());
@@ -89,7 +89,7 @@ int vtkGroupTimeStepsFilter::RequestData(
     assert(this->UpdateTimeIndex == 0);
     this->AccumulatedData.TakeReference(outputDO->NewInstance());
     this->AccumulatedData->Initialize();
-    if (auto pdc = vtkPartitionedDataSetCollection::SafeDownCast(this->AccumulatedData))
+    if (auto* pdc = vtkPartitionedDataSetCollection::SafeDownCast(this->AccumulatedData))
     {
       vtkNew<vtkDataAssembly> assembly;
       assembly->Initialize();
@@ -103,19 +103,19 @@ int vtkGroupTimeStepsFilter::RequestData(
     : 0.0;
   const int timeStep = this->TimeSteps.empty() ? 0 : static_cast<int>(this->UpdateTimeIndex);
 
-  if (auto inputMB = vtkMultiBlockDataSet::SafeDownCast(clone))
+  if (auto* inputMB = vtkMultiBlockDataSet::SafeDownCast(clone))
   {
     this->AddTimeStep(time, timeStep, inputMB);
   }
-  else if (auto inputPDC = vtkPartitionedDataSetCollection::SafeDownCast(clone))
+  else if (auto* inputPDC = vtkPartitionedDataSetCollection::SafeDownCast(clone))
   {
     this->AddTimeStep(time, timeStep, inputPDC);
   }
-  else if (auto inputPDS = vtkPartitionedDataSet::SafeDownCast(clone))
+  else if (auto* inputPDS = vtkPartitionedDataSet::SafeDownCast(clone))
   {
     this->AddTimeStep(time, timeStep, inputPDS);
   }
-  else if (auto inputCD = vtkCompositeDataSet::SafeDownCast(clone))
+  else if (auto* inputCD = vtkCompositeDataSet::SafeDownCast(clone))
   {
     this->AddTimeStep(time, timeStep, inputCD);
   }
@@ -142,7 +142,7 @@ int vtkGroupTimeStepsFilter::RequestData(
 bool vtkGroupTimeStepsFilter::AddTimeStep(
   double vtkNotUsed(time), int timeStep, vtkDataObject* data)
 {
-  auto pdc = vtkPartitionedDataSetCollection::SafeDownCast(this->AccumulatedData);
+  auto* pdc = vtkPartitionedDataSetCollection::SafeDownCast(this->AccumulatedData);
   if (!pdc)
   {
     vtkErrorMacro("Mismatched output type was created. Did data type change between timesteps?");
@@ -153,7 +153,7 @@ bool vtkGroupTimeStepsFilter::AddTimeStep(
   pdc->SetPartition(idx, 0, data);
 
   const auto name = "timestep" + vtk::to_string(timeStep);
-  auto assembly = pdc->GetDataAssembly();
+  auto* assembly = pdc->GetDataAssembly();
   auto node = assembly->AddNode(name.c_str());
   assembly->AddDataSetIndex(node, idx);
   pdc->GetMetaData(idx)->Set(vtkCompositeDataSet::NAME(), name.c_str());
@@ -164,7 +164,7 @@ bool vtkGroupTimeStepsFilter::AddTimeStep(
 bool vtkGroupTimeStepsFilter::AddTimeStep(
   double vtkNotUsed(time), int timeStep, vtkPartitionedDataSet* data)
 {
-  auto pdc = vtkPartitionedDataSetCollection::SafeDownCast(this->AccumulatedData);
+  auto* pdc = vtkPartitionedDataSetCollection::SafeDownCast(this->AccumulatedData);
   if (!pdc)
   {
     vtkErrorMacro("Mismatched output type was created. Did data type change between timesteps?");
@@ -175,7 +175,7 @@ bool vtkGroupTimeStepsFilter::AddTimeStep(
   pdc->SetPartitionedDataSet(idx, data);
 
   const auto name = "timestep" + vtk::to_string(timeStep);
-  auto assembly = pdc->GetDataAssembly();
+  auto* assembly = pdc->GetDataAssembly();
   auto node = assembly->AddNode(name.c_str());
   assembly->AddDataSetIndex(node, idx);
   pdc->GetMetaData(idx)->Set(vtkCompositeDataSet::NAME(), name.c_str());
@@ -186,7 +186,7 @@ bool vtkGroupTimeStepsFilter::AddTimeStep(
 bool vtkGroupTimeStepsFilter::AddTimeStep(
   double vtkNotUsed(time), int timeStep, vtkPartitionedDataSetCollection* data)
 {
-  auto pdc = vtkPartitionedDataSetCollection::SafeDownCast(this->AccumulatedData);
+  auto* pdc = vtkPartitionedDataSetCollection::SafeDownCast(this->AccumulatedData);
   if (!pdc)
   {
     vtkErrorMacro("Mismatched output type was created. Did data type change between timesteps?");
@@ -204,11 +204,11 @@ bool vtkGroupTimeStepsFilter::AddTimeStep(
   }
 
   const auto name = "timestep" + vtk::to_string(timeStep);
-  auto assembly = pdc->GetDataAssembly();
+  auto* assembly = pdc->GetDataAssembly();
   auto node = assembly->AddNode(name.c_str());
   assembly->AddDataSetIndexRange(
     node, idx, static_cast<int>(data->GetNumberOfPartitionedDataSets()));
-  if (auto inputAssembly = data->GetDataAssembly())
+  if (auto* inputAssembly = data->GetDataAssembly())
   {
     vtkNew<vtkDataAssembly> clone;
     clone->DeepCopy(inputAssembly);
@@ -228,7 +228,7 @@ bool vtkGroupTimeStepsFilter::AddTimeStep(
 bool vtkGroupTimeStepsFilter::AddTimeStep(
   double vtkNotUsed(time), int timeStep, vtkMultiBlockDataSet* data)
 {
-  auto mb = vtkMultiBlockDataSet::SafeDownCast(this->AccumulatedData);
+  auto* mb = vtkMultiBlockDataSet::SafeDownCast(this->AccumulatedData);
   if (!mb)
   {
     vtkErrorMacro("Mismatched output type was created. Did data type change between timesteps?");
@@ -246,7 +246,7 @@ bool vtkGroupTimeStepsFilter::AddTimeStep(
 //----------------------------------------------------------------------------
 bool vtkGroupTimeStepsFilter::AddTimeStep(double time, int timeStep, vtkCompositeDataSet* data)
 {
-  auto pdc = vtkPartitionedDataSetCollection::SafeDownCast(this->AccumulatedData);
+  auto* pdc = vtkPartitionedDataSetCollection::SafeDownCast(this->AccumulatedData);
   if (!pdc)
   {
     vtkErrorMacro("Mismatched output type was created. Did data type change between timesteps?");

@@ -333,7 +333,7 @@ void vtkProbeFilter::InitializeSourceArrays(vtkDataSet* source)
   }
 
   this->SourceCellArrays.clear();
-  auto cd = source->GetCellData();
+  auto* cd = source->GetCellData();
   for (auto& cellArray : this->InputCellArrays)
   {
     vtkDataArray* inArray = cd->GetArray(cellArray->GetName());
@@ -366,11 +366,11 @@ void vtkProbeFilter::DoProbing(
     return;
   }
 
-  if (auto sourceImage = vtkImageData::SafeDownCast(source))
+  if (auto* sourceImage = vtkImageData::SafeDownCast(source))
   {
     this->ProbeImageDataPoints(input, srcIdx, sourceImage, output);
   }
-  else if (auto inputImage = vtkImageData::SafeDownCast(input))
+  else if (auto* inputImage = vtkImageData::SafeDownCast(input))
   {
     vtkImageData* outputImage = vtkImageData::SafeDownCast(output);
     this->ProbePointsImageData(inputImage, srcIdx, source, outputImage);
@@ -471,7 +471,7 @@ public:
   void operator()(vtkIdType beginPointId, vtkIdType endPointId)
   {
     // global data
-    auto maskArray = this->MaskArray->GetPointer(0);
+    auto* maskArray = this->MaskArray->GetPointer(0);
     // thread local data
     auto& tlData = this->TLData.Local();
     auto& strategy = tlData.Strategy;
@@ -479,7 +479,7 @@ public:
     auto& closestPointStrategy = tlData.ClosestPointStrategy;
     auto& currentCell = tlData.CurrentCell;
     auto& lastCell = tlData.LastCell;
-    auto weights = tlData.Weights.data();
+    auto* weights = tlData.Weights.data();
     auto& lastPCoords = tlData.LastPCoords;
     auto& lastSubId = tlData.LastSubId;
     auto& lastClosestPoint = tlData.LastClosestPoint;
@@ -638,8 +638,8 @@ public:
         for (size_t i = 0, numArrays = this->ProbeFilter->InputCellArrays.size(); i < numArrays;
              ++i)
         {
-          auto inputArray = this->ProbeFilter->InputCellArrays[i];
-          auto sourceArray = this->ProbeFilter->SourceCellArrays[i];
+          auto* inputArray = this->ProbeFilter->InputCellArrays[i];
+          auto* sourceArray = this->ProbeFilter->SourceCellArrays[i];
           if (sourceArray)
           {
             inputArray->SetTuple(pointId, lastCellId, sourceArray);
@@ -662,7 +662,7 @@ void vtkProbeFilter::ProbeEmptyPoints(
 
   vtkDebugMacro(<< "Probing data");
 
-  auto sourceGhostFlags = vtkUnsignedCharArray::SafeDownCast(
+  auto* sourceGhostFlags = vtkUnsignedCharArray::SafeDownCast(
     source->GetCellData()->GetArray(vtkDataSetAttributes::GhostArrayName()));
 
   // lets use a stack allocated array if possible for performance reasons
@@ -705,7 +705,7 @@ void vtkProbeFilter::ProbeEmptyPoints(
   vtkFindCellStrategy* strategy = nullptr;
   vtkNew<vtkCellLocatorStrategy> cellLocStrategy;
   vtkNew<vtkClosestPointStrategy> closestPointStrategy;
-  if (auto ps = vtkPointSet::SafeDownCast(source))
+  if (auto* ps = vtkPointSet::SafeDownCast(source))
   {
     if (this->FindCellStrategy != nullptr)
     {
@@ -716,7 +716,7 @@ void vtkProbeFilter::ProbeEmptyPoints(
     {
       // if the existing locator is not the same type, set the locator of dataset instead of the
       // strategy to allow other filters to reuse the locator.
-      auto existingLocator = ps->GetCellLocator();
+      auto* existingLocator = ps->GetCellLocator();
       bool sameLocatorType =
         existingLocator ? this->CellLocatorPrototype->IsA(existingLocator->GetClassName()) : false;
       if (!sameLocatorType)
@@ -736,11 +736,11 @@ void vtkProbeFilter::ProbeEmptyPoints(
     }
     if (vtkClosestPointStrategy::SafeDownCast(strategy))
     {
-      if (auto polyData = vtkPolyData::SafeDownCast(ps))
+      if (auto* polyData = vtkPolyData::SafeDownCast(ps))
       {
         polyData->BuildLinks();
       }
-      else if (auto unstructuredGrid = vtkUnstructuredGrid::SafeDownCast(ps))
+      else if (auto* unstructuredGrid = vtkUnstructuredGrid::SafeDownCast(ps))
       {
         unstructuredGrid->BuildLinks();
       }
@@ -863,8 +863,8 @@ void vtkProbeFilter::ProbeImagePointsInCell(vtkGenericCell* cell, vtkIdType cell
           // Assign cell data
           for (size_t i = 0, numArrays = this->InputCellArrays.size(); i < numArrays; ++i)
           {
-            auto inputArray = this->InputCellArrays[i];
-            auto sourceArray = this->SourceCellArrays[i];
+            auto* inputArray = this->InputCellArrays[i];
+            auto* sourceArray = this->SourceCellArrays[i];
             if (sourceArray)
             {
               inputArray->SetTuple(ptId, cellId, sourceArray);
@@ -903,7 +903,7 @@ public:
   {
     double* weights = this->TLWeights.Local().data();
 
-    auto sourceGhostFlags = vtkUnsignedCharArray::SafeDownCast(
+    auto* sourceGhostFlags = vtkUnsignedCharArray::SafeDownCast(
       this->Source->GetCellData()->GetArray(vtkDataSetAttributes::GhostArrayName()));
 
     auto& cell = this->TLGenericCell.Local();
@@ -1077,7 +1077,7 @@ void vtkProbeFilter::ProbeImageDataPointsSMP(vtkDataSet* input, vtkImageData* so
     tol2 = sLength2 * CELL_TOLERANCE_FACTOR_SQR;
   }
 
-  auto sourceGhostFlags =
+  auto* sourceGhostFlags =
     vtkUnsignedCharArray::SafeDownCast(cd->GetArray(vtkDataSetAttributes::GhostArrayName()));
 
   // Loop over all input points, interpolating source data
@@ -1118,8 +1118,8 @@ void vtkProbeFilter::ProbeImageDataPointsSMP(vtkDataSet* input, vtkImageData* so
       outPD->InterpolatePoint(*this->PointList, pd, srcIdx, ptId, pointIds, weights);
       for (size_t i = 0, numArrays = this->InputCellArrays.size(); i < numArrays; ++i)
       {
-        auto inputArray = this->InputCellArrays[i];
-        auto sourceArray = this->SourceCellArrays[i];
+        auto* inputArray = this->InputCellArrays[i];
+        auto* sourceArray = this->SourceCellArrays[i];
         if (sourceArray)
         {
           inputArray->SetTuple(ptId, cellId, sourceArray);

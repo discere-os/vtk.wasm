@@ -244,7 +244,7 @@ int vtkAppendPolyData::ExecuteAppend(vtkPolyData* output, vtkPolyData* inputs[],
   }
   // Since points are cells are not merged,
   // this filter can easily pass all field arrays, including global ids.
-  auto outputPD = output->GetPointData();
+  auto* outputPD = output->GetPointData();
   outputPD->CopyAllOn(vtkDataSetAttributes::COPYTUPLE);
 
   // copy arrays.
@@ -262,7 +262,7 @@ int vtkAppendPolyData::ExecuteAppend(vtkPolyData* output, vtkPolyData* inputs[],
       {
         auto& dataset = datasets[idx];
         const auto& pointOffset = pointOffsets[idx];
-        auto inputPD = dataset->GetPointData();
+        auto* inputPD = dataset->GetPointData();
         const auto numberOfInputTuples = inputPD->GetNumberOfTuples();
         pointFieldList.CopyData(idx, inputPD, 0, numberOfInputTuples, outputPD, pointOffset);
       }
@@ -375,7 +375,7 @@ int vtkAppendPolyData::ExecuteAppend(vtkPolyData* output, vtkPolyData* inputs[],
 
   // Since points are cells are not merged,
   // this filter can easily pass all field arrays, including global ids.
-  auto outputCD = output->GetCellData();
+  auto* outputCD = output->GetCellData();
   outputCD->CopyAllOn(vtkDataSetAttributes::COPYTUPLE);
 
   // copy arrays.
@@ -398,7 +398,7 @@ int vtkAppendPolyData::ExecuteAppend(vtkPolyData* output, vtkPolyData* inputs[],
         const auto outPolyOffset = polyOffsets[idx] + totalNumberOfLines + totalNumberOfVerts;
         const auto outStripOffset =
           stripOffsets[idx] + totalNumberOfPolys + totalNumberOfLines + totalNumberOfVerts;
-        auto inputCD = dataset->GetCellData();
+        auto* inputCD = dataset->GetCellData();
         if (auto numVerts = dataset->GetNumberOfVerts())
         {
           constexpr vtkIdType inVertOffset = 0;

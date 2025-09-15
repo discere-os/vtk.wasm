@@ -421,19 +421,19 @@ int vtkDataSetSurfaceFilter::RequestData(vtkInformation* vtkNotUsed(request),
     }
     case VTK_RECTILINEAR_GRID:
     {
-      auto rg = vtkRectilinearGrid::SafeDownCast(input);
+      auto* rg = vtkRectilinearGrid::SafeDownCast(input);
       return this->StructuredExecute(input, output, rg->GetExtent(), wholeExt);
     }
     case VTK_STRUCTURED_GRID:
     {
-      auto sg = vtkStructuredGrid::SafeDownCast(input);
+      auto* sg = vtkStructuredGrid::SafeDownCast(input);
       return this->StructuredExecute(input, output, sg->GetExtent(), wholeExt);
     }
     case VTK_UNIFORM_GRID:
     case VTK_STRUCTURED_POINTS:
     case VTK_IMAGE_DATA:
     {
-      auto img = vtkImageData::SafeDownCast(input);
+      auto* img = vtkImageData::SafeDownCast(input);
       return this->StructuredExecute(input, output, img->GetExtent(), wholeExt);
     }
     case VTK_POLY_DATA:

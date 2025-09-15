@@ -125,7 +125,7 @@ int vtkSplitColumnComponents::RequestData(
         {
           vtkErrorMacro("Unsupported array type " << col->GetClassName());
         }
-        if (auto info = newCol->GetInformation())
+        if (auto* info = newCol->GetInformation())
         {
           info->Set(ORIGINAL_ARRAY_NAME(), col->GetName());
           info->Set(ORIGINAL_COMPONENT_NUMBER(), j);
@@ -161,7 +161,7 @@ int vtkSplitColumnComponents::RequestData(
           ++dstIter;
         }
 
-        if (auto info = newCol->GetInformation())
+        if (auto* info = newCol->GetInformation())
         {
           info->Set(ORIGINAL_ARRAY_NAME(), col->GetName());
           info->Set(ORIGINAL_COMPONENT_NUMBER(), -1); // for magnitude

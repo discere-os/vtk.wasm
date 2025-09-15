@@ -168,8 +168,8 @@ int vtkCompositeDataProbeFilter::RequestData(
           locOutput->GetPointData()->GetArray(this->GetValidPointMaskArrayName()));
         auto locPointMaskRange = vtk::DataArrayValueRange<1>(locMask);
         auto globPointMaskRange = vtk::DataArrayValueRange<1>(this->MaskPoints);
-        auto locIt = locPointMaskRange.begin();
-        auto globIt = globPointMaskRange.begin();
+        auto* locIt = locPointMaskRange.begin();
+        auto* globIt = globPointMaskRange.begin();
         vtkIdType index = 0;
         for (; (locIt != locPointMaskRange.end()) && (globIt != globPointMaskRange.end());
              locIt++, globIt++, index++)

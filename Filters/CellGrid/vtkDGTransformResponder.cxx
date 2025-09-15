@@ -73,7 +73,7 @@ bool vtkDGTransformResponder::Query(
   }
   bool ok = true;
 
-  auto xfm = request->GetTransform();
+  auto* xfm = request->GetTransform();
   auto* transformedValues = request->CreateNewDataArray(values);
   vtkIdType nt = values->GetNumberOfTuples();
   transformedValues->SetName(values->GetName());

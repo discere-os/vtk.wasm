@@ -27,7 +27,7 @@ static nlohmann::json Serialize_vtkVariantArray(
 {
   using json = nlohmann::json;
   json state;
-  auto object = vtkVariantArray::SafeDownCast(objectBase);
+  auto* object = vtkVariantArray::SafeDownCast(objectBase);
   if (auto f = serializer->GetHandler(typeid(vtkVariantArray::Superclass)))
   {
     state = f(object, serializer);
@@ -46,7 +46,7 @@ static void Deserialize_vtkVariantArray(
   const nlohmann::json& state, vtkObjectBase* objectBase, vtkDeserializer* deserializer)
 {
   using json = nlohmann::json;
-  auto object = vtkVariantArray::SafeDownCast(objectBase);
+  auto* object = vtkVariantArray::SafeDownCast(objectBase);
   if (auto f = deserializer->GetHandler(typeid(vtkVariantArray::Superclass)))
   {
     f(state, object, deserializer);

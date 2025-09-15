@@ -16,9 +16,9 @@ template <class DataSetT>
 std::vector<DataSetT*> vtkCompositeDataSet::GetDataSets(vtkDataObject* dobj, bool preserveNull)
 {
   std::vector<DataSetT*> datasets;
-  if (auto cd = vtkCompositeDataSet::SafeDownCast(dobj))
+  if (auto* cd = vtkCompositeDataSet::SafeDownCast(dobj))
   {
-    auto iter = cd->NewIterator();
+    auto* iter = cd->NewIterator();
     iter->SetSkipEmptyNodes(preserveNull ? 0 : 1);
     for (iter->InitTraversal(); !iter->IsDoneWithTraversal(); iter->GoToNextItem())
     {

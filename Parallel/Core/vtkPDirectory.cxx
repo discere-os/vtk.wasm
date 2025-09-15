@@ -31,7 +31,7 @@ bool vtkPDirectory::Load(const std::string& name)
 {
   this->Clear();
   this->Path = name;
-  auto controller = vtkMultiProcessController::GetGlobalController();
+  auto* controller = vtkMultiProcessController::GetGlobalController();
   if (controller == nullptr || controller->GetLocalProcessId() == 0)
   {
     vtkNew<vtkDirectory> directory;
@@ -96,7 +96,7 @@ const char* vtkPDirectory::GetFile(vtkIdType index) const
 //------------------------------------------------------------------------------
 int vtkPDirectory::FileIsDirectory(const char* name)
 {
-  auto controller = vtkMultiProcessController::GetGlobalController();
+  auto* controller = vtkMultiProcessController::GetGlobalController();
   if (controller == nullptr || controller->GetLocalProcessId() == 0)
   {
     vtkNew<vtkDirectory> directory;
@@ -132,10 +132,10 @@ void vtkPDirectory::Clear()
 //------------------------------------------------------------------------------
 const char* vtkPDirectory::GetCurrentWorkingDirectory(char* buf, unsigned int len)
 {
-  auto controller = vtkMultiProcessController::GetGlobalController();
+  auto* controller = vtkMultiProcessController::GetGlobalController();
   if (controller == nullptr || controller->GetLocalProcessId() == 0)
   {
-    auto cwd = vtkDirectory::GetCurrentWorkingDirectory(buf, len);
+    const auto* cwd = vtkDirectory::GetCurrentWorkingDirectory(buf, len);
     if (controller)
     {
       int error = (cwd == nullptr) ? 1 : 0;
@@ -156,7 +156,7 @@ const char* vtkPDirectory::GetCurrentWorkingDirectory(char* buf, unsigned int le
 //------------------------------------------------------------------------------
 int vtkPDirectory::MakeDirectory(const char* dir)
 {
-  auto controller = vtkMultiProcessController::GetGlobalController();
+  auto* controller = vtkMultiProcessController::GetGlobalController();
   if (controller == nullptr || controller->GetLocalProcessId() == 0)
   {
     int status = vtkDirectory::MakeDirectory(dir);
@@ -177,7 +177,7 @@ int vtkPDirectory::MakeDirectory(const char* dir)
 //------------------------------------------------------------------------------
 int vtkPDirectory::DeleteDirectory(const char* dir)
 {
-  auto controller = vtkMultiProcessController::GetGlobalController();
+  auto* controller = vtkMultiProcessController::GetGlobalController();
   if (controller == nullptr || controller->GetLocalProcessId() == 0)
   {
     int status = vtkDirectory::DeleteDirectory(dir);
@@ -198,7 +198,7 @@ int vtkPDirectory::DeleteDirectory(const char* dir)
 //------------------------------------------------------------------------------
 int vtkPDirectory::Rename(const char* oldname, const char* newname)
 {
-  auto controller = vtkMultiProcessController::GetGlobalController();
+  auto* controller = vtkMultiProcessController::GetGlobalController();
   if (controller == nullptr || controller->GetLocalProcessId() == 0)
   {
     int status = vtkDirectory::Rename(oldname, newname);

@@ -65,7 +65,7 @@ struct vtkFiniteElementSpec
 vtkDataArray* InitializeNewArray(
   vtkDataArray* in, const std::string& name, int ncomp, vtkIdType ntup)
 {
-  auto arr = in->NewInstance();
+  auto** arr = in->NewInstance();
   arr->SetName(name.c_str());
   arr->SetNumberOfComponents(ncomp);
   arr->SetNumberOfTuples(ntup);
@@ -867,12 +867,12 @@ public:
 
   void Initialize(VTKCellType cellType, const double* coords, size_t npts)
   {
-    auto hCurlMats = this->GetVblp(SpaceType::HCurl, cellType);
-    auto hDivMats = this->GetVblp(SpaceType::HDiv, cellType);
+    auto* hCurlMats = this->GetVblp(SpaceType::HCurl, cellType);
+    auto* hDivMats = this->GetVblp(SpaceType::HDiv, cellType);
 
-    const auto hCurlVbfs = this->GetVbFunctions(SpaceType::HCurl, cellType);
-    const auto hDivVbfs = this->GetVbFunctions(SpaceType::HDiv, cellType);
-    auto jacMats = this->GetJacobianMatrices(cellType);
+    auto* const hCurlVbfs = this->GetVbFunctions(SpaceType::HCurl, cellType);
+    auto* const hDivVbfs = this->GetVbFunctions(SpaceType::HDiv, cellType);
+    auto* jacMats = this->GetJacobianMatrices(cellType);
 
     if (hCurlMats == nullptr || hDivMats == nullptr || hCurlVbfs == nullptr || hDivVbfs == nullptr)
     {
@@ -905,8 +905,8 @@ public:
   void ComputeJacobian(VTKCellType cellType, const double* refCoords, size_t npts,
     const vtkIdType* ptIds, vtkPoints* physPoints)
   {
-    auto jacMats = this->GetJacobianMatrices(cellType);
-    auto jacFuncs = this->GetJacobianFunctions(cellType);
+    auto* jacMats = this->GetJacobianMatrices(cellType);
+    auto* jacFuncs = this->GetJacobianFunctions(cellType);
     if (jacMats == nullptr || jacFuncs == nullptr)
     {
       vtkLog(ERROR, "Unsupported request for cellType: " << cellType);
@@ -934,9 +934,9 @@ public:
 
   bool RequiresInitialization(VTKCellType cellType, size_t npts)
   {
-    auto hCurlMats = this->GetVblp(SpaceType::HCurl, cellType);
-    auto hDivMats = this->GetVblp(SpaceType::HDiv, cellType);
-    auto jacMats = this->GetJacobianMatrices(cellType);
+    auto* hCurlMats = this->GetVblp(SpaceType::HCurl, cellType);
+    auto* hDivMats = this->GetVblp(SpaceType::HDiv, cellType);
+    auto* jacMats = this->GetJacobianMatrices(cellType);
     if (hCurlMats == nullptr || hDivMats == nullptr || jacMats == nullptr)
     {
       vtkLog(ERROR, "Unsupported request for cellType: " << cellType);
@@ -948,9 +948,9 @@ public:
 
   void Clear(VTKCellType cellType)
   {
-    auto hCurlMats = this->GetVblp(SpaceType::HCurl, cellType);
-    auto hDivMats = this->GetVblp(SpaceType::HDiv, cellType);
-    auto jacMats = this->GetJacobianMatrices(cellType);
+    auto* hCurlMats = this->GetVblp(SpaceType::HCurl, cellType);
+    auto* hDivMats = this->GetVblp(SpaceType::HDiv, cellType);
+    auto* jacMats = this->GetJacobianMatrices(cellType);
     if (hCurlMats == nullptr || hDivMats == nullptr || jacMats == nullptr)
     {
       vtkLog(ERROR, "Unsupported request for cellType: " << cellType);
@@ -1764,8 +1764,8 @@ void vtkFiniteElementFieldDistributor::vtkInternals::InterpolateCellToNodes(vtkI
       continue;
     }
     vtkDataArray* outArr = hCurlFields->GetArray(fieldName.c_str());
-    const auto refVblpMat = this->Vblps.GetVblp(::SpaceType::HCurl, this->RefElement);
-    const auto jacMat = this->Vblps.GetJacobianMatrices(this->RefElement);
+    auto* const refVblpMat = this->Vblps.GetVblp(::SpaceType::HCurl, this->RefElement);
+    auto* const jacMat = this->Vblps.GetJacobianMatrices(this->RefElement);
     if (refVblpMat != nullptr && jacMat != nullptr)
     {
       const auto physVblpMat =
@@ -1790,8 +1790,8 @@ void vtkFiniteElementFieldDistributor::vtkInternals::InterpolateCellToNodes(vtkI
       continue;
     }
     vtkDataArray* outArr = hDivFields->GetArray(fieldName.c_str());
-    const auto refVblpMat = this->Vblps.GetVblp(::SpaceType::HDiv, this->RefElement);
-    const auto jacMat = this->Vblps.GetJacobianMatrices(this->RefElement);
+    auto* const refVblpMat = this->Vblps.GetVblp(::SpaceType::HDiv, this->RefElement);
+    auto* const jacMat = this->Vblps.GetJacobianMatrices(this->RefElement);
     if (refVblpMat != nullptr && jacMat != nullptr)
     {
       const auto physVblpMat =

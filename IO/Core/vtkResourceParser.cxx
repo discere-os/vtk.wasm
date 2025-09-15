@@ -114,7 +114,7 @@ public:
     if (this->RangeSize() < BufferTail && !this->Stream->EndOfStream())
     {
       // if we reached the end of the range we have to copy the leftover to the beginning
-      const auto begin = std::copy(this->Begin, this->End, this->Buffer.begin());
+      auto* const begin = std::copy(this->Begin, this->End, this->Buffer.begin());
       const auto offset = std::distance(this->Buffer.begin(), begin);
 
       // Always read buffer size, may be beneficial for the stream to have a constant, aligned, size
@@ -227,7 +227,8 @@ public:
     std::size_t total{};
     while (!this->RangeEmpty())
     {
-      auto it = std::find_if(this->Begin, this->End, [](char c) { return c == '\n' || c == '\r'; });
+      const auto* it =
+        std::find_if(this->Begin, this->End, [](char c) { return c == '\n' || c == '\r'; });
 
       const auto size = static_cast<std::size_t>(std::distance(this->Begin, it));
 

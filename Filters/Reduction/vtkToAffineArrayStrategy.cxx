@@ -30,7 +30,7 @@ struct AffineCheckerWorklet
   template <typename Iterator>
   void operator()(Iterator begin, Iterator end)
   {
-    for (auto it = begin; it != end; ++it)
+    for (auto* it = begin; it != end; ++it)
     {
       if (std::abs(static_cast<double>((*(it + 1) - *it) - this->Difference)) > this->Tolerance)
       {

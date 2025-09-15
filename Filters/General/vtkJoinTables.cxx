@@ -109,15 +109,15 @@ int vtkJoinTables::RequestData(
   }
 
   // Core Algorithm
-  if (auto leftKeyDA = vtkDataArray::SafeDownCast(leftKeyCol))
+  if (auto* leftKeyDA = vtkDataArray::SafeDownCast(leftKeyCol))
   {
-    auto rightKeyDA = vtkDataArray::SafeDownCast(rightKeyCol);
+    auto* rightKeyDA = vtkDataArray::SafeDownCast(rightKeyCol);
     auto maps = Maps<double>();
     this->JoinAlgorithm<vtkDataArray, double>(left, right, output, leftKeyDA, rightKeyDA, &maps);
   }
-  else if (auto leftKeySA = vtkStringArray::SafeDownCast(leftKeyCol))
+  else if (auto* leftKeySA = vtkStringArray::SafeDownCast(leftKeyCol))
   {
-    auto rightKeySA = vtkStringArray::SafeDownCast(rightKeyCol);
+    auto* rightKeySA = vtkStringArray::SafeDownCast(rightKeyCol);
     auto maps = Maps<std::string>();
     this->JoinAlgorithm<vtkStringArray, std::string>(
       left, right, output, leftKeySA, rightKeySA, &maps);

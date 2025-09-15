@@ -142,12 +142,12 @@ static void vtkWrapSerDes_BeginSerializer(
     classInfo->Name);
   if (!strcmp(classInfo->Name, "vtkObjectBase"))
   {
-    fprintf(fp, "  auto object = objectBase;\n");
+    fprintf(fp, "  auto* object = objectBase;\n");
     fprintf(fp, "  state[\"SuperClassNames\"] = json::array({});\n");
   }
   else
   {
-    fprintf(fp, "  auto object = %s::SafeDownCast(objectBase);\n", classInfo->Name);
+    fprintf(fp, "  auto* object = %s::SafeDownCast(objectBase);\n", classInfo->Name);
     fprintf(fp,
       "  if (auto f = serializer->GetHandler(typeid(%s::Superclass))) { state = f(object, "
       "serializer); }\n",
@@ -178,12 +178,12 @@ static void vtkWrapSerDes_BeginDeserializer(FILE* fp, const ClassInfo* classInfo
   fprintf(fp, "{\n");
   if (!strcmp(classInfo->Name, "vtkObjectBase"))
   {
-    fprintf(fp, "  auto object = objectBase;\n");
+    fprintf(fp, "  auto* object = objectBase;\n");
   }
   else
   {
     fprintf(fp,
-      "  auto object = %s::SafeDownCast(objectBase);\n"
+      "  auto* object = %s::SafeDownCast(objectBase);\n"
       "  if (auto f = deserializer->GetHandler(typeid(%s::Superclass)))\n"
       "  {\n"
       "    try\n"
@@ -233,7 +233,7 @@ static void vtkWrapSerDes_BeginInvoker(FILE* fp, ClassInfo* classInfo)
     fprintf(fp, "  (void)args;\n");
     return;
   }
-  fprintf(fp, "  auto context = invoker->GetContext();\n");
+  fprintf(fp, "  auto* context = invoker->GetContext();\n");
   fprintf(fp,
     "  if (context == nullptr) { result[\"Message\"] = \"Marshal context is "
     "null!\"; return result; }\n");

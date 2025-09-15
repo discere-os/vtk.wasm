@@ -39,17 +39,17 @@ int vtkConvertToPartitionedDataSetCollection::FillInputPortInformation(int, vtkI
 int vtkConvertToPartitionedDataSetCollection::RequestData(
   vtkInformation*, vtkInformationVector** inputVector, vtkInformationVector* outputVector)
 {
-  auto inputDO = vtkDataObject::GetData(inputVector[0], 0);
-  auto output = vtkPartitionedDataSetCollection::GetData(outputVector, 0);
+  auto* inputDO = vtkDataObject::GetData(inputVector[0], 0);
+  auto* output = vtkPartitionedDataSetCollection::GetData(outputVector, 0);
 
-  if (auto pdc = vtkPartitionedDataSetCollection::SafeDownCast(inputDO))
+  if (auto* pdc = vtkPartitionedDataSetCollection::SafeDownCast(inputDO))
   {
     // nothing to do, input is already a vtkPartitionedDataSetCollection.
     output->CompositeShallowCopy(pdc);
     this->CheckAbort();
     return 1;
   }
-  else if (auto pd = vtkPartitionedDataSet::SafeDownCast(inputDO))
+  else if (auto* pd = vtkPartitionedDataSet::SafeDownCast(inputDO))
   {
     output->SetPartitionedDataSet(0, pd);
     this->CheckAbort();

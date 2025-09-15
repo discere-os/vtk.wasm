@@ -35,7 +35,7 @@ static nlohmann::json Serialize_vtkScalarsToColors(vtkObjectBase* object, vtkSer
     }
     state["SuperClassNames"].push_back("vtkObject");
 
-    if (auto ptr = stc->GetRange())
+    if (auto* ptr = stc->GetRange())
     {
       auto& dst = state["Range"] = json::array();
       for (int i = 0; i < 2; ++i)

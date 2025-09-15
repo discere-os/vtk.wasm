@@ -89,7 +89,7 @@ void vtkArrayRename::SetArrayName(int attributeType, const char* inputName, cons
 //------------------------------------------------------------------------------
 int vtkArrayRename::GetNumberOfArrays(int attributeType)
 {
-  auto input = this->GetInput();
+  auto* input = this->GetInput();
   vtkFieldData* inFd = input->GetAttributesAsFieldData(attributeType);
   if (!inFd)
   {
@@ -102,7 +102,7 @@ int vtkArrayRename::GetNumberOfArrays(int attributeType)
 //------------------------------------------------------------------------------
 const char* vtkArrayRename::GetArrayOriginalName(int attributeType, int idx)
 {
-  auto input = this->GetInput();
+  auto* input = this->GetInput();
   vtkFieldData* inFd = input->GetAttributesAsFieldData(attributeType);
   if (inFd && inFd->GetNumberOfArrays() > idx)
   {

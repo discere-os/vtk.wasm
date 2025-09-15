@@ -137,8 +137,8 @@ vtkSmartPointer<vtkPoints> ExtractPoints(
     pts->SetDataType(VTK_DOUBLE);
   }
   pts->SetNumberOfPoints(work.GetNumberOfPoints());
-  auto inputPoints = input->GetPoints()->GetData();
-  auto outputPoints = pts->GetData();
+  auto* inputPoints = input->GetPoints()->GetData();
+  auto* outputPoints = pts->GetData();
 
   ExtractPointsWorker<PointWorkT> worker;
   using PointsDispatcher =
@@ -311,8 +311,8 @@ void ExtractPolyhedralFaces(
   ExtractedCellsT& result, vtkUnstructuredGrid* input, const CellWorkT& work)
 {
   const auto numCells = work.GetNumberOfCells();
-  auto inFaceLocations = input->GetPolyhedronFaceLocations();
-  auto inFaces = input->GetPolyhedronFaces();
+  auto* inFaceLocations = input->GetPolyhedronFaceLocations();
+  auto* inFaces = input->GetPolyhedronFaces();
 
   vtkNew<vtkIdTypeArray> connectivityPoly;
   vtkNew<vtkIdTypeArray> offsetsPoly;
@@ -379,7 +379,7 @@ void ExtractPolyhedralFaces(
         vtkIdType faceId = connectivityPoly->GetValue(cc);
         inFaces->GetCellAtId(faceId, npts, pts, facePts);
         const auto loc = offsetsPolyFaces->GetValue(cc);
-        auto optr = connectivityPolyFaces->GetPointer(loc);
+        auto* optr = connectivityPolyFaces->GetPointer(loc);
         std::transform(
           pts, pts + npts, optr, [&work](vtkIdType id) { return work.GetPointId(id); });
       }
@@ -410,7 +410,7 @@ vtkSmartPointer<vtkIdList> GeneratePointMap(
   // ensure that internal structures are initialized.
   input->GetCell(0);
 
-  auto pointMapPtr = pointMap->GetPointer(0);
+  auto** pointMapPtr = pointMap->GetPointer(0);
   vtkSMPTools::For(0, numberOutputCells,
     [&](vtkIdType begin, vtkIdType end)
     {
@@ -444,7 +444,7 @@ vtkSmartPointer<vtkIdList> ConvertToPointIdsToExtract(vtkIdList* pointMap)
   const auto numberOfInputPoints = pointMap->GetNumberOfIds();
   vtkNew<vtkIdList> srcIds;
   srcIds->Allocate(numberOfInputPoints);
-  auto pointMapPtr = pointMap->GetPointer(0);
+  auto* pointMapPtr = pointMap->GetPointer(0);
   for (vtkIdType cc = 0; cc < numberOfInputPoints; ++cc)
   {
     if (pointMapPtr[cc] != -1)
@@ -480,7 +480,7 @@ public:
     if (!self->GetAssumeSortedAndUniqueIds() && (self->GetMTime() > this->SortTime))
     {
       vtkSMPTools::Sort(this->begin(), this->end());
-      auto last = std::unique(this->begin(), this->end());
+      auto* last = std::unique(this->begin(), this->end());
       this->SetNumberOfIds(static_cast<vtkIdType>(std::distance(this->begin(), last)));
       this->SortTime.Modified();
     }
@@ -489,15 +489,15 @@ public:
     {
       if (this->GetId(this->GetNumberOfIds() - 1) >= numInputCells && this->GetId(0) >= 0)
       {
-        auto smallest = this->begin();
-        auto largest = std::upper_bound(this->begin(), this->end(), numInputCells - 1);
+        auto* smallest = this->begin();
+        auto* largest = std::upper_bound(this->begin(), this->end(), numInputCells - 1);
         this->Resize(static_cast<vtkIdType>(std::distance(smallest, largest)));
       }
       else
       {
         // remove them
-        auto smallest = std::lower_bound(this->begin(), this->end(), 0);
-        auto largest = this->GetId(this->GetNumberOfIds() - 1) >= numInputCells
+        auto** smallest = std::lower_bound(this->begin(), this->end(), 0);
+        auto** largest = this->GetId(this->GetNumberOfIds() - 1) >= numInputCells
           ? std::upper_bound(this->begin(), this->end(), numInputCells - 1)
           : this->end();
         std::copy(smallest, largest, this->begin());
@@ -618,10 +618,10 @@ int vtkExtractCells::RequestData(vtkInformation* vtkNotUsed(request),
   vtkDataSet* input = vtkDataSet::GetData(inputVector[0]);
   vtkUnstructuredGrid* output = vtkUnstructuredGrid::GetData(outputVector);
 
-  auto inPD = input->GetPointData();
-  auto inCD = input->GetCellData();
-  auto outPD = output->GetPointData();
-  auto outCD = output->GetCellData();
+  auto* inPD = input->GetPointData();
+  auto* inCD = input->GetCellData();
+  auto* outPD = output->GetPointData();
+  auto* outCD = output->GetCellData();
 
   // copy all arrays, including global ids etc.
   outPD->CopyAllOn();
@@ -703,7 +703,7 @@ int vtkExtractCells::RequestData(vtkInformation* vtkNotUsed(request),
   }
 
   // Handle polyhedral cells
-  auto inputUG = vtkUnstructuredGrid::SafeDownCast(input);
+  auto* inputUG = vtkUnstructuredGrid::SafeDownCast(input);
   if (inputUG && inputUG->GetPolyhedronFaces() && inputUG->GetPolyhedronFaceLocations() &&
     inputUG->GetPolyhedronFaceLocations()->GetOffsetsArray()->GetRange(0)[1] != 0)
   {

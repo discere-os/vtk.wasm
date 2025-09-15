@@ -187,8 +187,8 @@ void PyVTKClass_AddCombinedGetSetDefinitions(PyTypeObject* pytype, PyGetSetDef* 
       // find a getter in superclass
       if (pytype->tp_base != nullptr)
       {
-        auto key = PyUnicode_FromString(getset->name);
-        if (auto superGetSet = vtkPythonUtil::FindGetSetDescriptor(pytype->tp_base, key))
+        auto* key = PyUnicode_FromString(getset->name);
+        if (auto* superGetSet = vtkPythonUtil::FindGetSetDescriptor(pytype->tp_base, key))
         {
           getset->get = superGetSet->get;
           if (getset->closure)
@@ -205,8 +205,8 @@ void PyVTKClass_AddCombinedGetSetDefinitions(PyTypeObject* pytype, PyGetSetDef* 
       // find a setter in superclass
       if (pytype->tp_base != nullptr)
       {
-        auto key = PyUnicode_FromString(getset->name);
-        if (auto superGetSet = vtkPythonUtil::FindGetSetDescriptor(pytype->tp_base, key))
+        auto* key = PyUnicode_FromString(getset->name);
+        if (auto* superGetSet = vtkPythonUtil::FindGetSetDescriptor(pytype->tp_base, key))
         {
           getset->set = superGetSet->set;
           if (getset->closure)

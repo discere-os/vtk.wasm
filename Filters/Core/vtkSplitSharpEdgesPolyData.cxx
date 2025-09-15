@@ -368,8 +368,8 @@ int vtkSplitSharpEdgesPolyData::RequestData(vtkInformation* vtkNotUsed(request),
   vtkInformationVector** inputVector, vtkInformationVector* outputVector)
 {
   // get the input and output
-  auto input = vtkPolyData::GetData(inputVector[0]);
-  auto output = vtkPolyData::GetData(outputVector);
+  auto* input = vtkPolyData::GetData(inputVector[0]);
+  auto* output = vtkPolyData::GetData(outputVector);
 
   vtkPoints* inPoints = input->GetPoints();
   vtkPointData* inPD = input->GetPointData();

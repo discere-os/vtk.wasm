@@ -56,8 +56,8 @@ int vtkTubeBender::RequestData(vtkInformation* vtkNotUsed(request),
 
   output->ShallowCopy(input);
 
-  auto iPoints = input->GetPoints();
-  auto iLines = input->GetLines();
+  auto* iPoints = input->GetPoints();
+  auto* iLines = input->GetLines();
 
   if (iPoints == nullptr || iLines == nullptr || iPoints->GetNumberOfPoints() == 0 ||
     iLines->GetNumberOfCells() == 0)

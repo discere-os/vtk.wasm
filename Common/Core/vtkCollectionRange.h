@@ -116,7 +116,7 @@ public:
 
   CollectionIterator operator++(int) noexcept // postfix
   {
-    auto elem = this->Element;
+    auto* elem = this->Element;
     this->Increment();
     return CollectionIterator{ elem };
   }

@@ -64,7 +64,7 @@ void vtkPolyDataNormals::PrintSelf(ostream& os, vtkIndent indent)
 //-----------------------------------------------------------------------------
 vtkSmartPointer<vtkFloatArray> vtkPolyDataNormals::GetCellNormals(vtkPolyData* data)
 {
-  if (auto existingCellNormals = vtkFloatArray::FastDownCast(data->GetCellData()->GetNormals()))
+  if (auto* existingCellNormals = vtkFloatArray::FastDownCast(data->GetCellData()->GetNormals()))
   {
     return existingCellNormals;
   }
@@ -105,7 +105,7 @@ vtkSmartPointer<vtkFloatArray> vtkPolyDataNormals::GetCellNormals(vtkPolyData* d
   vtkSMPTools::For(0, numPolys,
     [&](vtkIdType begin, vtkIdType end)
     {
-      auto tempCellPointIds = tlTempCellPointIds.Local();
+      auto* tempCellPointIds = tlTempCellPointIds.Local();
       vtkIdType npts;
       const vtkIdType* pts = nullptr;
       double n[3];
@@ -137,7 +137,7 @@ vtkSmartPointer<vtkFloatArray> vtkPolyDataNormals::GetCellNormals(vtkPolyData* d
 vtkSmartPointer<vtkFloatArray> vtkPolyDataNormals::GetPointNormals(
   vtkPolyData* data, vtkFloatArray* cellNormals, double flipDirection)
 {
-  if (auto existingPointNormals = vtkFloatArray::FastDownCast(data->GetPointData()->GetNormals()))
+  if (auto* existingPointNormals = vtkFloatArray::FastDownCast(data->GetPointData()->GetNormals()))
   {
     return existingPointNormals;
   }
@@ -215,9 +215,9 @@ int vtkPolyDataNormals::RequestData(vtkInformation* vtkNotUsed(request),
     return 1;
   }
   // If the input has normals, and no orientation or splitting is asked pass the data through
-  auto inputPointNormals = vtkFloatArray::FastDownCast(input->GetPointData()->GetNormals());
+  auto* inputPointNormals = vtkFloatArray::FastDownCast(input->GetPointData()->GetNormals());
   const bool hasPointNormals = this->ComputePointNormals ? inputPointNormals != nullptr : true;
-  auto inputCellNormals = vtkFloatArray::FastDownCast(input->GetCellData()->GetNormals());
+  auto* inputCellNormals = vtkFloatArray::FastDownCast(input->GetCellData()->GetNormals());
   const bool hasCellNormals = this->ComputeCellNormals ? inputCellNormals != nullptr : true;
   if (hasPointNormals && hasCellNormals && (!this->Splitting || !this->ComputePointNormals) &&
     !this->Consistency && !this->AutoOrientNormals)
@@ -264,7 +264,7 @@ int vtkPolyDataNormals::RequestData(vtkInformation* vtkNotUsed(request),
     splitSharpEdgesPolyData->SetInputConnection(fixPolyDataPipeline);
     fixPolyDataPipeline = splitSharpEdgesPolyData->GetOutputPort();
   }
-  auto fixPolyData = fixPolyDataPipeline->GetProducer();
+  auto* fixPolyData = fixPolyDataPipeline->GetProducer();
   fixPolyData->Update();
   output->ShallowCopy(fixPolyData->GetOutputDataObject(0));
 

@@ -61,7 +61,7 @@ public:
 
     auto& weights = this->TLWeigths.Local();
     weights.resize(this->MaxCellSize);
-    auto cell = this->TLCell.Local();
+    auto* cell = this->TLCell.Local();
     for (vtkIdType cellId = begin; cellId < end; ++cellId)
     {
       this->DataSet->GetCell(cellId, cell);

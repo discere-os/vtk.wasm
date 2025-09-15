@@ -405,7 +405,7 @@ int vtkWrapSerDes_WritePropertySerializer(FILE* fp, const ClassInfo* classInfo,
   else if (!isRHSGetter && isVTKObject)
   {
     fprintf(fp, "  {\n");
-    fprintf(fp, "    auto value = object->%s(%s);\n", getterName, getterIdxStr);
+    fprintf(fp, "    auto* value = object->%s(%s);\n", getterName, getterIdxStr);
     // serialize null values to preserve index
     if (!isIndexed)
     {
@@ -429,7 +429,7 @@ int vtkWrapSerDes_WritePropertySerializer(FILE* fp, const ClassInfo* classInfo,
     }
     else if (isArray)
     {
-      fprintf(fp, "  if(auto ptr = object->%s(%s))\n", getterName, getterIdxStr);
+      fprintf(fp, "  if(auto* ptr = object->%s(%s))\n", getterName, getterIdxStr);
       fprintf(fp, "  {\n");
       fprintf(fp, "    auto& dst = state[\"%s\"]%s = json::array();\n", keyName, stateIdxStr);
       fprintf(
@@ -439,8 +439,8 @@ int vtkWrapSerDes_WritePropertySerializer(FILE* fp, const ClassInfo* classInfo,
     }
     else if (isCharPointer)
     {
-      fprintf(fp, "  if (auto ptr = object->%s(%s)) { state[\"%s\"]%s = ptr; }\n", getterName,
-        getterIdxStr, keyName, stateIdxStr);
+      fprintf(fp, "  if (const char* ptr = object->%s(%s)) { state[\"%s\"]%s = ptr; }\n",
+        getterName, getterIdxStr, keyName, stateIdxStr);
       isWritten = 1;
     }
   }

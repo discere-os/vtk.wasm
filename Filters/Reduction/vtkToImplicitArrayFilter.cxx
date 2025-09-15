@@ -166,8 +166,8 @@ vtkDataArraySelection* vtkToImplicitArrayFilter::GetRowDataArraySelection()
 int vtkToImplicitArrayFilter::RequestData(vtkInformation* vtkNotUsed(info),
   vtkInformationVector** inputInfo, vtkInformationVector* outputInfo)
 {
-  auto input = vtkDataObject::GetData(inputInfo[0], 0);
-  auto output = vtkDataObject::GetData(outputInfo, 0);
+  auto* input = vtkDataObject::GetData(inputInfo[0], 0);
+  auto* output = vtkDataObject::GetData(outputInfo, 0);
   output->ShallowCopy(input);
 
   if (!this->Internals->Strategy)
@@ -185,15 +185,15 @@ int vtkToImplicitArrayFilter::RequestData(vtkInformation* vtkNotUsed(info),
       break;
     }
 
-    auto outFD = output->GetAttributesAsFieldData(association);
-    auto outAttr = vtkDataSetAttributes::SafeDownCast(outFD);
+    auto* outFD = output->GetAttributesAsFieldData(association);
+    auto* outAttr = vtkDataSetAttributes::SafeDownCast(outFD);
 
     if (!outAttr)
     {
       continue;
     }
 
-    auto select = this->GetArraySelection(association);
+    auto* select = this->GetArraySelection(association);
     if (!select)
     {
       vtkWarningMacro(

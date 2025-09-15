@@ -1343,7 +1343,7 @@ int vtk3DLinearGridPlaneCutter::RequestData(
       {
         break;
       }
-      auto ds = inIter->GetCurrentDataObject();
+      auto* ds = inIter->GetCurrentDataObject();
       if ((grid = vtkUnstructuredGrid::SafeDownCast(ds)))
       {
         polydata = vtkPolyData::New();
@@ -1377,8 +1377,8 @@ int vtk3DLinearGridPlaneCutter::GetOutputPointsPrecision() const
 //------------------------------------------------------------------------------
 bool vtk3DLinearGridPlaneCutter::CanFullyProcessDataObject(vtkDataObject* object)
 {
-  auto ug = vtkUnstructuredGrid::SafeDownCast(object);
-  auto cd = vtkCompositeDataSet::SafeDownCast(object);
+  auto* ug = vtkUnstructuredGrid::SafeDownCast(object);
+  auto* cd = vtkCompositeDataSet::SafeDownCast(object);
 
   if (ug)
   {
@@ -1408,7 +1408,7 @@ bool vtk3DLinearGridPlaneCutter::CanFullyProcessDataObject(vtkDataObject* object
     iter->SkipEmptyNodesOn();
     for (iter->InitTraversal(); !iter->IsDoneWithTraversal(); iter->GoToNextItem())
     {
-      auto leafDS = iter->GetCurrentDataObject();
+      auto* leafDS = iter->GetCurrentDataObject();
       if (!CanFullyProcessDataObject(leafDS))
       {
         supported = false;

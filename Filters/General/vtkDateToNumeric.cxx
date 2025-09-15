@@ -67,8 +67,8 @@ int vtkDateToNumeric::FillInputPortInformation(int, vtkInformation* info)
 int vtkDateToNumeric::RequestData(
   vtkInformation*, vtkInformationVector** inputVector, vtkInformationVector* outputVector)
 {
-  auto input = vtkDataObject::GetData(inputVector[0], 0);
-  auto output = vtkDataObject::GetData(outputVector, 0);
+  auto* input = vtkDataObject::GetData(inputVector[0], 0);
+  auto* output = vtkDataObject::GetData(outputVector, 0);
   output->ShallowCopy(input);
 
   std::vector<std::string> formats;
@@ -92,15 +92,15 @@ int vtkDateToNumeric::RequestData(
       continue;
     }
 
-    auto inFD = input->GetAttributesAsFieldData(association);
-    auto outFD = output->GetAttributesAsFieldData(association);
+    auto* inFD = input->GetAttributesAsFieldData(association);
+    auto* outFD = output->GetAttributesAsFieldData(association);
     if (!inFD || !outFD)
     {
       continue;
     }
 
-    auto inDSA = vtkDataSetAttributes::SafeDownCast(inFD);
-    auto outDSA = vtkDataSetAttributes::SafeDownCast(outFD);
+    auto* inDSA = vtkDataSetAttributes::SafeDownCast(inFD);
+    auto* outDSA = vtkDataSetAttributes::SafeDownCast(outFD);
 
     for (int idx = 0, max = inFD->GetNumberOfArrays(); idx < max; ++idx)
     {

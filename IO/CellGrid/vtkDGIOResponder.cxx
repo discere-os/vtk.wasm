@@ -206,7 +206,7 @@ bool vtkDGIOResponder::Query(
     auto ait = jAttributeList.begin();
     for (const auto& cellAttId : grid->GetCellAttributeIds())
     {
-      auto attribute = grid->GetCellAttributeById(cellAttId);
+      auto* attribute = grid->GetCellAttributeById(cellAttId);
       if (!attribute)
       {
         continue;

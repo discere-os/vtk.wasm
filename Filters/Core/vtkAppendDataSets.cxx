@@ -117,7 +117,7 @@ int vtkAppendDataSets::RequestData(vtkInformation* vtkNotUsed(request),
 
     for (int cc = 0; cc < inputVector[0]->GetNumberOfInformationObjects(); cc++)
     {
-      auto input = vtkDataSet::GetData(inputVector[0], cc);
+      auto* input = vtkDataSet::GetData(inputVector[0], cc);
       appender->AddInputData(input);
     }
     if (appender->GetNumberOfInputConnections(0) > 0)
@@ -133,7 +133,7 @@ int vtkAppendDataSets::RequestData(vtkInformation* vtkNotUsed(request),
     appender->SetOutputPointsPrecision(this->GetOutputPointsPrecision());
     for (int cc = 0; cc < inputVector[0]->GetNumberOfInformationObjects(); cc++)
     {
-      auto input = vtkPolyData::GetData(inputVector[0], cc);
+      auto* input = vtkPolyData::GetData(inputVector[0], cc);
       if (input)
       {
         appender->AddInputData(input);

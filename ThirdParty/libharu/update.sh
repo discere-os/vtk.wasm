@@ -7,8 +7,8 @@ shopt -s dotglob
 readonly name="libharu"
 readonly ownership="Libharu Upstream <kwrobot@kitware.com>"
 readonly subtree="ThirdParty/$name/vtk$name"
-readonly repo="https://gitlab.kitware.com/third-party/libharu.git"
-readonly tag="for/vtk-20250317-2.4.5"
+readonly repo="https://gitlab.kitware.com/dgobbi/libharu.git"
+readonly tag="for/vtk"
 readonly paths="
 .gitattributes
 CMakeLists.txt

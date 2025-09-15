@@ -58,6 +58,10 @@ function(generate_index_html js test_args exit_after_test url output_file)
   if ("${js}" MATCHES "WebGPU")
     set(graphics_backend "WEBGPU")
   endif ()
+  if ("${js}" MATCHES "WebXR")
+    file(READ "${CMAKE_CURRENT_LIST_DIR}/IWER/iwer.js" webxr_js)
+    set(webxr_import "<script>${webxr_js}</script>")
+  endif ()
   configure_file("${TESTING_WASM_HTML_TEMPLATE}" "${output_file}" @ONLY)
 endfunction()
 
@@ -106,6 +110,7 @@ if (TESTING_WASM_ENGINE MATCHES "chrome|chromium|Google Chrome")
     "--disable-notifications"
     "--disable-restore-session-state"
     "--new-window"
+    "--headless"
     "--no-default-browser-check"
     "--no-first-run"
     "--enable-logging=stderr"

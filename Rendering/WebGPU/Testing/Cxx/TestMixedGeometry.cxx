@@ -52,11 +52,11 @@ int TestMixedGeometry(int argc, char* argv[])
   {
     if (std::string(argv[i]) == "--point-size")
     {
-      VTK_FROM_CHARS_IF_ERROR_RETURN(argv[++i], pointSize, EXIT_FAILURE);
+      VTK_FROM_CHARS_IF_ERROR_RETURN(argv[++i], pointSize, EXIT_FAILURE)
     }
     if (std::string(argv[i]) == "--line-width")
     {
-      VTK_FROM_CHARS_IF_ERROR_RETURN(argv[++i], lineWidth, EXIT_FAILURE);
+      VTK_FROM_CHARS_IF_ERROR_RETURN(argv[++i], lineWidth, EXIT_FAILURE)
     }
   }
   vtkNew<vtkRenderWindow> renWin;

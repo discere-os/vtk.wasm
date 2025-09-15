@@ -4415,14 +4415,14 @@ inline int vtkVRMLYaccData::yylex ( vtkVRMLImporter* self )
       case 23:
         YY_USER_ACTION
         { BEGIN NODE; expectToken = 0;
-          VTK_FROM_CHARS_IF_ERROR_BREAK(yytext, yylval.sfint);
+          VTK_FROM_CHARS_IF_ERROR_BREAK(yytext, yylval.sfint)
           return SFINT32;
         }
       case 24:
         YY_USER_ACTION
         { if (parsing_mf) {
           int num;
-          VTK_FROM_CHARS_IF_ERROR_BREAK(yytext, num);
+          VTK_FROM_CHARS_IF_ERROR_BREAK(yytext, num)
           yylval.mfint32->InsertNextValue(num);
           }
           else {

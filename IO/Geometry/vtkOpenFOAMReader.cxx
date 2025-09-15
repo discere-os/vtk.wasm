@@ -1686,11 +1686,11 @@ protected:
 
     if (auto inputBufferSize = vtksys::SystemTools::GetEnv("VTK_OPENFOAM_INPUT_BUFFER_SIZE"))
     {
-      VTK_FROM_CHARS_IF_ERROR_BREAK(inputBufferSize, this->InputBufferSize);
+      VTK_FROM_CHARS_IF_ERROR_BREAK(inputBufferSize, this->InputBufferSize)
     }
     if (auto outputBufferSize = vtksys::SystemTools::GetEnv("VTK_OPENFOAM_OUTPUT_BUFFER_SIZE"))
     {
-      VTK_FROM_CHARS_IF_ERROR_BREAK(outputBufferSize, this->OutputBufferSize);
+      VTK_FROM_CHARS_IF_ERROR_BREAK(outputBufferSize, this->OutputBufferSize)
     }
   }
 
@@ -2309,14 +2309,14 @@ public:
           {
             vtkTypeInt64 val;
             auto result = vtk::from_chars(buf, val);
-            VTK_OPENFOAM_FROM_CHARS_RESULT_IF_ERROR_COMMAND(result, buf, val, return false);
+            VTK_OPENFOAM_FROM_CHARS_RESULT_IF_ERROR_COMMAND(result, buf, val, return false)
             token = val;
           }
           else
           {
             vtkTypeInt32 val;
             auto result = vtk::from_chars(buf, val);
-            VTK_OPENFOAM_FROM_CHARS_RESULT_IF_ERROR_COMMAND(result, buf, val, return false);
+            VTK_OPENFOAM_FROM_CHARS_RESULT_IF_ERROR_COMMAND(result, buf, val, return false)
             token = val;
           }
           this->PutBack(c);
@@ -2359,7 +2359,7 @@ public:
           buf[charI] = '\0';
           double val;
           auto result = vtk::from_chars(buf, val);
-          VTK_OPENFOAM_FROM_CHARS_RESULT_IF_ERROR_COMMAND(result, buf, val, return false);
+          VTK_OPENFOAM_FROM_CHARS_RESULT_IF_ERROR_COMMAND(result, buf, val, return false)
           token = val;
           this->PutBack(c);
         }

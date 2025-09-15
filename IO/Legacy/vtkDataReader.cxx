@@ -2232,7 +2232,7 @@ int vtkDataReader::ReadScalarData(vtkDataSetAttributes* a, vtkIdType numPts)
   // the next string could be an integer number of components or a lookup table
   if (strcmp(this->LowerCase(key), "lookup_table") != 0)
   {
-    VTK_FROM_CHARS_IF_ERROR_RETURN(key, numComp, 0);
+    VTK_FROM_CHARS_IF_ERROR_RETURN(key, numComp, 0)
     if (numComp < 1 || !this->ReadString(key))
     {
       const char* fname = this->CurrentFileName.c_str();

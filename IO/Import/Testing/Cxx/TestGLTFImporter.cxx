@@ -24,11 +24,11 @@ int TestGLTFImporter(int argc, char* argv[])
   }
 
   vtkIdType cameraIndex;
-  VTK_FROM_CHARS_IF_ERROR_RETURN(argv[3], cameraIndex, EXIT_FAILURE);
+  VTK_FROM_CHARS_IF_ERROR_RETURN(argv[3], cameraIndex, EXIT_FAILURE)
 
   vtkNew<vtkGLTFImporter> importer;
   int useStream;
-  VTK_FROM_CHARS_IF_ERROR_RETURN(argv[2], useStream, EXIT_FAILURE);
+  VTK_FROM_CHARS_IF_ERROR_RETURN(argv[2], useStream, EXIT_FAILURE)
   if (useStream > 0)
   {
     bool is_binary = false;
@@ -72,7 +72,7 @@ int TestGLTFImporter(int argc, char* argv[])
   }
 
   int numberOfImportedActors;
-  VTK_FROM_CHARS_IF_ERROR_RETURN(argv[4], numberOfImportedActors, EXIT_FAILURE);
+  VTK_FROM_CHARS_IF_ERROR_RETURN(argv[4], numberOfImportedActors, EXIT_FAILURE)
   if (importer->GetImportedActors()->GetNumberOfItems() != numberOfImportedActors)
   {
     std::cerr << "ERROR: Unexpected number of imported actors: "
@@ -80,7 +80,7 @@ int TestGLTFImporter(int argc, char* argv[])
     return EXIT_FAILURE;
   }
   int numberOfImportedLights;
-  VTK_FROM_CHARS_IF_ERROR_RETURN(argv[5], numberOfImportedLights, EXIT_FAILURE);
+  VTK_FROM_CHARS_IF_ERROR_RETURN(argv[5], numberOfImportedLights, EXIT_FAILURE)
   if (importer->GetImportedLights()->GetNumberOfItems() != numberOfImportedLights)
   {
     std::cerr << "ERROR: Unexpected number of imported lights: "
@@ -88,7 +88,7 @@ int TestGLTFImporter(int argc, char* argv[])
     return EXIT_FAILURE;
   }
   int numberOfImportedCameras;
-  VTK_FROM_CHARS_IF_ERROR_RETURN(argv[6], numberOfImportedCameras, EXIT_FAILURE);
+  VTK_FROM_CHARS_IF_ERROR_RETURN(argv[6], numberOfImportedCameras, EXIT_FAILURE)
   if (importer->GetImportedCameras()->GetNumberOfItems() != numberOfImportedCameras)
   {
     std::cerr << "ERROR: Unexpected number of imported cameras: "
@@ -102,7 +102,7 @@ int TestGLTFImporter(int argc, char* argv[])
     return EXIT_FAILURE;
   }
   int numberOfAnimations;
-  VTK_FROM_CHARS_IF_ERROR_RETURN(argv[7], numberOfAnimations, EXIT_FAILURE);
+  VTK_FROM_CHARS_IF_ERROR_RETURN(argv[7], numberOfAnimations, EXIT_FAILURE)
   if (importer->GetNumberOfAnimations() != numberOfAnimations)
   {
     std::cerr << "ERROR: Unexpected number of imported animations: "

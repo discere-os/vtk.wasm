@@ -247,7 +247,7 @@ inline std::istream& operator>>(std::istream& is, Iformat& i)
 {
   std::string s(fixed_get(is, i.width));
   VTK_FROM_CHARS_IF_ERROR_COMMAND(
-    s, i.value, throw ScanError("Cannot convert \"" + s + " before: ", is.tellg()));
+    s, i.value, throw ScanError("Cannot convert \"" + s + " before: ", is.tellg()))
   return is;
 }
 

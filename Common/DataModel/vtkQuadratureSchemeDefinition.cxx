@@ -436,7 +436,7 @@ int vtkQuadratureSchemeDefinition::RestoreState(vtkXMLDataElement* root)
     return 0;
   }
   value = e->GetAttribute("value");
-  VTK_FROM_CHARS_IF_ERROR_RETURN(value, this->CellType, 0);
+  VTK_FROM_CHARS_IF_ERROR_RETURN(value, this->CellType, 0)
   //
   e = root->FindNestedElementWithName("NumberOfNodes");
   if (e == nullptr)
@@ -446,7 +446,7 @@ int vtkQuadratureSchemeDefinition::RestoreState(vtkXMLDataElement* root)
     return 0;
   }
   value = e->GetAttribute("value");
-  VTK_FROM_CHARS_IF_ERROR_RETURN(value, this->NumberOfNodes, 0);
+  VTK_FROM_CHARS_IF_ERROR_RETURN(value, this->NumberOfNodes, 0)
   //
   e = root->FindNestedElementWithName("NumberOfQuadraturePoints");
   if (e == nullptr)
@@ -456,7 +456,7 @@ int vtkQuadratureSchemeDefinition::RestoreState(vtkXMLDataElement* root)
     return 0;
   }
   value = e->GetAttribute("value");
-  VTK_FROM_CHARS_IF_ERROR_RETURN(value, this->NumberOfQuadraturePoints, 0);
+  VTK_FROM_CHARS_IF_ERROR_RETURN(value, this->NumberOfQuadraturePoints, 0)
   // Extract the weights.
   if (this->SecureResources())
   {

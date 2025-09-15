@@ -79,7 +79,7 @@ void vtkImageWriter::SetFilePattern(const char* formatArg)
     format = vtk::printf_to_std_format(format);
   }
   const char* formatStr = format.c_str();
-  vtkSetStringBodyMacro(FilePattern, formatStr);
+  vtkSetStringBodyMacro(FilePattern, formatStr)
 }
 
 //------------------------------------------------------------------------------

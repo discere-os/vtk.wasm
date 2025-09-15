@@ -352,7 +352,7 @@ vtkIdType vtkNewickTreeReader::BuildTree(char* buffer, vtkMutableDirectedGraph* 
       // Weight
       colon++;
       double weight;
-      VTK_FROM_CHARS_IF_ERROR_BREAK(colon, weight);
+      VTK_FROM_CHARS_IF_ERROR_BREAK(colon, weight)
       weights->SetValue(g->GetEdgeId(parent, node), weight);
     }
   }
@@ -452,7 +452,7 @@ vtkIdType vtkNewickTreeReader::BuildTree(char* buffer, vtkMutableDirectedGraph* 
       temp = *current;
       *current = '\0';
       double weight;
-      VTK_FROM_CHARS_IF_ERROR_BREAK(start, weight);
+      VTK_FROM_CHARS_IF_ERROR_BREAK(start, weight)
       weights->SetValue(g->GetEdgeId(parent, node), weight);
       names->SetValue(node, "");
       *current = temp;
@@ -482,7 +482,7 @@ vtkIdType vtkNewickTreeReader::BuildTree(char* buffer, vtkMutableDirectedGraph* 
         temp = *current;
         *current = '\0';
         double weight;
-        VTK_FROM_CHARS_IF_ERROR_BREAK(start, weight);
+        VTK_FROM_CHARS_IF_ERROR_BREAK(start, weight)
         weights->SetValue(g->GetEdgeId(parent, node), weight);
         *current = temp;
       }

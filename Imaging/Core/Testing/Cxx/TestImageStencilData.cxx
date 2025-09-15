@@ -165,7 +165,7 @@ int TestImageStencilData(int argc, char* argv[])
   }
 
   long addStencils;
-  VTK_FROM_CHARS_IF_ERROR_RETURN(argv[1], addStencils, EXIT_FAILURE);
+  VTK_FROM_CHARS_IF_ERROR_RETURN(argv[1], addStencils, EXIT_FAILURE)
   if (addStencils == 1L)
   {
     // Test Add stencils

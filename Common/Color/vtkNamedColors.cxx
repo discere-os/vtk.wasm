@@ -646,21 +646,21 @@ public:
       idx = s.find(',', start);
       t = s.substr(start, idx - start); // Red
       unsigned char r, g, b, a;
-      VTK_FROM_CHARS_IF_ERROR_BREAK(t, r);
+      VTK_FROM_CHARS_IF_ERROR_BREAK(t, r)
       color.push_back(r);
       start = idx + 1;
       idx = s.find(',', start);
       t = s.substr(start, idx - start); // Green
-      VTK_FROM_CHARS_IF_ERROR_BREAK(t, g);
+      VTK_FROM_CHARS_IF_ERROR_BREAK(t, g)
       color.push_back(g);
       start = idx + 1;
       idx = s.find(',', start);
       t = s.substr(start, idx - start); // Blue
-      VTK_FROM_CHARS_IF_ERROR_BREAK(t, b);
+      VTK_FROM_CHARS_IF_ERROR_BREAK(t, b)
       color.push_back(b);
       start = idx + 1;
       t = s.substr(start, s.size() - start); // Alpha
-      VTK_FROM_CHARS_IF_ERROR_BREAK(t, a);
+      VTK_FROM_CHARS_IF_ERROR_BREAK(t, a)
       color.push_back(a);
       this->colorMap[name] = vtkColor4ub(color[0], color[1], color[2], color[3]);
     }

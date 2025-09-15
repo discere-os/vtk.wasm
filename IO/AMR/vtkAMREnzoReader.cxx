@@ -150,7 +150,7 @@ void vtkAMREnzoReader::ParseCFactor(const std::string& labelString, int& idx, do
   }
 
   idx = this->GetIndexFromArrayName(strings[0]);
-  VTK_FROM_CHARS_IF_ERROR_BREAK(strings[strings.size() - 1], factor);
+  VTK_FROM_CHARS_IF_ERROR_BREAK(strings[strings.size() - 1], factor)
 }
 
 //------------------------------------------------------------------------------

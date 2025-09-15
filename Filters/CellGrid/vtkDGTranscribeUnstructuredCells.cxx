@@ -286,7 +286,7 @@ vtkStringToken uniquifyAttributeName(vtkStringToken nameIn, vtkCellGrid* grid)
     if (markPos != std::string::npos)
     {
       int idx;
-      VTK_FROM_CHARS_IF_ERROR_BREAK(std::string_view(badName).substr(markPos + 2), idx);
+      VTK_FROM_CHARS_IF_ERROR_BREAK(std::string_view(badName).substr(markPos + 2), idx)
       nameGen << badName.substr(0, markPos) << "@@" << (idx + 1);
     }
     else
@@ -312,7 +312,7 @@ void uniquifyArrayName(vtkAbstractArray* valueArray, vtkDataSetAttributes* dsa)
     if (markPos != std::string::npos)
     {
       int idx;
-      VTK_FROM_CHARS_IF_ERROR_BREAK(std::string_view(badName).substr(markPos + 2), idx);
+      VTK_FROM_CHARS_IF_ERROR_BREAK(std::string_view(badName).substr(markPos + 2), idx)
       nameGen << badName.substr(0, markPos) << "@@" << (idx + 1);
     }
     else

@@ -310,7 +310,7 @@ void vtkPolarAxesActor::SetPolarLabelFormat(const char* formatArg)
     format = vtk::printf_to_std_format(format);
   }
   const char* formatStr = format.c_str();
-  vtkSetStringBodyMacro(PolarLabelFormat, formatStr);
+  vtkSetStringBodyMacro(PolarLabelFormat, formatStr)
 }
 
 //------------------------------------------------------------------------------
@@ -325,7 +325,7 @@ void vtkPolarAxesActor::SetRadialAngleFormat(const char* formatArg)
     format = vtk::printf_to_std_format(format);
   }
   const char* formatStr = format.c_str();
-  vtkSetStringBodyMacro(RadialAngleFormat, formatStr);
+  vtkSetStringBodyMacro(RadialAngleFormat, formatStr)
 }
 
 //------------------------------------------------------------------------------

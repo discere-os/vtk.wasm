@@ -230,16 +230,16 @@ vtkTypeUInt64 vtkTimePointUtility::ISO8601ToTimePoint(const char* cstr, bool* ok
     if (formatValid)
     {
       int year, month, day, hour, minute, second;
-      VTK_FROM_CHARS_IF_ERROR_BREAK(str.substr(0, 4), year);
-      VTK_FROM_CHARS_IF_ERROR_BREAK(str.substr(5, 2), month);
-      VTK_FROM_CHARS_IF_ERROR_BREAK(str.substr(8, 2), day);
-      VTK_FROM_CHARS_IF_ERROR_BREAK(str.substr(11, 2), hour);
-      VTK_FROM_CHARS_IF_ERROR_BREAK(str.substr(14, 2), minute);
-      VTK_FROM_CHARS_IF_ERROR_BREAK(str.substr(17, 2), second);
+      VTK_FROM_CHARS_IF_ERROR_BREAK(str.substr(0, 4), year)
+      VTK_FROM_CHARS_IF_ERROR_BREAK(str.substr(5, 2), month)
+      VTK_FROM_CHARS_IF_ERROR_BREAK(str.substr(8, 2), day)
+      VTK_FROM_CHARS_IF_ERROR_BREAK(str.substr(11, 2), hour)
+      VTK_FROM_CHARS_IF_ERROR_BREAK(str.substr(14, 2), minute)
+      VTK_FROM_CHARS_IF_ERROR_BREAK(str.substr(17, 2), second)
       int msec = 0;
       if (str.length() == 23)
       {
-        VTK_FROM_CHARS_IF_ERROR_BREAK(str.substr(20, 3), msec);
+        VTK_FROM_CHARS_IF_ERROR_BREAK(str.substr(20, 3), msec)
       }
       value = DateTimeToTimePoint(year, month, day, hour, minute, second, msec);
     }
@@ -267,9 +267,9 @@ vtkTypeUInt64 vtkTimePointUtility::ISO8601ToTimePoint(const char* cstr, bool* ok
     if (formatValid)
     {
       int year, month, day;
-      VTK_FROM_CHARS_IF_ERROR_BREAK(str.substr(0, 4), year);
-      VTK_FROM_CHARS_IF_ERROR_BREAK(str.substr(5, 2), month);
-      VTK_FROM_CHARS_IF_ERROR_BREAK(str.substr(8, 2), day);
+      VTK_FROM_CHARS_IF_ERROR_BREAK(str.substr(0, 4), year)
+      VTK_FROM_CHARS_IF_ERROR_BREAK(str.substr(5, 2), month)
+      VTK_FROM_CHARS_IF_ERROR_BREAK(str.substr(8, 2), day)
       value = DateToTimePoint(year, month, day);
     }
   }
@@ -307,13 +307,13 @@ vtkTypeUInt64 vtkTimePointUtility::ISO8601ToTimePoint(const char* cstr, bool* ok
     if (formatValid)
     {
       int hour, minute, second;
-      VTK_FROM_CHARS_IF_ERROR_BREAK(str.substr(0, 2), hour);
-      VTK_FROM_CHARS_IF_ERROR_BREAK(str.substr(3, 2), minute);
-      VTK_FROM_CHARS_IF_ERROR_BREAK(str.substr(6, 2), second);
+      VTK_FROM_CHARS_IF_ERROR_BREAK(str.substr(0, 2), hour)
+      VTK_FROM_CHARS_IF_ERROR_BREAK(str.substr(3, 2), minute)
+      VTK_FROM_CHARS_IF_ERROR_BREAK(str.substr(6, 2), second)
       int msec = 0;
       if (str.length() == 12)
       {
-        VTK_FROM_CHARS_IF_ERROR_BREAK(str.substr(9, 3), msec);
+        VTK_FROM_CHARS_IF_ERROR_BREAK(str.substr(9, 3), msec)
       }
       value = TimeToTimePoint(hour, minute, second, msec);
     }

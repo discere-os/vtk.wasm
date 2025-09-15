@@ -17,7 +17,7 @@ int ImageAccumulateLarge(int argc, char* argv[])
   }
   // For routine testing (nightly, local) we keep these dimensions small
   // To test bin overflow, change the 32, to 2048
-  VTK_FROM_CHARS_IF_ERROR_RETURN(argv[1], dim, EXIT_FAILURE);
+  VTK_FROM_CHARS_IF_ERROR_RETURN(argv[1], dim, EXIT_FAILURE)
 
   // Allocate an image
   vtkSmartPointer<vtkImageData> image = vtkSmartPointer<vtkImageData>::New();

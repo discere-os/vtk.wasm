@@ -619,7 +619,7 @@ void vtkXMLHyperTreeGridReader::ReadTrees_0(vtkXMLDataElement* elem)
         const char* eNC = eNested->GetAttribute("NumberOfComponents");
         if (eNC)
         {
-          VTK_FROM_CHARS_IF_ERROR_BREAK(eNC, numberOfComponents);
+          VTK_FROM_CHARS_IF_ERROR_BREAK(eNC, numberOfComponents)
         }
 
         // Create the output CellData array when processing first tree
@@ -817,7 +817,7 @@ void vtkXMLHyperTreeGridReader::ReadTrees_1(vtkXMLDataElement* elem)
         const char* eNC = eNested->GetAttribute("NumberOfComponents");
         if (eNC)
         {
-          VTK_FROM_CHARS_IF_ERROR_BREAK(eNC, numberOfComponents);
+          VTK_FROM_CHARS_IF_ERROR_BREAK(eNC, numberOfComponents)
         }
 
         // Create the output CellData array when processing first tree
@@ -963,7 +963,7 @@ void vtkXMLHyperTreeGridReader::ReadTrees_2(vtkXMLDataElement* element)
       const char* eNC = arrayElements.back()->GetAttribute("NumberOfComponents");
       if (eNC)
       {
-        VTK_FROM_CHARS_IF_ERROR_BREAK(eNC, numberOfComponents);
+        VTK_FROM_CHARS_IF_ERROR_BREAK(eNC, numberOfComponents)
       }
 
       arrays.emplace_back(

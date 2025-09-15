@@ -200,7 +200,7 @@ void vtkLineRepresentation::SetDistanceAnnotationFormat(const char* formatArg)
     format = vtk::printf_to_std_format(format);
   }
   const char* formatStr = format.c_str();
-  vtkSetStringBodyMacro(DistanceAnnotationFormat, formatStr);
+  vtkSetStringBodyMacro(DistanceAnnotationFormat, formatStr)
 }
 
 //------------------------------------------------------------------------------

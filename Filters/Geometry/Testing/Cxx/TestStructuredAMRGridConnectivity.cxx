@@ -570,8 +570,8 @@ int TestStructuredAMRGridConnectivity_internal(int argc, char* argv[])
 int TestSimpleAMRGridConnectivity(int vtkNotUsed(argc), char* argv[])
 {
   int rc = 0, dim, ratio;
-  VTK_FROM_CHARS_IF_ERROR_RETURN(argv[1], dim, EXIT_FAILURE);
-  VTK_FROM_CHARS_IF_ERROR_RETURN(argv[2], ratio, EXIT_FAILURE);
+  VTK_FROM_CHARS_IF_ERROR_RETURN(argv[1], dim, EXIT_FAILURE)
+  VTK_FROM_CHARS_IF_ERROR_RETURN(argv[2], ratio, EXIT_FAILURE)
 
   switch (dim)
   {

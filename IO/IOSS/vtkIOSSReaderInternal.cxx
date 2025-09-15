@@ -178,8 +178,8 @@ bool vtkIOSSReaderInternal::UpdateDatabaseNames(vtkIOSSReader* self)
     {
       auto dbasename = regEx.match(1);
       int processor_count, my_processor;
-      VTK_FROM_CHARS_IF_ERROR_RETURN(regEx.match(2), processor_count, false);
-      VTK_FROM_CHARS_IF_ERROR_RETURN(regEx.match(3), my_processor, false);
+      VTK_FROM_CHARS_IF_ERROR_RETURN(regEx.match(2), processor_count, false)
+      VTK_FROM_CHARS_IF_ERROR_RETURN(regEx.match(3), my_processor, false)
 
       auto& info = databases[dbasename];
       if (info.ProcessCount == 0 || info.ProcessCount == processor_count)

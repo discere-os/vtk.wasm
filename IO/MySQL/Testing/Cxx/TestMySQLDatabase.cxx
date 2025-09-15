@@ -296,7 +296,7 @@ int TestMySQLDatabase(int, char** const)
     while (query->NextRow())
     {
       int cnmHandle;
-      VTK_FROM_CHARS_IF_ERROR_RETURN(query->DataValue(3).ToString(), cnmHandle, EXIT_FAILURE);
+      VTK_FROM_CHARS_IF_ERROR_RETURN(query->DataValue(3).ToString(), cnmHandle, EXIT_FAILURE)
       if (!cnmHandle)
       {
         ++idxHandle;

@@ -101,7 +101,7 @@ void addCachedRange(vtkCellGridRangeQuery::CacheMap& rangeCache, vtkCellAttribut
     }
     else
     {
-      VTK_FROM_CHARS_IF_ERROR_RETURN(entry.key(), comp, );
+      VTK_FROM_CHARS_IF_ERROR_RETURN(entry.key(), comp, )
       if (comp < 2 || comp > attribute->GetNumberOfComponents() + 2)
       {
         vtkWarningWithObjectMacro(attribute,

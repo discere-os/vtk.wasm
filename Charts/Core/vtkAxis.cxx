@@ -1383,7 +1383,7 @@ vtkStdString vtkAxis::GenerateSimpleLabel(double val)
     {
       vtkStdString tmp(result);
       double numF;
-      VTK_FROM_CHARS_IF_ERROR_RETURN(regExp2.match(0), numF, "");
+      VTK_FROM_CHARS_IF_ERROR_RETURN(regExp2.match(0), numF, "")
       long num = std::lround(numF);
       result = vtk::to_string(num);
       vtkStdString::iterator it = tmp.begin();

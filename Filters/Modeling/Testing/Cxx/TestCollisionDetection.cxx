@@ -28,7 +28,7 @@ int TestCollisionDetection(int argc, char* argv[])
   int contactMode = 0;
   if (argc > 1)
   {
-    VTK_FROM_CHARS_IF_ERROR_RETURN(argv[1], contactMode, EXIT_FAILURE);
+    VTK_FROM_CHARS_IF_ERROR_RETURN(argv[1], contactMode, EXIT_FAILURE)
   }
   vtkSmartPointer<vtkSphereSource> sphere0 = vtkSmartPointer<vtkSphereSource>::New();
   sphere0->SetRadius(.29);

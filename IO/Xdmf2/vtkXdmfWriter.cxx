@@ -560,7 +560,7 @@ int vtkXdmfWriter::CreateTopology(vtkDataSet* ds, xdmf2::XdmfGrid* grid, vtkIdTy
       //
       t->SetTopologyTypeFromString(topologyType);
       int dim;
-      VTK_FROM_CHARS_IF_ERROR_BREAK(dimensions, dim);
+      VTK_FROM_CHARS_IF_ERROR_BREAK(dimensions, dim)
       t->SetNumberOfElements(dim);
       t->SetDataXml(xmltext);
       reusing_topology = true;

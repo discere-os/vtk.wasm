@@ -479,7 +479,7 @@ int H5RageAdaptor::ParseH5RageFile(const char* H5RageFileName)
           }
           if (good)
           {
-            VTK_FROM_CHARS_IF_ERROR_RETURN(cycleDigits, numCycleDigits, 0);
+            VTK_FROM_CHARS_IF_ERROR_RETURN(cycleDigits, numCycleDigits, 0)
           }
         }
       }
@@ -613,7 +613,7 @@ int H5RageAdaptor::ParseH5RageFile(const char* H5RageFileName)
     for (siter = cycleSet.begin(); siter != cycleSet.end(); ++siter)
     {
       long cycle;
-      VTK_FROM_CHARS_IF_ERROR_RETURN(*siter, cycle, 0);
+      VTK_FROM_CHARS_IF_ERROR_RETURN(*siter, cycle, 0)
       this->TimeSteps[step] = static_cast<double>(cycle);
       step++;
     }

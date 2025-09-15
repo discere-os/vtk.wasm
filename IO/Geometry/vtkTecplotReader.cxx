@@ -733,7 +733,7 @@ void vtkTecplotReader::GetArraysFromPointPackingZone(
       if (anyCoord[v] || selected[v])
       {
         float theValue;
-        VTK_FROM_CHARS_IF_ERROR_RETURN(this->Internal->GetNextToken(), theValue, );
+        VTK_FROM_CHARS_IF_ERROR_RETURN(this->Internal->GetNextToken(), theValue, )
 
         pointers[zArrayId++][n] = theValue;
 
@@ -843,7 +843,7 @@ void vtkTecplotReader::GetArraysFromBlockPackingZone(
       float* arrayPtr = static_cast<float*>(theArray->GetVoidPointer(0));
       for (int i = 0; i < arraySiz; i++)
       {
-        VTK_FROM_CHARS_IF_ERROR_RETURN(this->Internal->GetNextToken(), arrayPtr[i], );
+        VTK_FROM_CHARS_IF_ERROR_RETURN(this->Internal->GetNextToken(), arrayPtr[i], )
       }
       theArray = nullptr;
 
@@ -1114,7 +1114,7 @@ void vtkTecplotReader::GetPolyhedralGridCells(
 
   std::vector<size_t> nodeCountPerFace;
   size_t count;
-  VTK_FROM_CHARS_IF_ERROR_RETURN(tok, count, );
+  VTK_FROM_CHARS_IF_ERROR_RETURN(tok, count, )
   nodeCountPerFace.push_back(count);
 
   for (vtkIdType i = 1; i < numFaces; ++i)
@@ -1124,7 +1124,7 @@ void vtkTecplotReader::GetPolyhedralGridCells(
     {
       tok = this->Internal->GetNextToken();
     }
-    VTK_FROM_CHARS_IF_ERROR_RETURN(tok, count, );
+    VTK_FROM_CHARS_IF_ERROR_RETURN(tok, count, )
     nodeCountPerFace.push_back(count);
   }
 
@@ -1143,7 +1143,7 @@ void vtkTecplotReader::GetPolyhedralGridCells(
         tok = this->Internal->GetNextToken();
       }
       vtkIdType aVertexIndex;
-      VTK_FROM_CHARS_IF_ERROR_RETURN(tok, aVertexIndex, );
+      VTK_FROM_CHARS_IF_ERROR_RETURN(tok, aVertexIndex, )
       face.push_back(aVertexIndex - 1); // convert from FORTRAN to C-indexing
     }
 
@@ -1160,7 +1160,7 @@ void vtkTecplotReader::GetPolyhedralGridCells(
       tok = this->Internal->GetNextToken();
     }
     vtkIdType rightCell;
-    VTK_FROM_CHARS_IF_ERROR_RETURN(tok, rightCell, );
+    VTK_FROM_CHARS_IF_ERROR_RETURN(tok, rightCell, )
     if (rightCell > 0)
     {
       polyhedra[rightCell - 1].push_back(i);
@@ -1175,7 +1175,7 @@ void vtkTecplotReader::GetPolyhedralGridCells(
       tok = this->Internal->GetNextToken();
     }
     vtkIdType leftCell;
-    VTK_FROM_CHARS_IF_ERROR_RETURN(tok, leftCell, );
+    VTK_FROM_CHARS_IF_ERROR_RETURN(tok, leftCell, )
     if (leftCell > 0)
     {
       polyhedra[leftCell - 1].push_back(i);
@@ -1274,8 +1274,8 @@ void vtkTecplotReader::GetPolygonalGridCells(
     }
 
     vtkIdType e1, e2;
-    VTK_FROM_CHARS_IF_ERROR_RETURN(tok1, e1, );
-    VTK_FROM_CHARS_IF_ERROR_RETURN(tok2, e2, );
+    VTK_FROM_CHARS_IF_ERROR_RETURN(tok1, e1, )
+    VTK_FROM_CHARS_IF_ERROR_RETURN(tok2, e2, )
     edges.emplace_back(e1 - 1, e2 - 1); // convert from FORTRAN to C-indexing
   }
 
@@ -1290,7 +1290,7 @@ void vtkTecplotReader::GetPolygonalGridCells(
     }
 
     vtkIdType leftElement;
-    VTK_FROM_CHARS_IF_ERROR_RETURN(tok, leftElement, );
+    VTK_FROM_CHARS_IF_ERROR_RETURN(tok, leftElement, )
     if (leftElement > 0)
     {
       faceEdges[leftElement - 1].push_back(i);
@@ -1306,7 +1306,7 @@ void vtkTecplotReader::GetPolygonalGridCells(
     }
 
     vtkIdType rightElement;
-    VTK_FROM_CHARS_IF_ERROR_RETURN(tok, rightElement, );
+    VTK_FROM_CHARS_IF_ERROR_RETURN(tok, rightElement, )
     if (rightElement > 0)
     {
       faceEdges[rightElement - 1].push_back(i);
@@ -1407,7 +1407,7 @@ void vtkTecplotReader::GetUnstructuredGridCells(
       vtkIdType pointId;
       for (int j = 0; j < numCellPnts; j++)
       {
-        VTK_FROM_CHARS_IF_ERROR_RETURN(this->Internal->GetNextToken(), pointId, );
+        VTK_FROM_CHARS_IF_ERROR_RETURN(this->Internal->GetNextToken(), pointId, )
         *cellInforPtr++ = pointId - 1; // convert from FORTRAN to C-indexing
       }
     }
@@ -1850,23 +1850,23 @@ void vtkTecplotReader::ReadFile(vtkMultiBlockDataSet* multZone)
         }
         else if (tok == "I")
         {
-          VTK_FROM_CHARS_IF_ERROR_RETURN(this->Internal->GetNextToken(), numI, );
+          VTK_FROM_CHARS_IF_ERROR_RETURN(this->Internal->GetNextToken(), numI, )
         }
         else if (tok == "J")
         {
-          VTK_FROM_CHARS_IF_ERROR_RETURN(this->Internal->GetNextToken(), numJ, );
+          VTK_FROM_CHARS_IF_ERROR_RETURN(this->Internal->GetNextToken(), numJ, )
         }
         else if (tok == "K")
         {
-          VTK_FROM_CHARS_IF_ERROR_RETURN(this->Internal->GetNextToken(), numK, );
+          VTK_FROM_CHARS_IF_ERROR_RETURN(this->Internal->GetNextToken(), numK, )
         }
         else if (tok == "N" || tok == "NODES")
         {
-          VTK_FROM_CHARS_IF_ERROR_RETURN(this->Internal->GetNextToken(), numNodes, );
+          VTK_FROM_CHARS_IF_ERROR_RETURN(this->Internal->GetNextToken(), numNodes, )
         }
         else if (tok == "E" || tok == "ELEMENTS")
         {
-          VTK_FROM_CHARS_IF_ERROR_RETURN(this->Internal->GetNextToken(), numElements, );
+          VTK_FROM_CHARS_IF_ERROR_RETURN(this->Internal->GetNextToken(), numElements, )
         }
         else if (tok == "ET")
         {
@@ -1929,9 +1929,9 @@ void vtkTecplotReader::ReadFile(vtkMultiBlockDataSet* multZone)
                 vtksys::SystemTools::Split(var_format_type, var_range, '-');
 
                 int cell_start, cell_end;
-                VTK_FROM_CHARS_IF_ERROR_RETURN(var_range[0], cell_start, );
+                VTK_FROM_CHARS_IF_ERROR_RETURN(var_range[0], cell_start, )
                 --cell_start; // convert from FORTRAN to C-indexing
-                VTK_FROM_CHARS_IF_ERROR_RETURN(var_range[1], cell_end, );
+                VTK_FROM_CHARS_IF_ERROR_RETURN(var_range[1], cell_end, )
                 for (int i = cell_start; i != cell_end; ++i)
                 {
                   this->CellBased[i] = 1;
@@ -1940,7 +1940,7 @@ void vtkTecplotReader::ReadFile(vtkMultiBlockDataSet* multZone)
               else
               {
                 int index;
-                VTK_FROM_CHARS_IF_ERROR_RETURN(var_format_type, index, );
+                VTK_FROM_CHARS_IF_ERROR_RETURN(var_format_type, index, )
                 --index; // convert from FORTRAN to C-indexing
                 this->CellBased[index] = 1;
               }
@@ -2000,7 +2000,7 @@ void vtkTecplotReader::ReadFile(vtkMultiBlockDataSet* multZone)
         }
         else if (tok == "FACES")
         {
-          VTK_FROM_CHARS_IF_ERROR_RETURN(this->Internal->GetNextToken(), numFaces, );
+          VTK_FROM_CHARS_IF_ERROR_RETURN(this->Internal->GetNextToken(), numFaces, )
         }
         else if (tok == "TOTALNUMFACENODES")
         {

@@ -1427,7 +1427,7 @@ int vtkExodusIIWriter::CreateSetsMetadata(vtkModelMetadata* em)
         if (id_str != nullptr)
         {
           id_str += 3;
-          VTK_FROM_CHARS_IF_ERROR_BREAK(id_str, node_id);
+          VTK_FROM_CHARS_IF_ERROR_BREAK(id_str, node_id)
         }
         nodeSetIds->InsertNextTuple1(node_id);
 
@@ -1473,7 +1473,7 @@ int vtkExodusIIWriter::CreateSetsMetadata(vtkModelMetadata* em)
         if (id_str != nullptr)
         {
           id_str += 3;
-          VTK_FROM_CHARS_IF_ERROR_BREAK(id_str, side_id);
+          VTK_FROM_CHARS_IF_ERROR_BREAK(id_str, side_id)
         }
         sideSetIds->InsertNextTuple1(side_id);
         if (sideSetNames->GetNumberOfValues() <= side_id)

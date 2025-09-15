@@ -193,15 +193,15 @@ void vtkCMLParser::NewAtom(const char** attr)
     // Get position
     else if (strcmp(cur, "x3") == 0)
     {
-      VTK_FROM_CHARS_IF_ERROR_BREAK(attr[++attrInd], pos[0]);
+      VTK_FROM_CHARS_IF_ERROR_BREAK(attr[++attrInd], pos[0])
     }
     else if (strcmp(cur, "y3") == 0)
     {
-      VTK_FROM_CHARS_IF_ERROR_BREAK(attr[++attrInd], pos[1]);
+      VTK_FROM_CHARS_IF_ERROR_BREAK(attr[++attrInd], pos[1])
     }
     else if (strcmp(cur, "z3") == 0)
     {
-      VTK_FROM_CHARS_IF_ERROR_BREAK(attr[++attrInd], pos[2]);
+      VTK_FROM_CHARS_IF_ERROR_BREAK(attr[++attrInd], pos[2])
     }
     // string id / names
     else if (strcmp(cur, "id") == 0)
@@ -302,7 +302,7 @@ void vtkCMLParser::NewBond(const char** attr)
     // Get bond order
     else if (strcmp(cur, "order") == 0)
     {
-      VTK_FROM_CHARS_IF_ERROR_BREAK(attr[++attrInd], order);
+      VTK_FROM_CHARS_IF_ERROR_BREAK(attr[++attrInd], order)
     }
 
     else

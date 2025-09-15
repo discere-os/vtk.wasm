@@ -430,13 +430,13 @@ int vtkNrrdReader::ReadHeader(vtkCharArray* headerBuffer)
           // dimension the files are split up.
           const std::string& format = filepatterninfo[0];
           int min, max, step;
-          VTK_FROM_CHARS_IF_ERROR_RETURN(filepatterninfo[1], min, 0);
-          VTK_FROM_CHARS_IF_ERROR_RETURN(filepatterninfo[2], max, 0);
-          VTK_FROM_CHARS_IF_ERROR_RETURN(filepatterninfo[3], step, 0);
+          VTK_FROM_CHARS_IF_ERROR_RETURN(filepatterninfo[1], min, 0)
+          VTK_FROM_CHARS_IF_ERROR_RETURN(filepatterninfo[2], max, 0)
+          VTK_FROM_CHARS_IF_ERROR_RETURN(filepatterninfo[3], step, 0)
           subDimension = numDimensions;
           if (filepatterninfo.size() > 4)
           {
-            VTK_FROM_CHARS_IF_ERROR_RETURN(filepatterninfo[4], subDimension, 0);
+            VTK_FROM_CHARS_IF_ERROR_RETURN(filepatterninfo[4], subDimension, 0)
           }
           for (int i = min; i <= max; i += step)
           {

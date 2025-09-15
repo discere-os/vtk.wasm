@@ -22,7 +22,7 @@ int TestPointRendering(int argc, char* argv[])
   {
     if (std::string(argv[i]) == "--point-size")
     {
-      VTK_FROM_CHARS_IF_ERROR_RETURN(argv[++i], pointSize, EXIT_FAILURE);
+      VTK_FROM_CHARS_IF_ERROR_RETURN(argv[++i], pointSize, EXIT_FAILURE)
     }
     if (std::string(argv[i]) == "--round")
     {

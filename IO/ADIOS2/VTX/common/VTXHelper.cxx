@@ -241,7 +241,7 @@ types::DataSet XMLInitDataSet(
     if (xmlNumberOfComponents)
     {
       size_t components;
-      VTK_FROM_CHARS_IF_ERROR_BREAK(xmlNumberOfComponents.value(), components);
+      VTK_FROM_CHARS_IF_ERROR_BREAK(xmlNumberOfComponents.value(), components)
       if (dataArray.VectorVariables.size() != components)
       {
         throw std::runtime_error("ERROR: NumberOfComponents " + vtk::to_string(components) +

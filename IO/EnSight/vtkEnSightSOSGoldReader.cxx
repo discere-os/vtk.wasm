@@ -262,7 +262,7 @@ struct vtkEnSightSOSGoldReader::ReaderImpl
         auto pos = line.find(':');
         auto value = line.substr(pos + 1);
         sanitize(value);
-        VTK_FROM_CHARS_IF_ERROR_RETURN(value, numServers, false);
+        VTK_FROM_CHARS_IF_ERROR_RETURN(value, numServers, false)
       }
       else if (foundServersSection && line.find("casefile") != std::string::npos)
       {

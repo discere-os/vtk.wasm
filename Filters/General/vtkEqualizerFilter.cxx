@@ -224,8 +224,8 @@ void vtkEqualizerFilter::SetPoints(const std::string& pointsStr)
     if (pointStr.size() > 1)
     {
       float x, y;
-      VTK_FROM_CHARS_IF_ERROR_BREAK(pointStr.at(0), x);
-      VTK_FROM_CHARS_IF_ERROR_BREAK(pointStr.at(1), y);
+      VTK_FROM_CHARS_IF_ERROR_BREAK(pointStr.at(0), x)
+      VTK_FROM_CHARS_IF_ERROR_BREAK(pointStr.at(1), y)
       this->Internal->Points.emplace_back(x, y);
     }
   }

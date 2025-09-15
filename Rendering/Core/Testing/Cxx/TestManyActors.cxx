@@ -34,13 +34,13 @@ int TestManyActors(int argc, char* argv[])
     if (!strcmp(argv[i], "-N"))
     {
       ++i;
-      VTK_FROM_CHARS_IF_ERROR_RETURN(argv[i], numActors, EXIT_FAILURE);
+      VTK_FROM_CHARS_IF_ERROR_RETURN(argv[i], numActors, EXIT_FAILURE)
       continue;
     }
     if (!strcmp(argv[i], "-R"))
     {
       ++i;
-      VTK_FROM_CHARS_IF_ERROR_RETURN(argv[i], numRenders, EXIT_FAILURE);
+      VTK_FROM_CHARS_IF_ERROR_RETURN(argv[i], numRenders, EXIT_FAILURE)
       continue;
     }
     cerr << argv[0] << " options:" << endl;

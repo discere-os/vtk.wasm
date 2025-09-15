@@ -586,7 +586,7 @@ double vtkMedicalImageProperties::GetSliceThicknessAsDouble()
   if (this->SliceThickness)
   {
     double sliceThickness;
-    VTK_FROM_CHARS_IF_ERROR_RETURN(this->SliceThickness, sliceThickness, 0);
+    VTK_FROM_CHARS_IF_ERROR_RETURN(this->SliceThickness, sliceThickness, 0)
     return sliceThickness;
   }
   return 0;
@@ -598,7 +598,7 @@ double vtkMedicalImageProperties::GetGantryTiltAsDouble()
   if (this->GantryTilt)
   {
     double gantryTilt;
-    VTK_FROM_CHARS_IF_ERROR_RETURN(this->SliceThickness, gantryTilt, 0);
+    VTK_FROM_CHARS_IF_ERROR_RETURN(this->SliceThickness, gantryTilt, 0)
     return gantryTilt;
   }
   return 0;

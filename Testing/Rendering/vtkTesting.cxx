@@ -292,7 +292,7 @@ bool vtkTesting::GetMesaVersion(vtkRenderWindow* renderWindow, int version[3])
     const auto versionNumbers = vtksys::SystemTools::SplitString(versionString, '.');
     for (int i = 0; i < 3; ++i)
     {
-      VTK_FROM_CHARS_IF_ERROR_RETURN(versionNumbers[i], version[i], false);
+      VTK_FROM_CHARS_IF_ERROR_RETURN(versionNumbers[i], version[i], false)
     }
   }
   return true;

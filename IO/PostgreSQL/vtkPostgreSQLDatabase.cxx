@@ -381,7 +381,7 @@ bool vtkPostgreSQLDatabase::ParseURL(const char* URL)
     this->SetPassword(password.empty() ? nullptr : password.c_str());
     this->SetHostName(hostname.empty() ? nullptr : hostname.c_str());
     int port;
-    VTK_FROM_CHARS_IF_ERROR_RETURN(dataport, port, false);
+    VTK_FROM_CHARS_IF_ERROR_RETURN(dataport, port, false)
     this->SetServerPort(port);
     this->SetDatabaseName(database.empty() ? nullptr : database.c_str());
     return true;

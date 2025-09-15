@@ -857,7 +857,7 @@ vtkSmartPointer<vtkOpenGLAvatar> vtkVRCollaborationClient::GetAvatar(std::string
       this->AvatarInitialUpVector[2]);
     size_t colorIndex = this->Avatars.size() - 1;
     // base the color on the server's index of avatars.
-    VTK_FROM_CHARS_IF_ERROR_BREAK(otherID, colorIndex);
+    VTK_FROM_CHARS_IF_ERROR_BREAK(otherID, colorIndex)
     newAvatar->GetProperty()->SetColor(AVATAR_COLORS[(colorIndex) % NUM_COLORS]);
     newAvatar->GetLabelTextProperty()->SetColor(AVATAR_COLORS[(colorIndex) % NUM_COLORS]);
     newAvatar->GetLabelTextProperty()->SetFontSize(16);

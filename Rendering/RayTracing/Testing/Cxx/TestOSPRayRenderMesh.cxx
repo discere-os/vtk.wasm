@@ -220,11 +220,11 @@ int TestOSPRayRenderMesh(int argc, char* argv[])
     }
     if (!strcmp(argv[i], "-type"))
     {
-      VTK_FROM_CHARS_IF_ERROR_RETURN(argv[i + 1], type, EXIT_FAILURE);
+      VTK_FROM_CHARS_IF_ERROR_RETURN(argv[i + 1], type, EXIT_FAILURE)
     }
     if (!strcmp(argv[i], "-rep"))
     {
-      VTK_FROM_CHARS_IF_ERROR_RETURN(argv[i + 1], rep, EXIT_FAILURE);
+      VTK_FROM_CHARS_IF_ERROR_RETURN(argv[i + 1], rep, EXIT_FAILURE)
     }
   }
 

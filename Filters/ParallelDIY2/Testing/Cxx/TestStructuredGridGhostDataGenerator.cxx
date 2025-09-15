@@ -472,8 +472,8 @@ int TestStructuredGridGhostDataGenerator(int argc, char* argv[])
     return 0;
   }
 
-  VTK_FROM_CHARS_IF_ERROR_RETURN(argv[1], NumBlocks, EXIT_FAILURE);
-  VTK_FROM_CHARS_IF_ERROR_RETURN(argv[2], NumGhostLayers, EXIT_FAILURE);
+  VTK_FROM_CHARS_IF_ERROR_RETURN(argv[1], NumBlocks, EXIT_FAILURE)
+  VTK_FROM_CHARS_IF_ERROR_RETURN(argv[2], NumGhostLayers, EXIT_FAILURE)
 
   std::cout << "Running 2-D Test with just geometry...";
   std::cout.flush();

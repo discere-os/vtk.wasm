@@ -86,7 +86,7 @@ int TestScalarBarCombinatorics(int argc, char* argv[])
   {
     if ((cc < argc - 1) && (argv[cc][0] == '-') && (argv[cc][1] == 'E'))
     {
-      VTK_FROM_CHARS_IF_ERROR_RETURN(argv[++cc], threshold, EXIT_FAILURE);
+      VTK_FROM_CHARS_IF_ERROR_RETURN(argv[++cc], threshold, EXIT_FAILURE)
       continue;
     }
     t->AddArgument(argv[cc]);

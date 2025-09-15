@@ -50,14 +50,14 @@ int main(int argc, char* argv[])
 
   // Define all of the variables
   unsigned int startLabel;
-  VTK_FROM_CHARS_IF_ERROR_RETURN(argv[2], startLabel, EXIT_FAILURE);
+  VTK_FROM_CHARS_IF_ERROR_RETURN(argv[2], startLabel, EXIT_FAILURE)
   if (startLabel > VTK_SHORT_MAX)
   {
     std::cout << "ERROR: startLabel is larger than " << VTK_SHORT_MAX << std::endl;
     return EXIT_FAILURE;
   }
   unsigned int endLabel;
-  VTK_FROM_CHARS_IF_ERROR_RETURN(argv[3], endLabel, EXIT_FAILURE);
+  VTK_FROM_CHARS_IF_ERROR_RETURN(argv[3], endLabel, EXIT_FAILURE)
   if (endLabel > VTK_SHORT_MAX)
   {
     std::cout << "ERROR: endLabel is larger than " << VTK_SHORT_MAX << std::endl;

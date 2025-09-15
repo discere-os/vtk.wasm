@@ -97,7 +97,7 @@ static void Deserialize_vtkMultiVolume(
         {
           subObject->Register(object);
           int index = 0;
-          VTK_FROM_CHARS_IF_ERROR_RETURN(item.first, index, );
+          VTK_FROM_CHARS_IF_ERROR_RETURN(item.first, index, )
           map[index] = vtkVolume::SafeDownCast(subObject);
         }
       }

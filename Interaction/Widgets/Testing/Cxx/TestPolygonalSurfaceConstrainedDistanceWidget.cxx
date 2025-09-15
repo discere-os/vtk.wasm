@@ -209,7 +209,7 @@ int TestPolygonalSurfaceConstrainedDistanceWidget(int argc, char* argv[])
   {
     if (strcmp("-DistanceOffset", argv[i]) == 0)
     {
-      VTK_FROM_CHARS_IF_ERROR_RETURN(argv[i + 1], distanceOffset, EXIT_FAILURE);
+      VTK_FROM_CHARS_IF_ERROR_RETURN(argv[i + 1], distanceOffset, EXIT_FAILURE)
       distanceOffsetSpecified = true;
     }
   }

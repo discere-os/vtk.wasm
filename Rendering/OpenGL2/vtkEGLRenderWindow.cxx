@@ -51,7 +51,7 @@ vtkEGLRenderWindow::vtkEGLRenderWindow()
   if (EGLDeviceIndexEnv)
   {
     int index;
-    VTK_FROM_CHARS_IF_ERROR_BREAK(EGLDeviceIndexEnv, index);
+    VTK_FROM_CHARS_IF_ERROR_BREAK(EGLDeviceIndexEnv, index)
     if (index >= 0)
     {
       this->DeviceIndex = index;

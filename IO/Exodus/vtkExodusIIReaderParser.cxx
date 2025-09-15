@@ -139,7 +139,7 @@ void vtkExodusIIReaderParser::StartElement(const char* tagName, const char** att
     int id = -1;
     if (blockString)
     {
-      VTK_FROM_CHARS_IF_ERROR_RETURN(blockString, id, );
+      VTK_FROM_CHARS_IF_ERROR_RETURN(blockString, id, )
     }
 
     if (id >= 0)

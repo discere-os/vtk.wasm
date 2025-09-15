@@ -727,7 +727,7 @@ PlyFile* vtkPLY::ply_read(vtkResourceStream* is, int* nelems, char*** elem_names
         delete plyfile;
         return (nullptr);
       }
-      VTK_FROM_CHARS_IF_ERROR_BREAK(words[2], plyfile->version);
+      VTK_FROM_CHARS_IF_ERROR_BREAK(words[2], plyfile->version)
     }
     else if (equal_strings(words[0], "element"))
       add_element(plyfile, words);
@@ -2550,7 +2550,7 @@ void vtkPLY::add_element(PlyFile* plyfile, const std::vector<char*>& words)
   /* create the new element */
   elem = (PlyElement*)myalloc(sizeof(PlyElement));
   elem->name = strdup(words[1]);
-  VTK_FROM_CHARS_IF_ERROR_RETURN(words[2], elem->num, );
+  VTK_FROM_CHARS_IF_ERROR_RETURN(words[2], elem->num, )
   elem->nprops = 0;
 
   /* make room for new element in the object's list of elements */

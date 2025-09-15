@@ -394,7 +394,7 @@ void vtkPhyloXMLTreeReader::ReadPropertyElement(
       g->GetVertexData()->AddArray(propertyArray);
     }
     double prop;
-    VTK_FROM_CHARS_IF_ERROR_RETURN(propertyValue, prop, );
+    VTK_FROM_CHARS_IF_ERROR_RETURN(propertyValue, prop, )
     g->GetVertexData()
       ->GetAbstractArray(propertyName.c_str())
       ->SetVariantValue(vertex, vtkVariant(prop));
@@ -412,7 +412,7 @@ void vtkPhyloXMLTreeReader::ReadPropertyElement(
       g->GetVertexData()->AddArray(propertyArray);
     }
     int prop;
-    VTK_FROM_CHARS_IF_ERROR_RETURN(propertyValue, prop, );
+    VTK_FROM_CHARS_IF_ERROR_RETURN(propertyValue, prop, )
     g->GetVertexData()
       ->GetAbstractArray(propertyName.c_str())
       ->SetVariantValue(vertex, vtkVariant(prop));
@@ -429,7 +429,7 @@ void vtkPhyloXMLTreeReader::ReadPropertyElement(
       g->GetVertexData()->AddArray(propertyArray);
     }
     long prop;
-    VTK_FROM_CHARS_IF_ERROR_RETURN(propertyValue, prop, );
+    VTK_FROM_CHARS_IF_ERROR_RETURN(propertyValue, prop, )
     g->GetVertexData()
       ->GetAbstractArray(propertyName.c_str())
       ->SetVariantValue(vertex, vtkVariant(prop));
@@ -446,7 +446,7 @@ void vtkPhyloXMLTreeReader::ReadPropertyElement(
       g->GetVertexData()->AddArray(propertyArray);
     }
     short prop;
-    VTK_FROM_CHARS_IF_ERROR_RETURN(propertyValue, prop, );
+    VTK_FROM_CHARS_IF_ERROR_RETURN(propertyValue, prop, )
     g->GetVertexData()
       ->GetAbstractArray(propertyName.c_str())
       ->SetVariantValue(vertex, vtkVariant(prop));
@@ -463,7 +463,7 @@ void vtkPhyloXMLTreeReader::ReadPropertyElement(
       g->GetVertexData()->AddArray(propertyArray);
     }
     char prop;
-    VTK_FROM_CHARS_IF_ERROR_RETURN(propertyValue, prop, );
+    VTK_FROM_CHARS_IF_ERROR_RETURN(propertyValue, prop, )
     g->GetVertexData()
       ->GetAbstractArray(propertyName.c_str())
       ->SetVariantValue(vertex, vtkVariant(prop));
@@ -481,7 +481,7 @@ void vtkPhyloXMLTreeReader::ReadPropertyElement(
       g->GetVertexData()->AddArray(propertyArray);
     }
     unsigned int prop;
-    VTK_FROM_CHARS_IF_ERROR_RETURN(propertyValue, prop, );
+    VTK_FROM_CHARS_IF_ERROR_RETURN(propertyValue, prop, )
     g->GetVertexData()
       ->GetAbstractArray(propertyName.c_str())
       ->SetVariantValue(vertex, vtkVariant(prop));
@@ -497,7 +497,7 @@ void vtkPhyloXMLTreeReader::ReadPropertyElement(
       g->GetVertexData()->AddArray(propertyArray);
     }
     unsigned long prop;
-    VTK_FROM_CHARS_IF_ERROR_RETURN(propertyValue, prop, );
+    VTK_FROM_CHARS_IF_ERROR_RETURN(propertyValue, prop, )
     g->GetVertexData()
       ->GetAbstractArray(propertyName.c_str())
       ->SetVariantValue(vertex, vtkVariant(prop));
@@ -513,7 +513,7 @@ void vtkPhyloXMLTreeReader::ReadPropertyElement(
       g->GetVertexData()->AddArray(propertyArray);
     }
     unsigned short prop;
-    VTK_FROM_CHARS_IF_ERROR_RETURN(propertyValue, prop, );
+    VTK_FROM_CHARS_IF_ERROR_RETURN(propertyValue, prop, )
     g->GetVertexData()
       ->GetAbstractArray(propertyName.c_str())
       ->SetVariantValue(vertex, vtkVariant(prop));
@@ -529,7 +529,7 @@ void vtkPhyloXMLTreeReader::ReadPropertyElement(
       g->GetVertexData()->AddArray(propertyArray);
     }
     unsigned char prop;
-    VTK_FROM_CHARS_IF_ERROR_RETURN(propertyValue, prop, );
+    VTK_FROM_CHARS_IF_ERROR_RETURN(propertyValue, prop, )
     g->GetVertexData()
       ->GetAbstractArray(propertyName.c_str())
       ->SetVariantValue(vertex, vtkVariant(prop));
@@ -567,7 +567,7 @@ void vtkPhyloXMLTreeReader::ReadBranchLengthElement(
 {
   std::string weightStr = this->GetTrimmedString(element->GetCharacterData());
   double weight;
-  VTK_FROM_CHARS_IF_ERROR_RETURN(weightStr, weight, );
+  VTK_FROM_CHARS_IF_ERROR_RETURN(weightStr, weight, )
 
   // This assumes that the vertex only has one incoming edge.
   // We have to use GetInEdge because g does not have a GetParent()
@@ -585,7 +585,7 @@ void vtkPhyloXMLTreeReader::ReadConfidenceElement(
   if (element->GetCharacterData() != nullptr)
   {
     std::string confidenceStr = this->GetTrimmedString(element->GetCharacterData());
-    VTK_FROM_CHARS_IF_ERROR_RETURN(confidenceStr, confidence, );
+    VTK_FROM_CHARS_IF_ERROR_RETURN(confidenceStr, confidence, )
   }
 
   // get the confidence type
@@ -647,7 +647,7 @@ void vtkPhyloXMLTreeReader::ReadColorElement(
     }
     std::string childVal = this->GetTrimmedString(childElement->GetCharacterData());
     unsigned char val;
-    VTK_FROM_CHARS_IF_ERROR_RETURN(childVal, val, );
+    VTK_FROM_CHARS_IF_ERROR_RETURN(childVal, val, )
     if (strcmp(childElement->GetName(), "red") == 0)
     {
       red = val;

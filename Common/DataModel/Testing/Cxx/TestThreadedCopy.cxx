@@ -22,12 +22,12 @@ int TestThreadedCopy(int ac, char* av[])
     if (i < ac - 1 && !strcmp(av[i], "--numThreads"))
     {
       int numThreads;
-      VTK_FROM_CHARS_IF_ERROR_RETURN(av[i + 1], numThreads, EXIT_FAILURE);
+      VTK_FROM_CHARS_IF_ERROR_RETURN(av[i + 1], numThreads, EXIT_FAILURE)
       vtkSMPTools::Initialize(numThreads);
     }
     if (i < ac - 1 && !strcmp(av[i], "--GB"))
     {
-      VTK_FROM_CHARS_IF_ERROR_RETURN(av[i + 1], GB, EXIT_FAILURE);
+      VTK_FROM_CHARS_IF_ERROR_RETURN(av[i + 1], GB, EXIT_FAILURE)
     }
     if (!strcmp(av[i], "--write"))
     {

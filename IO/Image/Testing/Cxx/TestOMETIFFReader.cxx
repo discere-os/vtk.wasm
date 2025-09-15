@@ -32,27 +32,27 @@ int TestOMETIFFReader(int argc, char* argv[])
     {
       if (regex.find(argv[++cc]))
       {
-        VTK_FROM_CHARS_IF_ERROR_RETURN(regex.match(1), size[0], EXIT_FAILURE);
-        VTK_FROM_CHARS_IF_ERROR_RETURN(regex.match(2), size[1], EXIT_FAILURE);
-        VTK_FROM_CHARS_IF_ERROR_RETURN(regex.match(3), size[2], EXIT_FAILURE);
+        VTK_FROM_CHARS_IF_ERROR_RETURN(regex.match(1), size[0], EXIT_FAILURE)
+        VTK_FROM_CHARS_IF_ERROR_RETURN(regex.match(2), size[1], EXIT_FAILURE)
+        VTK_FROM_CHARS_IF_ERROR_RETURN(regex.match(3), size[2], EXIT_FAILURE)
       }
     }
     else if (strcmp(argv[cc], "--physical-size") == 0)
     {
       if (regex.find(argv[++cc]))
       {
-        VTK_FROM_CHARS_IF_ERROR_RETURN(regex.match(1), physicalSize[0], EXIT_FAILURE);
-        VTK_FROM_CHARS_IF_ERROR_RETURN(regex.match(2), physicalSize[1], EXIT_FAILURE);
-        VTK_FROM_CHARS_IF_ERROR_RETURN(regex.match(3), physicalSize[2], EXIT_FAILURE);
+        VTK_FROM_CHARS_IF_ERROR_RETURN(regex.match(1), physicalSize[0], EXIT_FAILURE)
+        VTK_FROM_CHARS_IF_ERROR_RETURN(regex.match(2), physicalSize[1], EXIT_FAILURE)
+        VTK_FROM_CHARS_IF_ERROR_RETURN(regex.match(3), physicalSize[2], EXIT_FAILURE)
       }
     }
     else if (strcmp(argv[cc], "--size_c") == 0)
     {
-      VTK_FROM_CHARS_IF_ERROR_RETURN(argv[++cc], sizeC, EXIT_FAILURE);
+      VTK_FROM_CHARS_IF_ERROR_RETURN(argv[++cc], sizeC, EXIT_FAILURE)
     }
     else if (strcmp(argv[cc], "--size_t") == 0)
     {
-      VTK_FROM_CHARS_IF_ERROR_RETURN(argv[++cc], sizeT, EXIT_FAILURE);
+      VTK_FROM_CHARS_IF_ERROR_RETURN(argv[++cc], sizeT, EXIT_FAILURE)
     }
   }
 

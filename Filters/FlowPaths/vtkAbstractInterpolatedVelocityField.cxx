@@ -326,7 +326,7 @@ bool vtkAbstractInterpolatedVelocityField::FindAndUpdateCell(
                           : vtkAbstractInterpolatedVelocityField::TOLERANCE_SCALE);
   const double tol = std::sqrt(tol2);
 
-  double dist2;
+  double dist2 = 0;
   int inside;
   vtkIdType closestPointFound;
   bool foundInCache = false;
@@ -334,11 +334,11 @@ bool vtkAbstractInterpolatedVelocityField::FindAndUpdateCell(
   if (this->Caching && this->LastCellId != -1)
   {
     // Use cache cell only if point is inside
-    int ret = this->CurrentCell->EvaluatePosition(
+    inside = this->CurrentCell->EvaluatePosition(
       x, this->LastClosestPoint, this->LastSubId, this->LastPCoords, dist2, this->Weights.data());
 
     // check if point is inside the cell
-    if (ret == 1)
+    if (inside == 1 && dist2 <= tol2)
     {
       this->CacheHit++;
       foundInCache = true;
@@ -353,7 +353,7 @@ bool vtkAbstractInterpolatedVelocityField::FindAndUpdateCell(
       {
         // this location strategy uses a vtkStaticCellLocator which is a 3D grid with bins
         // and each bin has the cellIds that are inside this bin (robust but possibly slower)
-        this->LastCellId = strategy->FindCell(x, nullptr, this->CurrentCell, -1, tol2 /*not used*/,
+        this->LastCellId = strategy->FindCell(x, nullptr, this->CurrentCell, -1, tol2,
           this->LastSubId, this->LastPCoords, this->Weights.data());
         // this strategy once it finds a cell where the given point is inside it stops
         // immediately, so this->CurrentCell contains the cell we want
@@ -415,15 +415,13 @@ bool vtkAbstractInterpolatedVelocityField::FindAndUpdateCell(
         // if we are on a surface dataset, we can use the strategy to find the closest point
         closestPointFound = strategy->FindClosestPointWithinRadius(x, tol, this->LastClosestPoint,
           this->CurrentCell, this->LastCellId, this->LastSubId, dist2, inside);
-        // FindClosestPointWithinRadius does not return the correct CurrentCell, so in case we find
-        // something we need to extract it and calculate the weights
         if (closestPointFound == 1)
         {
-          dataset->GetCell(this->LastCellId, this->CurrentCell);
-          // pcoords, weights and subid are all valid, so we can compute the closest point
-          // using EvaluateLocation
-          this->CurrentCell->EvaluateLocation(
-            this->LastSubId, this->LastPCoords, this->LastClosestPoint, this->Weights.data());
+          // Previously computed lastPCoords are not valid, so that we need to compute
+          // them and the weights from the lastClosestPoint.
+          this->CurrentCell->EvaluatePosition(this->LastClosestPoint, nullptr, this->LastSubId,
+            this->LastPCoords, dist2, this->Weights.data());
+          // The use of the nullptr avoids the unnecessary recalculation of the closest point.
         }
         else
         {

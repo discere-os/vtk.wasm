@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: BSD-3-Clause
 
 #include "vtkCellTypes.h"
+#include "vtkCellType.h"
 #include "vtkGenericCell.h"
 #include "vtkObjectFactory.h"
 #include "vtkUnsignedCharArray.h"
@@ -34,6 +35,36 @@ const char* vtkCellTypesStrings[] = { "vtkEmptyCell", "vtkVertex", "vtkPolyVerte
   "vtkLagrangeWedge", "vtkLagrangePyramid", "vtkBezierCurve", "vtkBezierQuadrilateral",
   "vtkBezierTriangle", "vtkBezierTetra", "vtkBezierHexahedron", "vtkBezierWedge",
   "vtkBezierPyramid", nullptr };
+
+std::map<int, std::string> CellTypesName = { { VTK_VERTEX, "Vertex" },
+  { VTK_POLY_VERTEX, "Polyvertex" }, { VTK_LINE, "Line" }, { VTK_POLY_LINE, "Polyline" },
+  { VTK_TRIANGLE, "Triangle" }, { VTK_TRIANGLE_STRIP, "Triangle Strip" },
+  { VTK_POLYGON, "Polygon" }, { VTK_PIXEL, "Pixel" }, { VTK_QUAD, "Quadrilateral" },
+  { VTK_TETRA, "Tetrahedron" }, { VTK_VOXEL, "Voxel" }, { VTK_HEXAHEDRON, "Hexahedron" },
+  { VTK_WEDGE, "Wedge" }, { VTK_PYRAMID, "Pyramid" }, { VTK_PENTAGONAL_PRISM, "Pentagonal Prism" },
+  { VTK_HEXAGONAL_PRISM, "Hexagonal Prism" }, { VTK_POLYHEDRON, "Polyhedron" },
+  { VTK_QUADRATIC_EDGE, "Quadratic Edge" }, { VTK_QUADRATIC_TRIANGLE, "Quadratic Triangle" },
+  { VTK_QUADRATIC_QUAD, "Quadratic Quadrilateral" }, { VTK_QUADRATIC_POLYGON, "Quadratic Polygon" },
+  { VTK_QUADRATIC_TETRA, "Quadratic Tetrahedron" },
+  { VTK_QUADRATIC_HEXAHEDRON, "Quadratic Hexahedron" }, { VTK_QUADRATIC_WEDGE, "Quadratic Wedge" },
+  { VTK_QUADRATIC_PYRAMID, "Quadratic Pyramid" },
+  { VTK_BIQUADRATIC_QUAD, "Bi-Quadratic Quadrilateral" },
+  { VTK_TRIQUADRATIC_HEXAHEDRON, "Tri-Quadratic Hexahedron" },
+  { VTK_TRIQUADRATIC_PYRAMID, "Tri-Quadratic Pyramid" },
+  { VTK_QUADRATIC_LINEAR_QUAD, "Quadratic Linear Quadrilateral" },
+  { VTK_QUADRATIC_LINEAR_WEDGE, "Quadratic Linear Wedge" },
+  { VTK_BIQUADRATIC_QUADRATIC_WEDGE, "Bi-Quadratic Quadratic Wedge" },
+  { VTK_BIQUADRATIC_QUADRATIC_HEXAHEDRON, "Bi-Quadratic Quadratic Hexahedron" },
+  { VTK_BIQUADRATIC_TRIANGLE, "Bi-Quadratic Triangle" }, { VTK_CUBIC_LINE, "Cubic Line" },
+  { VTK_LAGRANGE_CURVE, "Lagrange Curve" }, { VTK_LAGRANGE_TRIANGLE, "Lagrange Triangle" },
+  { VTK_LAGRANGE_QUADRILATERAL, "Lagrange Quadrilateral" },
+  { VTK_LAGRANGE_TETRAHEDRON, "Lagrange Tetrahedron" },
+  { VTK_LAGRANGE_HEXAHEDRON, "Lagrange Hexahedron" }, { VTK_LAGRANGE_WEDGE, "Lagrange Wedge" },
+  { VTK_LAGRANGE_PYRAMID, "Lagrange Pyramid" }, { VTK_BEZIER_CURVE, "Bezier Curve" },
+  { VTK_BEZIER_TRIANGLE, "Bezier Triangle" }, { VTK_BEZIER_QUADRILATERAL, "Bezier Quadrilateral" },
+  { VTK_BEZIER_TETRAHEDRON, "Bezier Tetrahedron" }, { VTK_BEZIER_HEXAHEDRON, "Bezier Hexahedron" },
+  { VTK_BEZIER_WEDGE, "Bezier Wedge" }, { VTK_BEZIER_PYRAMID, "Bezier Pyramid" } };
+
 } // anonymous namespace
 
 //------------------------------------------------------------------------------
@@ -282,4 +313,31 @@ void vtkCellTypes::PrintSelf(ostream& os, vtkIndent indent)
 
   os << indent << "MaxId: " << this->MaxId << "\n";
 }
+
+//------------------------------------------------------------------------------
+std::string vtkCellTypes::GetTypeAsString(int typeId)
+{
+  if (::CellTypesName.find(typeId) != ::CellTypesName.end())
+  {
+    return ::CellTypesName[typeId];
+  }
+
+  return "Unknown Cell";
+}
+
+//------------------------------------------------------------------------------
+int vtkCellTypes::GetTypeIdFromName(const std::string& name)
+{
+  int id = VTK_EMPTY_CELL;
+  for (const auto& type : ::CellTypesName)
+  {
+    if (type.second == name)
+    {
+      return type.first;
+    }
+  }
+
+  return id;
+}
+
 VTK_ABI_NAMESPACE_END

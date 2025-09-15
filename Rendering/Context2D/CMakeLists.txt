@@ -21,6 +21,7 @@ set(classes
   vtkPen
   vtkPolyDataItem
   vtkPropItem
+  vtkRectangleItem
   vtkTooltipItem)
 
 vtk_module_add_module(VTK::RenderingContext2D

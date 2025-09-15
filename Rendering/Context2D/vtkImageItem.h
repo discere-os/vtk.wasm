@@ -20,10 +20,18 @@
 
 VTK_ABI_NAMESPACE_BEGIN
 class vtkImageData;
+class vtkBrush;
+class vtkPen;
 
 class VTKRENDERINGCONTEXT2D_EXPORT VTK_MARSHALAUTO vtkImageItem : public vtkContextItem
 {
 public:
+  struct Dimensions
+  {
+    double XMin = 0.0, XMax = 0.0;
+    double YMin = 0.0, YMax = 0.0;
+  };
+
   vtkTypeMacro(vtkImageItem, vtkContextItem);
   void PrintSelf(ostream& os, vtkIndent indent) override;
 
@@ -38,6 +46,38 @@ public:
    * Set the image of the item.
    */
   void SetImage(vtkImageData* image);
+
+  /**
+   * Returns true if the supplied x, y coordinate is inside the item.
+   */
+  bool Hit(const vtkContextMouseEvent& mouse) override;
+
+  /**
+   * Mouse enter event.
+   */
+  bool MouseEnterEvent(const vtkContextMouseEvent& mouse) override;
+
+  /**
+   * Mouse move event.
+   */
+  bool MouseMoveEvent(const vtkContextMouseEvent& mouse) override;
+
+  /**
+   * Mouse leave event.
+   */
+  bool MouseLeaveEvent(const vtkContextMouseEvent& mouse) override;
+
+  /**
+   * Mouse button down event.
+   */
+  bool MouseButtonPressEvent(const vtkContextMouseEvent& mouse) override;
+
+  /**
+   * Mouse button release event.
+   */
+  bool MouseButtonReleaseEvent(const vtkContextMouseEvent& mouse) override;
+
+  vtkGetObjectMacro(DefaultPen, vtkPen);
 
   ///@{
   /**
@@ -67,6 +107,15 @@ protected:
   float Position[2];
 
   vtkImageData* Image;
+
+  Dimensions ItemDimensions;
+
+  bool MouseOver;
+  vtkNew<vtkPen> CachedPen;
+  vtkNew<vtkPen> DefaultPen;
+  vtkNew<vtkBrush> DefaultBrush;
+  vtkNew<vtkBrush> CachedBrush;
+  vtkNew<vtkBrush> MouseOverBrush;
 
 private:
   vtkImageItem(const vtkImageItem&) = delete;

@@ -257,7 +257,7 @@ inline void CoordsCopy(const viskores::cont::CoordinateSystem& coords, vtkPoints
   for (vtkIdType i = 0; i < numPoints; ++i)
   {
     auto pt = ptsPortal.Get(i);
-    float tuple[3] = { pt[0], pt[1], pt[2] };
+    float tuple[3] = { float(pt[0]), float(pt[1]), float(pt[2]) };
     ptsArray->SetTypedTuple(i, tuple);
   }
 }

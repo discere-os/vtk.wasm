@@ -94,6 +94,11 @@ list (APPEND headers vtkmFilterOverrides.h)
 list (APPEND sources "${CMAKE_CURRENT_BINARY_DIR}/vtkmFilterOverrides.cxx")
 #=============================================================================
 
+# For some reason we have to re-find the Viskores package to make the
+# viskores::worklet target available, which is needed when compiling
+# device code.
+vtk_module_find_package(PACKAGE Viskores)
+
 vtk_module_add_module(VTK::AcceleratorsVTKmFilters
   SOURCES ${sources}
   HEADERS ${headers}
@@ -104,11 +109,14 @@ vtk_module_set_property(VTK::AcceleratorsVTKmFilters
 vtk_module_definitions(VTK::AcceleratorsVTKmFilters
   PUBLIC "VTK_ENABLE_VISKORES_OVERRIDES=$<BOOL:${VTK_ENABLE_VISKORES_OVERRIDES}>")
 
+list(TRANSFORM classes APPEND ".cxx" OUTPUT_VARIABLE class_sources)
 _vtk_module_real_target(vtkm_accel_target VTK::AcceleratorsVTKmFilters)
 viskores_add_target_information(${vtkm_accel_target}
-                            EXTENDS_VISKORES
-                            MODIFY_CUDA_FLAGS
-                            DEVICE_SOURCES ${sources})
+                                EXTENDS_VISKORES
+                                MODIFY_CUDA_FLAGS
+                                DEVICE_SOURCES ${sources} ${class_sources})
+
+vtk_module_link(VTK::AcceleratorsVTKmDataModel PRIVATE viskores::worklet)
 
 if (TARGET viskores::cuda)
   # Temporarily suppress "has address taken but no possible call to it" warnings,

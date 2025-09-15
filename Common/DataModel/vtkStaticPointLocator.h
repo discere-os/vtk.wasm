@@ -49,9 +49,11 @@
 #include "vtkCommonDataModelModule.h" // For export macro
 
 VTK_ABI_NAMESPACE_BEGIN
+class vtkDoubleArray;
 class vtkIdList;
 struct vtkBucketList;
 class vtkDataArray;
+struct vtkDist2TupleArray;
 
 class VTKCOMMONDATAMODEL_EXPORT vtkStaticPointLocator : public vtkAbstractPointLocator
 {
@@ -123,13 +125,36 @@ public:
 
   /**
    * Find the closest N points to a position. This returns the closest N
-   * points to a position. A faster method could be created that returned N
-   * close points to a position, but necessarily the exact N closest.  The
-   * returned points are sorted from closest to farthest.  These methods are
-   * thread safe if BuildLocator() is directly or indirectly called from a
-   * single thread first.
+   * points to a position (unless N is greater than the number of points in
+   * the locator). Note that if some points are precisely the same distance
+   * from the query point, then some equidistance points may not be included
+   * in the result. The returned points are sorted from closest to farthest.
+   * This method is thread safe if BuildLocator() is directly or indirectly
+   * called from a single thread first.
    */
   void FindClosestNPoints(int N, const double x[3], vtkIdList* result) override;
+
+  /**
+   * Find approximately N close points which are strictly greater than
+   * >minDist2 away from the query point x (minDist2 is the square of the
+   * distance). (Note: if minDist2==0.0, then no points coincident to x are
+   * returned. To obtain coincident points, set minDist2<0.) The number of
+   * points returned may != N either because there are fewer than N points in
+   * the locator, the query region >minDist2 defines a subset of <N points,
+   * or >N points may be returned because 1) its computationally simpler to
+   * do so, and 2) *all* points of distance maxDist2 are returned. The method
+   * returns the maximum distance squared (maxDist2) of the points, the point
+   * ids in the vtkIdList result, and the point's r**2 from x in radii2.
+   * Optionally, the points can be sorted by distance from the query point
+   * (sorted from closest to farthest).  This method is thread safe if
+   * BuildLocator() is directly or indirectly called from a single thread
+   * first. Finally, a powerful feature of this method in that it's possible
+   * to identify disjoint sets of points within nested spherical shells,
+   * with optional spherical petals. (The petals are represented by a
+   * four tuple of (x,y,z,r2).)
+   */
+  double FindNPointsInShell(int N, const double x[3], vtkDist2TupleArray& results,
+    double minDist2 = (-0.1), bool sort = true, vtkDoubleArray* petals = nullptr);
 
   /**
    * Find all points within a specified radius R of position x.
@@ -207,6 +232,12 @@ public:
    */
   void GetBucketIds(vtkIdType bNum, vtkIdList* bList);
 
+  /**
+   * Given a bucket/bin located at position (i,j,k), compute the center
+   * of the bucket.
+   */
+  void GetBucketCenter(int i, int j, int k, double center[3]);
+
   ///@{
   /**
    * Set the maximum number of buckets in the locator. By default the value
@@ -282,6 +313,51 @@ public:
   void SetTraversalOrderToBinOrder() { this->SetTraversalOrder(vtkStaticPointLocator::BIN_ORDER); }
   ///@}
 
+  ///@{
+  /**
+   * The bounding box / size of the locator can be increased by specifying padding. If >0, then
+   * the locator bounds extent will be increased by +/- padding in the z-y-z directions.
+   */
+  vtkSetMacro(Padding, double);
+  vtkGetMacro(Padding, double);
+  ///@}
+
+  ///@{
+  /**
+   * Turn on/off flag to control whether the locator checks modified time after it
+   * is built. These methods are generally used to accelerate the use of methods
+   * in tight loops and avoid MTime checks. Typically, StaticOn() is invoked after
+   * BuildLocator(), and then StaticOff() is invoked after the end of processing.
+   */
+  void StaticOn() {this->Static = true;}
+  void StaticOff() {this->Static = false;}
+  vtkGetMacro(Static, vtkTypeBool);
+  ///@}
+
+  /**
+   * Methods to iterate over points contained in sphere of bins. Iterates until all
+   * points are visited, or more commonly, when the minimum distance2 (MinD2) is
+   * greater than some threshold. Note that the iteration process guarantees that
+   * distance of points (in results) to initialization position x[3]  are >= than
+   * MinD2.
+   */
+  VTK_WRAPEXCLUDE struct vtkSphericalBinIterator
+  {
+    vtkSphericalBinIterator() {}
+    virtual bool Begin(vtkIdType pid, double x[3], vtkDist2TupleArray& results) = 0;
+    virtual bool Next(double rad2, vtkDoubleArray* spheres, vtkDist2TupleArray& results) = 0;
+    virtual vtkIdType GetBucketId() = 0;
+    virtual void GetBucket(int IJK[3]) = 0;
+    double GetMinD2() {return this->MinD2;}
+    double MinD2;
+  };
+  VTK_WRAPEXCLUDE vtkStaticPointLocator::vtkSphericalBinIterator* NewSphericalBinIterator();
+
+  /**
+   * This method is useful for accessing the raw binned data. Call this after BuildLocator().
+   */
+  vtkBucketList* GetBuckets() {return this->Buckets;}
+
 protected:
   vtkStaticPointLocator();
   ~vtkStaticPointLocator() override;
@@ -295,6 +371,8 @@ protected:
   vtkIdType MaxNumberOfBuckets; // Maximum number of buckets in locator
   bool LargeIds;                // indicate whether integer ids are small or large
   int TraversalOrder;           // Control traversal order when threading
+  double Padding;               // Pad out the bounding box of the locator
+  vtkTypeBool Static;           // Control whether to repeatedly check modified time
 
 private:
   vtkStaticPointLocator(const vtkStaticPointLocator&) = delete;

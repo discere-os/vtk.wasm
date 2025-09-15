@@ -307,6 +307,7 @@ set(nowrap_headers
   vtkCompositeDataSetRange.h
   vtkDataObjectImplicitBackendInterface.h
   vtkDataObjectTreeRange.h
+  vtkLocatorInterface.h
   vtkPolyDataInternals.h)
 
 set(templates

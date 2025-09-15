@@ -10,11 +10,13 @@ set(classes
   vtkExtractPointCloudPiece
   vtkExtractPoints
   vtkExtractSurface
+  vtkFillPointCloud
   vtkFitImplicitFunction
   vtkGaussianKernel
   vtkGeneralizedKernel
   vtkHierarchicalBinningFilter
   vtkInterpolationKernel
+  vtkLabelPointCloud
   vtkLinearKernel
   vtkMaskPointsFilter
   vtkPCACurvatureEstimation

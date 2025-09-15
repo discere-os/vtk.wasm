@@ -57,6 +57,7 @@ set(classes
   vtkFlyingEdges2D
   vtkFlyingEdges3D
   vtkFlyingEdgesPlaneCutter
+  vtkGeneralizedSurfaceNets3D
   vtkGenerateIds
   vtkGenerateRegionIds
   vtkGlyph2D
@@ -123,6 +124,7 @@ set(classes
   vtkTensorGlyph
   vtkThreshold
   vtkThresholdPoints
+  vtkThresholdScalars
   vtkTransposeTable
   vtkTriangleFilter
   vtkTriangleMeshPointNormals
@@ -133,7 +135,13 @@ set(classes
   vtkVectorDot
   vtkVectorNorm
   vtkVoronoi2D
+  vtkVoronoi3D
+  vtkVoronoiHull
   vtkWindowedSincPolyDataFilter)
+
+set(template_classes
+  vtkVoronoiCore
+  vtkVoronoiCore3D)
 
 set(headers
   vtkDecimatePolylineStrategy.h)

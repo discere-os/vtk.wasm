@@ -23,11 +23,11 @@ from vtkmodules.util.misc import vtkGetDataRoot
 VTK_DATA_ROOT = vtkGetDataRoot()
 
 # Control problem size and set debugging parameters
-NPts = 1000
-#NPts = 1000000
+NPts = 10000000
+#NPts = 500
 MaxTileClips = 10000
 PointsPerBucket = 2
-GenerateFlower = 1
+GenerateFlower = 0
 PointOfInterest = -1
 
 # Create the RenderWindow, Renderer and both Actors
@@ -72,19 +72,24 @@ ptMapper.SetScaleFactor(0.0)
 ptActor = vtkActor()
 ptActor.SetMapper(ptMapper)
 ptActor.GetProperty().SetColor(0,0,0)
-ptActor.GetProperty().SetPointSize(2)
+ptActor.GetProperty().SetPointSize(3)
 
 # Tessellate them
 #
 voronoi = vtkVoronoi2D()
 voronoi.SetInputData(profile)
-voronoi.SetGenerateScalarsToNone()
-voronoi.SetGenerateScalarsToThreadIds()
-voronoi.SetGenerateScalarsToPointIds()
+#voronoi.SetGenerateCellScalarsToThreadIds()
+voronoi.SetGenerateCellScalarsToPointIds()
+#voronoi.SetGenerateCellScalarsToPrimIds()
+#voronoi.SetGenerateCellScalarsToRandom()
+#voronoi.SetGenerateCellScalarsToNone()
 voronoi.SetPointOfInterest(PointOfInterest)
-voronoi.SetMaximumNumberOfTileClips(MaxTileClips)
-voronoi.GetLocator().SetNumberOfPointsPerBucket(PointsPerBucket)
 voronoi.SetGenerateVoronoiFlower(GenerateFlower)
+voronoi.GetLocator().SetNumberOfPointsPerBucket(PointsPerBucket)
+voronoi.SetPadding(0.001)
+voronoi.SetOutputTypeToVoronoi()
+voronoi.MergePointsOff()
+#voronoi.SetOutputTypeToDelaunay()
 
 # Time execution
 timer = vtkTimerLog()
@@ -94,14 +99,20 @@ timer.StopTimer()
 time = timer.GetElapsedTime()
 print("Number of points processed: {0}".format(NPts))
 print("   Time to generate Voronoi tessellation: {0}".format(time))
+print("   Number of output cells: {0}".format(voronoi.GetOutput(1).GetNumberOfCells()))
 print("   Number of threads used: {0}".format(voronoi.GetNumberOfThreadsUsed()))
 
 mapper = vtkPolyDataMapper()
 mapper.SetInputConnection(voronoi.GetOutputPort())
-if voronoi.GetGenerateScalars() == 1:
+#mapper.SetInputConnection(voronoi.GetOutputPort(1))
+if voronoi.GetGenerateCellScalars() == 1:
     mapper.SetScalarRange(0,NPts)
-elif voronoi.GetGenerateScalars() == 2:
+elif voronoi.GetGenerateCellScalars() == 2:
     mapper.SetScalarRange(0,voronoi.GetNumberOfThreadsUsed())
+elif voronoi.GetGenerateCellScalars() == 4:
+    mapper.SetScalarRange(0,voronoi.GetOutput().GetNumberOfCells())
+elif voronoi.GetGenerateCellScalars() == 6:
+    mapper.SetScalarRange(0,64)
 print("Scalar Range: {}".format(mapper.GetScalarRange()))
 
 actor = vtkActor()
@@ -125,7 +136,7 @@ sphereActor.GetProperty().SetColor(0,0,0)
 
 # Voronoi flower
 fMapper = vtkPointGaussianMapper()
-fMapper.SetInputConnection(voronoi.GetOutputPort(1))
+fMapper.SetInputConnection(voronoi.GetOutputPort(2))
 fMapper.EmissiveOff()
 fMapper.SetScaleFactor(0.0)
 
@@ -136,7 +147,7 @@ fActor.GetProperty().SetColor(0,0,1)
 # Add the actors to the renderer, set the background and size
 #
 ren1.AddActor(actor)
-ren1.AddActor(ptActor)
+#ren1.AddActor(ptActor)
 if PointOfInterest >= 0:
     ren1.AddActor(sphereActor)
     if GenerateFlower > 0:

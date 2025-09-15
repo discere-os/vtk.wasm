@@ -6,9 +6,11 @@
 #include "vtkBox.h"
 #include "vtkCellArray.h"
 #include "vtkDataArray.h"
+#include "vtkDoubleArray.h"
 #include "vtkIdList.h"
 #include "vtkIntArray.h"
 #include "vtkLine.h"
+#include "vtkLocatorInterface.h"
 #include "vtkMath.h"
 #include "vtkObjectFactory.h"
 #include "vtkPoints.h"
@@ -61,9 +63,14 @@ struct vtkBucketList
   int Divisions[3];
   double Bounds[6];
   double H[3];
-  double hX, hY, hZ;
+  double hX, hY, hZ, hX2, hY2, hZ2;
   double fX, fY, fZ, bX, bY, bZ;
   vtkIdType xD, yD, zD, xyD;
+
+  // Used for accelerated performance for certain methods
+  double* FastPoints; // fast path for accessing points
+  double BinRadius;   // circumradius of a single bin/bucket
+  int MaxLevel;       // the maximum possible level searches can proceed
 
   // Construction
   vtkBucketList(vtkStaticPointLocator* loc, vtkIdType numPts, int numBuckets)
@@ -83,6 +90,9 @@ struct vtkBucketList
     this->hX = this->H[0] = spacing[0];
     this->hY = this->H[1] = spacing[1];
     this->hZ = this->H[2] = spacing[2];
+    this->hX2 = this->hX / 2.0;
+    this->hY2 = this->hY / 2.0;
+    this->hZ2 = this->hZ / 2.0;
     this->fX = 1.0 / spacing[0];
     this->fY = 1.0 / spacing[1];
     this->fZ = 1.0 / spacing[2];
@@ -96,6 +106,11 @@ struct vtkBucketList
     this->yD = this->Divisions[1];
     this->zD = this->Divisions[2];
     this->xyD = this->Divisions[0] * this->Divisions[1];
+
+    this->FastPoints = nullptr;
+    this->BinRadius = sqrt(hX * hX + hY * hY + hZ * hZ) / 2.0;
+    this->MaxLevel = (this->xD > this->yD ? (this->xD > this->zD ? this->xD : this->zD)
+                                          : (this->yD > this->zD ? this->yD : this->zD));
   }
 
   // Virtuals for templated subclasses
@@ -131,7 +146,43 @@ struct vtkBucketList
     this->GetBucketIndices(x, ijk);
     return ijk[0] + ijk[1] * xD + ijk[2] * xyD;
   }
-};
+
+  //-----------------------------------------------------------------------------
+  // Return the center of the bucket/bin at (i,j,k).
+  void GetBucketCenter(int i, int j, int k, double center[3])
+  {
+    center[0] = this->bX + this->hX2 + i * this->hX;
+    center[1] = this->bY + this->hY2 + j * this->hY;
+    center[2] = this->bZ + this->hZ2 + k * this->hZ;
+  }
+
+  //-----------------------------------------------------------------------------
+  // Return the bounding box (min,max) of a specified bucket (i,j,k).
+  void GetBucketBounds(int i, int j, int k, double min[3], double max[3])
+  {
+    min[0] = this->bX + i * this->hX;
+    min[1] = this->bY + j * this->hY;
+    min[2] = this->bZ + k * this->hZ;
+    max[0] = min[0] + this->hX;
+    max[1] = min[1] + this->hY;
+    max[2] = min[2] + this->hZ;
+  }
+
+  //-----------------------------------------------------------------------------
+  // Determine whether a bin/bucket specified by i,j,k is completely contained
+  // inside the sphere (center,r2). Return true if contained; false otherwise.
+  bool BucketInsideSphere(int i, int j, int k, double center[3], double r2)
+  {
+    double min[3], max[3];
+    min[0] = this->bX + i * this->hX;
+    min[1] = this->bY + j * this->hY;
+    min[2] = this->bZ + k * this->hZ;
+    max[0] += this->hX;
+    max[1] += this->hY;
+    max[2] += this->hZ;
+    return vtkBoundingBox::InsideSphere(min,max,center,r2);
+  }
+}; // vtkBucketList
 
 //------------------------------------------------------------------------------
 // Utility class to store an array of ijk values
@@ -479,6 +530,8 @@ struct BucketList : public vtkBucketList
   vtkIdType FindClosestPointWithinRadius(
     double radius, const double x[3], double inputDataLength, double& dist2);
   void FindClosestNPoints(int N, const double x[3], vtkIdList* result);
+  double FindNPointsInShell(int N, const double x[3], vtkDist2TupleArray& results,
+    double minDist2 = (-0.1), bool sort = true, vtkDoubleArray* petals = nullptr);
   void FindPointsWithinRadius(double R, const double x[3], vtkIdList* result);
   int IntersectWithLine(double a0[3], double a1[3], double tol, double& t, double lineX[3],
     double ptX[3], vtkIdType& ptId);
@@ -1002,7 +1055,8 @@ struct BucketList : public vtkBucketList
       }
       else if (dataType == VTK_DOUBLE)
       {
-        MapPointsArray<TIds, double> mapper(this, static_cast<double*>(pts));
+        this->FastPoints = static_cast<double*>(pts);
+        MapPointsArray<TIds, double> mapper(this, this->FastPoints);
         vtkSMPTools::For(0, this->NumPts, mapper);
       }
     }
@@ -1269,19 +1323,6 @@ vtkIdType BucketList<TIds>::FindClosestPointWithinRadius(
   return closest;
 }
 
-namespace
-{
-//------------------------------------------------------------------------------
-// Obtaining closest points requires sorting nearby points
-struct IdTuple
-{
-  vtkIdType PtId;
-  double Dist2;
-
-  bool operator<(const IdTuple& tuple) const { return Dist2 < tuple.Dist2; }
-};
-}
-
 //------------------------------------------------------------------------------
 template <typename TIds>
 void BucketList<TIds>::FindClosestNPoints(int N, const double x[3], vtkIdList* result)
@@ -1308,7 +1349,7 @@ void BucketList<TIds>::FindClosestNPoints(int N, const double x[3], vtkIdList* r
   level = 0;
   double maxDistance = 0.0;
   int currentCount = 0;
-  std::vector<IdTuple> res(N);
+  vtkDist2TupleType res(N);
 
   this->GetBucketNeighbors(&buckets, ijk, this->Divisions, level);
   while (buckets.GetNumberOfNeighbors() && currentCount < N)
@@ -1329,7 +1370,7 @@ void BucketList<TIds>::FindClosestNPoints(int N, const double x[3], vtkIdList* r
           if (currentCount < N)
           {
             res[currentCount].Dist2 = dist2;
-            res[currentCount].PtId = ptId;
+            res[currentCount].Id = ptId;
             if (dist2 > maxDistance)
             {
               maxDistance = dist2;
@@ -1343,7 +1384,7 @@ void BucketList<TIds>::FindClosestNPoints(int N, const double x[3], vtkIdList* r
           else if (dist2 < maxDistance)
           {
             res[N - 1].Dist2 = dist2;
-            res[N - 1].PtId = ptId;
+            res[N - 1].Id = ptId;
             std::sort(res.begin(), res.begin() + N);
             maxDistance = res[N - 1].Dist2;
           }
@@ -1376,7 +1417,7 @@ void BucketList<TIds>::FindClosestNPoints(int N, const double x[3], vtkIdList* r
         if (dist2 < maxDistance)
         {
           res[N - 1].Dist2 = dist2;
-          res[N - 1].PtId = ptId;
+          res[N - 1].Id = ptId;
           std::sort(res.begin(), res.begin() + N);
           maxDistance = res[N - 1].Dist2;
         }
@@ -1388,12 +1429,1378 @@ void BucketList<TIds>::FindClosestNPoints(int N, const double x[3], vtkIdList* r
   result->SetNumberOfIds(currentCount);
   for (i = 0; i < currentCount; i++)
   {
-    result->SetId(i, res[i].PtId);
+    result->SetId(i, res[i].Id);
   }
 }
 
+namespace // anonymous
+{
 //------------------------------------------------------------------------------
-// The Radius defines a block of buckets which the sphere of radius R may
+// These classes and methods are in support of FindNPointsInShell().
+
+// Iterate over the boundary shell of a footprint of bins. Takes into account
+// both the inner and outer radius, i.e. culling bins that are not within the
+// request shell. It also uses the optional (Voronoi flower) spheres to further
+// cull the iteration process.
+template <typename TIds>
+struct ShellIterator
+{
+  vtkDataSet* DataSet; // access dataset points
+  double* FastPoints;  // fast path for points access
+  BucketList<TIds>* Bins;
+  int Divs[3];     // Locator divisions
+  vtkIdType Slice; // k-plane offsets
+  double R;        // bin circumradius
+  int Level;       // The level of iterator expansion, level==0 is center
+  double X[3];     // The center of the iterator in physical space
+  int Center[3];   // The center of the iterator in index space
+  vtkIdType NumSpheres; // The number of inclusive spheres
+  double *Spheres; // The spheres, 4 tuples with (x,y,z,r2)
+
+  // Keep track of iteration
+  int I, J, K;
+  int Min[3], Max[3];
+
+  // Use to enable / disable bin culling
+  int LEVEL_QUERY_THRESHOLD = 3;
+
+  ShellIterator(vtkDataSet* ds, BucketList<TIds>* bins, int divs[3],
+                double binCircumRadius, vtkDoubleArray* spheres,
+                const double x[3], int center[3])
+    : DataSet(ds)
+    , FastPoints(bins->FastPoints)
+    , Bins(bins)
+    , Divs{ divs[0], divs[1], divs[2] }
+    , R(binCircumRadius)
+    , X{ x[0], x[1], x[2] }
+    , Center{ center[0], center[1], center[2] }
+    , NumSpheres(0)
+    , Spheres(nullptr)
+  {
+    this->Slice = this->Divs[0] * this->Divs[1];
+    if ( spheres )
+    {
+      this->NumSpheres = spheres->GetNumberOfTuples();
+      this->Spheres = spheres->GetPointer(0);
+    }
+  }
+
+  // Fast path for double points.
+  inline double* GetPoint(vtkIdType ptId, double* pt) { return (this->FastPoints + 3 * ptId); }
+
+  // Initialize iterator and return starting bin idx (also the starting bin
+  // (i,j,k). Return the starting level of iteration (i.e., non-zero minR2
+  // means that some inner bins may be skipped, and the level>0).
+  vtkIdType Initialize(int level, int& i, int& j, int &k)
+  {
+    // Prepare for traversal at level >= 0
+    this->Level = level;
+
+    // Set the extents
+    for (int i = 0; i < 3; ++i)
+    {
+      this->Min[i] = this->Center[i] - level;
+      this->Max[i] = this->Center[i] + level;
+      this->Min[i] = this->Min[i] < 0 ? 0 : this->Min[i];
+      this->Max[i] = this->Max[i] >= this->Divs[i] ? this->Divs[i] - 1 : this->Max[i];
+    }
+
+    // Initial iteration position
+    this->I = this->Min[0];
+    this->J = this->Min[1];
+    this->K = this->Min[2];
+
+    // Fast path for the common case level==0
+    if (level <= 0)
+    {
+      i = this->I;
+      j = this->J;
+      k = this->K;
+      return (this->I + (this->J*this->Divs[0]) + (this->K*this->Slice));
+    }
+
+    // Begin iteration until first bin on the shell is discovered.
+    for (this->K = this->Min[2]; this->K <= this->Max[2]; ++this->K)
+    {
+      const vtkIdType kOffset = this->K * this->Slice;
+      const int kmCenter = std::abs(this->K - this->Center[2]);
+      for (this->J = this->Min[1]; this->J <= this->Max[1]; ++this->J)
+      {
+        const vtkIdType jOffset = this->J * this->Divs[0];
+        const int jmCenter = std::abs(this->J - this->Center[1]);
+        for (this->I = this->Min[0]; this->I <= this->Max[0]; ++this->I)
+        {
+          const int imCenter = std::abs(this->I - this->Center[0]);
+          // We are iterating over the shell at current level. The shell
+          // surface requires one of I,J,K to have a value == level.
+          if (imCenter == this->Level || jmCenter == this->Level || kmCenter == this->Level)
+          {
+            i = this->I;
+            j = this->J;
+            k = this->K;
+            return (this->I + jOffset + kOffset);
+          }
+        } // over I
+      }   // over J
+    }     // over K
+
+    i = j = k = (-1);
+    return -1;
+  }
+
+  // Return the next bin in the iteration sequence over the shell at the
+  // current level. Also returns the (i,j,k) of the bin.
+  vtkIdType NextBin(int& i, int& j, int& k)
+  {
+    // There is no next bin at level 0
+    if (this->Level <= 0)
+    {
+      i = j = k = (-1);
+      return (-1);
+    }
+
+    // Begin iteration until a bin on the shell is discovered. Note that
+    // I,J,K should have been previously set. However, we need to move to the
+    // next possible bin, meaning incrementing I,J,K.
+    while (this->K <= this->Max[2])
+    {
+      // Forward increment
+      this->I++;
+      if (this->I > this->Max[0])
+      {
+        this->I = this->Min[0];
+        this->J++;
+        if (this->J > this->Max[1])
+        {
+          this->J = this->Min[1];
+          this->K++;
+        }
+      }
+      // Check if on shell boundary
+      if (this->K <= this->Max[2] &&
+          (this->I == (this->Center[0] + this->Level) || this->I == (this->Center[0] - this->Level) ||
+           this->J == (this->Center[1] + this->Level) || this->J == (this->Center[1] - this->Level) ||
+           this->K == (this->Center[2] + this->Level) || this->K == (this->Center[2] - this->Level)))
+      {
+        i = this->I;
+        j = this->J;
+        k = this->K;
+        return (this->I + (this->J*this->Divs[0]) + (this->K*this->Slice));
+      }
+    }
+
+    // Completed traversal
+    i = j = k = (-1);
+    return (-1);
+  }
+
+  // Return true if the bin can be culled: if the bin specified by
+  // (i,j,k) is completely outside of the shell request; and completely
+  // outside any of the optional sphere petals, then the bin can be
+  // eliminated from further processing. Otherwise, false is returned.
+  bool CanCullBin(bool gathering, double minR2, double maxR2,
+                  int i, int j, int k, int level)
+  {
+    // Bin culling is generally not worth it for smaller levels.
+    if (level < this->LEVEL_QUERY_THRESHOLD || gathering)
+    {
+      return false;
+    }
+
+    // Obtain the bucket bounding box
+    double min[3], max[3];
+    this->Bins->GetBucketBounds(i,j,k, min,max);
+
+    // Cull the bin if fully outside the (minR2,maxR2] footprint.
+    // Greater than the shell request outer radius, and maxR2 determined.
+    if ( ! vtkBoundingBox::IntersectsSphere(min,max, this->X,maxR2) )
+    {
+      return true;
+    }
+
+    // Strictly less than the shell request inner radius, minR2 is always known.
+    if ( vtkBoundingBox::InsideSphere(min,max, this->X,minR2) )
+    {
+      return true;
+    }
+
+    // At this point, the bin overlaps the shell request. Cull the bin if not
+    // in any of the provided Voronoi hull spheres (petals).
+    if ( this->NumSpheres > 0 )
+    {
+      const double* sphere = this->Spheres;
+      for ( int sNum=0; sNum < this->NumSpheres; ++sNum, sphere+=4 )
+      {
+        if ( vtkBoundingBox::IntersectsSphere(min,max, sphere, sphere[3]) )
+        {
+          return false;
+        }
+      }
+      return true; //not in any Voronoi flower petal
+    }
+
+    // The bin cannot be culled.
+    return false;
+  }
+
+  // Gather nearby points in the bin binIdx. Initially, we gather N points
+  // in order to define the sphere S with center x and radius**2 maxR2.
+  // Then, after N points are defined, switch the gathering mode to all points
+  // in S (inclusive).  Points are placed into the res results vector, maxR2
+  // is updated and returned.
+  double GatherPoints(int i, int j, int k, vtkIdType binIdx, int level, int N,
+                      double minR2, double maxR2, vtkDist2TupleArray& res)
+  {
+    bool gathering = true;
+
+    vtkIdType numIds = this->Bins->GetNumberOfIds(binIdx);
+    if (numIds <= 0 ||
+        this->CanCullBin(gathering, minR2, maxR2, i,j,k, level))
+    {
+      return maxR2;
+    }
+
+    const LocatorTuple<TIds>* ids = this->Bins->GetIds(binIdx);
+    double *pt, ptTmp[3];
+    for (vtkIdType i = 0; i < numIds; ++i)
+    {
+      vtkIdType ptId = ids[i].PtId;
+      pt = this->GetPoint(ptId, ptTmp);
+      //      this->DataSet->GetPoint(ptId, pt);
+      double d2 = vtkMath::Distance2BetweenPoints(this->X, pt);
+      if (d2 > minR2) // not culled by minimum shell radius
+      {
+        // If not yet gathered N points, maxR2 may still be increasing
+        if (res.size() < N)
+        {
+          res.emplace_back(ptId, d2);
+          maxR2 = (d2 > maxR2 ? d2 : maxR2);
+        }
+        // maxR2 is determined, so gather points in sphere
+        else if (d2 <= maxR2)
+        {
+          gathering = false;
+          res.emplace_back(ptId, d2);
+        }
+      } // if potential candidate
+    }   // for all points in this bin
+
+    return maxR2;
+  }
+
+  // Add points in the bin binIdx. Like GatherPoints(), except at this point
+  // maxR2 has been determined. Also will cull entire bins if they are not
+  // within the (minR2,maxR2] query footprint.
+  void AddPoints(int i, int j, int k, vtkIdType binIdx, int level,
+                 double minR2, double maxR2, vtkDist2TupleArray& res)
+  {
+    bool gathering = false;
+
+    // If there is nothing in the bin, or the bin is outside of the search space,
+    // skip processing the bin.
+    vtkIdType numIds = this->Bins->GetNumberOfIds(binIdx);
+    if (numIds <= 0 ||
+        this->CanCullBin(gathering, minR2, maxR2, i,j,k, level))
+    {
+      return;
+    }
+
+    // Okay, process the points in the bin.
+    const LocatorTuple<TIds>* ids = this->Bins->GetIds(binIdx);
+    double *pt, ptTmp[3];
+    for (vtkIdType i = 0; i < numIds; ++i)
+    {
+      vtkIdType ptId = ids[i].PtId;
+      pt = this->GetPoint(ptId, ptTmp);
+      //      this->DataSet->GetPoint(ptId, pt);
+      double d2 = vtkMath::Distance2BetweenPoints(this->X, pt);
+      if (d2 > minR2 && d2 <= maxR2)
+      {
+        res.emplace_back(ptId, d2);
+      } // if within shell footprint
+    }   // for all points in this bin
+  }
+}; // ShellIterator
+
+} // anonymous namespace
+
+
+namespace { //anonymous
+
+// Iterate over a *specified face* of a block of bins. Iteration occurs by
+// looping around the face center point at increasing face levels. Looping
+// continues until the face level is equal to the block level. This struct is
+// used in conjunction with BlockIterator to visit bins closer to a
+// generating point, and to ping-pong iterate over -/+ face points. The block
+// size, and therefore the sizes of the x, y, z faces, is specified by
+// blockLevel.
+struct BlockFaceIterator
+{
+  // The current state of iteration.
+  int BlockLevel;  //the current block over which iteration is occuring
+  int FaceCenter[3];   //the center of iteration of the current block face
+  int FaceNum;     //the face being iterated over: 0-xface,1-yface,2-zface
+  int FaceLevel;   //the current face level over which we are iterating
+  int Span;    //the topological width of the block at the current face level
+  int EdgeNum; //four edges of each face form a loop, the current edge
+  int NumIncs; //the number of iteration steps over the current edge
+  int IncNum;  //the current position along a block face edge
+  int Inc0[3]; //the index increment in the face "i" direction
+  int Inc1[3]; //the index increment in the face "j" direction
+  int IJK[3];  //the current IJK index of iteration
+
+  // Constructor requires block face type: i, j, or k.
+  BlockFaceIterator(int faceNum)
+  {
+    // The face being iterated over: -i, -j, or -k. Ping-ponging
+    // is used to iterate over the +i, +j, or +k block faces.
+    this->FaceNum = faceNum;
+
+    // Specify the increments to move to the next bin during face looping.
+    if ( this->FaceNum == 0 ) // -i face
+    {
+      this->Inc0[0] = 0;
+      this->Inc0[1] = 1;
+      this->Inc0[2] = 0;
+      this->Inc1[0] = 0;
+      this->Inc1[1] = 0;
+      this->Inc1[2] = 1;
+    }
+    else if ( this->FaceNum == 1 ) // -j face
+    {
+      this->Inc0[0] = 1;
+      this->Inc0[1] = 0;
+      this->Inc0[2] = 0;
+      this->Inc1[0] = 0;
+      this->Inc1[1] = 0;
+      this->Inc1[2] = 1;
+    }
+    else // if ( this->FaceNum == 0 ) // -k face
+    {
+      this->Inc0[0] = 1;
+      this->Inc0[1] = 0;
+      this->Inc0[2] = 0;
+      this->Inc1[0] = 0;
+      this->Inc1[1] = 1;
+      this->Inc1[2] = 0;
+    }
+  }
+
+  // Update the IJK index.
+  void GetIJK(int ijk[3])
+  {
+    ijk[0] = this->IJK[0];
+    ijk[1] = this->IJK[1];
+    ijk[2] = this->IJK[2];
+  }
+
+  // The following methods are used for looping around the face center point in
+  // a counterclockwise direction.
+  void MoveRight()
+  {
+    this->IJK[0] += this->Inc0[0];
+    this->IJK[1] += this->Inc0[1];
+    this->IJK[2] += this->Inc0[2];
+  }
+  void MoveUp()
+  {
+    this->IJK[0] += this->Inc1[0];
+    this->IJK[1] += this->Inc1[1];
+    this->IJK[2] += this->Inc1[2];
+  }
+  void MoveLeft()
+  {
+    this->IJK[0] -= this->Inc0[0];
+    this->IJK[1] -= this->Inc0[1];
+    this->IJK[2] -= this->Inc0[2];
+  }
+  void MoveDown()
+  {
+    this->IJK[0] -= this->Inc1[0];
+    this->IJK[1] -= this->Inc1[1];
+    this->IJK[2] -= this->Inc1[2];
+  }
+
+  // The i,j,k faces of the block overlap along edges and at vertices. To
+  // prevent retrieval of bins more than once, we make sure that potentially
+  // overlapping vertices are only retrieved once.
+  bool IsValid()
+  {
+    // The i-face always produces a valid IJK. Any i,j,k face loops not
+    // touching the block boundary edges are always valid as well.
+    if ( this->FaceNum == 0 || this->FaceLevel < this->BlockLevel)
+    {
+      return true;
+    }
+
+    // The j-face may revisit some edge bins (due to overlap with the
+    // +/- i face edges). So check the +/- i extremes for overlap.
+    else if ( this->FaceNum == 1 )
+    {
+      if ( this->IJK[0] == (this->FaceCenter[0] - this->FaceLevel) ||
+           this->IJK[0] == (this->FaceCenter[0] + this->FaceLevel) )
+      {
+        return false;
+      }
+    }
+
+    // The k-face may revisit some edge bins (due to overlap with the
+    // +/- i and +/- j face edges). Note: this code should not be
+    // visited since during iteration we prevent processing the outer
+    // k-face loop altogether, it's included for debugging purposes.
+    else //if ( this->FaceNum == 2 )
+    {
+      if ( this->IJK[0] == (this->FaceCenter[0] - this->FaceLevel) ||
+           this->IJK[0] == (this->FaceCenter[0] + this->FaceLevel) ||
+           this->IJK[1] == (this->FaceCenter[1] - this->FaceLevel) ||
+           this->IJK[1] == (this->FaceCenter[1] + this->FaceLevel) )
+      {
+        return false;
+      }
+    }
+
+    return true;
+  }
+
+  // Initialize the block face iteration process. Indicate the
+  // center of the block, and the block level. This is used to
+  // specify the face center of iteration.
+  void Initialize(int blockLevel, int blockCenter[3])
+  {
+    this->BlockLevel = blockLevel;
+    if ( this->FaceNum == 0 ) // -i face
+    {
+      this->FaceCenter[0] = blockCenter[0] - blockLevel;
+      this->FaceCenter[1] = blockCenter[1];
+      this->FaceCenter[2] = blockCenter[2];
+    }
+    else if ( this->FaceNum == 1 ) // -j face
+    {
+      this->FaceCenter[0] = blockCenter[0];
+      this->FaceCenter[1] = blockCenter[1] - blockLevel;
+      this->FaceCenter[2] = blockCenter[2];
+    }
+    else // if ( this->FaceNum == 0 ) // -k face
+    {
+      this->FaceCenter[0] = blockCenter[0];
+      this->FaceCenter[1] = blockCenter[1];
+      this->FaceCenter[2] = blockCenter[2] - blockLevel;;
+    }
+  }
+
+  // Internal methods for the face iteration process follow below. These just
+  // visit the bins on the face of a block without considering topological
+  // validity.  The iteration starts at the face center (level==0), and then
+  // grows outward one level at a time until the all bins associated with the
+  // face are visited. This method updates IJK[3] which is the current bin.
+  void _Begin(int faceLevel)
+  {
+    // The current level of face iteration
+    this->FaceLevel = faceLevel;
+
+    // Special case: starting at the center of the current face.
+    if ( faceLevel == 0 )
+    {
+      this->IJK[0] = this->FaceCenter[0];
+      this->IJK[1] = this->FaceCenter[1];
+      this->IJK[2] = this->FaceCenter[2];
+      return;
+    }
+
+    // General case: iterate over the four edges of the face (basically
+    // traverse loops around the face center). We start at the lower left of the
+    // current level, moving horizontally NumIncs steps before turning vertically
+    // along the next edge.
+    this->Span = 2*faceLevel + 1;
+
+    // Specify various iteration parameters, and the initial starting position
+    this->EdgeNum = 0;
+    this->IncNum = 0;
+    this->NumIncs = this->Span - 1;
+
+    if ( this->FaceNum == 0 ) // -i face
+    {
+      this->IJK[0] = this->FaceCenter[0];
+      this->IJK[1] = this->FaceCenter[1] - faceLevel + 1;
+      this->IJK[2] = this->FaceCenter[2] - faceLevel;
+    }
+    else if ( this->FaceNum == 1 )  // -j face
+    {
+      this->IJK[0] = this->FaceCenter[0] - faceLevel + 1;
+      this->IJK[1] = this->FaceCenter[1];
+      this->IJK[2] = this->FaceCenter[2] - faceLevel;
+    }
+    else // if ( this->FaceNum == 2 ) // -k face
+    {
+      this->IJK[0] = this->FaceCenter[0] - faceLevel + 1;
+      this->IJK[1] = this->FaceCenter[1] - faceLevel;
+      this->IJK[2] = this->FaceCenter[2];
+    }
+  }
+
+  // Return false when iteration over the current faceLevel loop is complete.
+  bool _Next()
+  {
+    // Special case for face level == 0.
+    if ( this->FaceLevel == 0 )
+    {
+      return false;
+    }
+
+    // The k-face special case for skipping the whole outer loop on
+    // the k block face.
+    if ( this->FaceNum == 2 &&
+         this->FaceLevel == this->BlockLevel )
+    {
+      return false;
+    }
+
+    // Now for the general case. We traverse the four edges that
+    // form a loop of bins around the face center point.
+    this->IncNum++; //advance along current edge
+    switch ( this->EdgeNum )
+    {
+      case 0: //lower edge
+        if ( this->IncNum < this->NumIncs )
+        {
+          this->MoveRight();
+        }
+        else //move to next edge
+        {
+          this->EdgeNum = 1;
+          this->IncNum = 0;
+          this->MoveUp();
+        }
+        break;
+      case 1: //right edge
+        if ( this->IncNum < this->NumIncs )
+        {
+          this->MoveUp();
+        }
+        else //move to next edge
+        {
+          this->EdgeNum = 2;
+          this->IncNum = 0;
+          this->MoveLeft();
+        }
+        break;
+      case 2: //upper edge
+        if ( this->IncNum < this->NumIncs )
+        {
+          this->MoveLeft();
+        }
+        else //move to next edge
+        {
+          this->EdgeNum = 3;
+          this->IncNum = 0;
+          this->MoveDown();
+        }
+        break;
+      case 3: //left edge
+        if ( this->IncNum < this->NumIncs )
+        {
+          this->MoveDown();
+        }
+        else //move to next edge
+        {
+          return false;
+        }
+        break;
+    default: //terminate loop
+        return false;
+    }
+
+    return true;
+  }
+
+  // Basically just sets the iteration starting point for the face loops
+  // at the i face level==0.
+  void Begin(int ijk[3])
+  {
+    this->_Begin(0);
+    this->GetIJK(ijk);
+  }
+
+  // Return false when iteration over the entirety of the current face
+  // completes.  Rectangular rings of nested block face loops are processed
+  // until all bins on the face are visited. When all face loops have been
+  // processed, then return false;
+  bool Next(int ijk[3])
+  {
+    // Loop until valid IJK is produced
+    while ( this->_Next() ) // returns false when level is complete
+    {
+      if ( this->IsValid() )
+      {
+        this->GetIJK(ijk);
+        return true;
+      }
+    }
+
+    // If here, the current loop at face level has been exhausted. Start the next
+    // face loop at the next level, or check and see if all face loops have been
+    // visited.
+    if ( this->FaceLevel < this->BlockLevel )
+    {
+      this->_Begin(this->FaceLevel+1);
+      this->GetIJK(ijk);
+      return true;
+    }
+    else
+    {
+      return false;
+    }
+  } // Next()
+}; // BlockFaceIterator
+
+// Hard coded block traversals for lower levels. Note the ping-pong
+// order (traversal of opposite bins).
+const int Level1[26][3] = {
+  {-1,0,0}, {1,0,0}, {0,-1,0}, {0,1,0}, {0,0,-1}, {0,0,1},  //six face centers
+  {0,-1,-1}, {0,1,1}, {0,1,-1}, {0,-1,1},                   //centers of x-edges
+  {-1,0,-1}, {1,0,1}, {1,0,-1}, {-1,0,1},                   //centers of y-edges
+  {-1,-1,0}, {1,1,0}, {1,-1,0}, {-1,1,0},                   //centers of z-edges
+  {-1,-1,-1}, {1,1,1}, {1,-1,-1}, {-1,1,1},                 //eight corners
+  {-1,1,-1}, {1,-1,1}, {1,1,-1}, {-1,-1,1}
+}; //Level1
+
+// Face centers, spiraling out with ping-pong traversal.
+const int Level2[98][3] = {
+  {-2,0,0},{2,0,0},{0,-2,0},{0,2,0},{0,0,-2},{0,0,2},{-2,0,-1},
+  {2,0,-1},{0,-2,-1},{0,2,-1},{0,-1,-2},{0,-1,2},{-2,1,-1},{2,1,-1},
+  {1,-2,-1},{1,2,-1},{1,-1,-2},{1,-1,2},{-2,1,0},{2,1,0},{1,-2,0},
+  {1,2,0},{1,0,-2},{1,0,2},{-2,1,1},{2,1,1},{1,-2,1},{1,2,1},
+  {1,1,-2},{1,1,2},{-2,0,1},{2,0,1},{0,-2,1},{0,2,1},{0,1,-2},
+  {0,1,2},{-2,-1,1},{2,-1,1},{-1,-2,1},{-1,2,1},{-1,1,-2},{-1,1,2},
+  {-2,-1,0},{2,-1,0},{-1,-2,0},{-1,2,0},{-1,0,-2},{-1,0,2},{-2,-1,-1},
+  {2,-1,-1},{-1,-2,-1},{-1,2,-1},{-1,-1,-2},{-1,-1,2},{-1,-2,-2},{-1,2,-2},
+  {-2,-1,-2},{2,-1,-2},{0,-2,-2},{0,2,-2},{-2,0,-2},{2,0,-2},{1,-2,-2},
+  {1,2,-2},{-2,1,-2},{2,1,-2},{1,-2,2},{1,2,2},{-2,2,-2},{2,2,-2},
+  {0,-2,2},{0,2,2},{-2,2,-1},{2,2,-1},{-1,-2,2},{-1,2,2},{-2,2,0},
+  {2,2,0},{-2,2,1},{2,2,1},{-2,2,2},{2,2,2},{-2,1,2},{2,1,2},
+  {-2,0,2},{2,0,2},{-2,-1,2},{2,-1,2},{-2,-2,2},{2,-2,2},{-2,-2,1},
+  {2,-2,1},{-2,-2,0},{2,-2,0},{-2,-2,-1},{2,-2,-1},{-2,-2,-2},{2,-2,-2}
+}; //Level2
+
+const int Level3[218][3] = {
+  {-3,0,0},{3,0,0},{0,-3,0},{0,3,0},{0,0,-3},{0,0,3},{-3,0,-1},
+  {3,0,-1},{0,-3,-1},{0,3,-1},{0,-1,-3},{0,-1,3},{-3,1,-1},{3,1,-1},
+  {1,-3,-1},{1,3,-1},{1,-1,-3},{1,-1,3},{-3,1,0},{3,1,0},{1,-3,0},
+  {1,3,0},{1,0,-3},{1,0,3},{-3,1,1},{3,1,1},{1,-3,1},{1,3,1},
+  {1,1,-3},{1,1,3},{-3,0,1},{3,0,1},{0,-3,1},{0,3,1},{0,1,-3},
+  {0,1,3},{-3,-1,1},{3,-1,1},{-1,-3,1},{-1,3,1},{-1,1,-3},{-1,1,3},
+  {-3,-1,0},{3,-1,0},{-1,-3,0},{-1,3,0},{-1,0,-3},{-1,0,3},{-3,-1,-1},
+  {3,-1,-1},{-1,-3,-1},{-1,3,-1},{-1,-1,-3},{-1,-1,3},{-3,-1,-2},{3,-1,-2},
+  {-1,-3,-2},{-1,3,-2},{-1,-2,-3},{-1,-2,3},{-3,0,-2},{3,0,-2},{0,-3,-2},
+  {0,3,-2},{0,-2,-3},{0,-2,3},{-3,1,-2},{3,1,-2},{1,-3,-2},{1,3,-2},
+  {1,-2,-3},{1,-2,3},{-3,2,-2},{3,2,-2},{2,-3,-2},{2,3,-2},{2,-2,-3},
+  {2,-2,3},{-3,2,-1},{3,2,-1},{2,-3,-1},{2,3,-1},{2,-1,-3},{2,-1,3},
+  {-3,2,0},{3,2,0},{2,-3,0},{2,3,0},{2,0,-3},{2,0,3},{-3,2,1},
+  {3,2,1},{2,-3,1},{2,3,1},{2,1,-3},{2,1,3},{-3,2,2},{3,2,2},
+  {2,-3,2},{2,3,2},{2,2,-3},{2,2,3},{-3,1,2},{3,1,2},{1,-3,2},
+  {1,3,2},{1,2,-3},{1,2,3},{-3,0,2},{3,0,2},{0,-3,2},{0,3,2},
+  {0,2,-3},{0,2,3},{-3,-1,2},{3,-1,2},{-1,-3,2},{-1,3,2},{-1,2,-3},
+  {-1,2,3},{-3,-2,2},{3,-2,2},{-2,-3,2},{-2,3,2},{-2,2,-3},{-2,2,3},
+  {-3,-2,1},{3,-2,1},{-2,-3,1},{-2,3,1},{-2,1,-3},{-2,1,3},{-3,-2,0},
+  {3,-2,0},{-2,-3,0},{-2,3,0},{-2,0,-3},{-2,0,3},{-3,-2,-1},{3,-2,-1},
+  {-2,-3,-1},{-2,3,-1},{-2,-1,-3},{-2,-1,3},{-3,-2,-2},{3,-2,-2},{-2,-3,-2},
+  {-2,3,-2},{-2,-2,-3},{-2,-2,3},{-2,-3,-3},{-2,3,-3},{-3,-2,-3},{3,-2,-3},
+  {-1,-3,-3},{-1,3,-3},{-3,-1,-3},{3,-1,-3},{0,-3,-3},{0,3,-3},{-3,0,-3},
+  {3,0,-3},{1,-3,-3},{1,3,-3},{-3,1,-3},{3,1,-3},{2,-3,-3},{2,3,-3},
+  {-3,2,-3},{3,2,-3},{2,-3,3},{2,3,3},{-3,3,-3},{3,3,-3},{1,-3,3},
+  {1,3,3},{-3,3,-2},{3,3,-2},{0,-3,3},{0,3,3},{-3,3,-1},{3,3,-1},
+  {-1,-3,3},{-1,3,3},{-3,3,0},{3,3,0},{-2,-3,3},{-2,3,3},{-3,3,1},
+  {3,3,1},{-3,3,2},{3,3,2},{-3,3,3},{3,3,3},{-3,2,3},{3,2,3},
+  {-3,1,3},{3,1,3},{-3,0,3},{3,0,3},{-3,-1,3},{3,-1,3},{-3,-2,3},
+  {3,-2,3},{-3,-3,3},{3,-3,3},{-3,-3,2},{3,-3,2},{-3,-3,1},{3,-3,1},
+  {-3,-3,0},{3,-3,0},{-3,-3,-1},{3,-3,-1},{-3,-3,-2},{3,-3,-2},{-3,-3,-3},
+  {3,-3,-3}
+}; //Level3
+
+// Iterate over the boundary bins of a block of bins. The block is centered
+// at Center, with width/height/depth of 2*Level+1. Note that this iterator
+// deals strictly with topological concerns (iteration, and inclusion in
+// topological space). For performance, block levels==0 and ==1 are hard
+// coded to return the bins in near-optimal order (i.e., bins closer to the
+// block center are returned first). The general iteration case (level>1) is
+// performed using the BlockFaceIterator.
+struct BlockIterator
+{
+  int Divs[3];        //the topology of a regular (locator) binning
+  vtkIdType BinSlice; //the size of a slice of bins
+  int MaxLevel;       //maximum level of iteration for the block+center
+
+  // The current state of iteration.
+  int Level;   //the current level over which we are iterating
+  int Center[3]; //the center of iteration of the block
+  int Span;    //the topological width of the block at current level
+  int NumBins; //total number of bins to iterate over at current level
+  int BinNum;  //the current iteration position
+  int Interior;//indicate whether (current bin+level) is interior to the block
+  int IJK[3];  //the current IJK index of iteration
+
+  // Traversal info to support level>1 general iteration over bins on the
+  // faces of the block. We need only the -i, -j, and -k block faces; using
+  // ping-ponging (to opposite face) we visit the +i, +j, and +k faces as well.
+  int BinNumRange[4];
+  BlockFaceIterator IFace, JFace, KFace;
+
+  // Constructor defines three face types (-i, -j, -k).
+  BlockIterator() : IFace(0), JFace(1), KFace(2) {}
+
+  // Convenience method to get the current bin id from the current bin IJK.
+  vtkIdType GetBinId()
+  {
+    return (this->IJK[0] + this->IJK[1]*this->Divs[0] + this->IJK[2]*this->BinSlice);
+  }
+
+  // Determine if the current bin is within the locator binning.
+  bool IsValid()
+  {
+    if ( this->Interior)
+    {
+      return true;
+    }
+
+    if ( this->IJK[0] < 0 || this->IJK[0] >= this->Divs[0] ||
+         this->IJK[1] < 0 || this->IJK[1] >= this->Divs[1] ||
+         this->IJK[2] < 0 || this->IJK[2] >= this->Divs[2] )
+    {
+      return false;
+    }
+    return true;
+  }
+
+  // Initialize the iterator. It is required that the center is
+  // within the topological binning specified by divs[3].
+  void Initialize(int divs[3], int maxLevel)
+  {
+    this->Divs[0] = divs[0];
+    this->Divs[1] = divs[1];
+    this->Divs[2] = divs[2];
+    this->BinSlice = divs[0] * divs[1];
+    this->MaxLevel = maxLevel;
+  }
+
+  // Internal methods for the iteration process follow below. These just
+  // visit the surface of the block without considering topological validity.
+  // Begin processing the block at the given level. Bins are returned in
+  // this->IJK[3]. The level must be >=0, and the center within the specified
+  // Divs[3].
+  void _Begin(int level, int center[3])
+  {
+    // The level being iterated over
+    this->Level = level;
+
+    // The center of iteration in topological coordinates.
+    this->Center[0] = center[0];
+    this->Center[1] = center[1];
+    this->Center[2] = center[2];
+
+    // Starting iteration bin is always 0
+    this->BinNum = 0;
+
+    // Special case for level 0.
+    if ( level == 0 )
+    {
+      this->NumBins = 1;
+      this->IJK[0] = this->Center[0];
+      this->IJK[1] = this->Center[1];
+      this->IJK[2] = this->Center[2];
+      return;
+    }
+
+    // The span. This comes into play later to process edge and face bins
+    // when the level>1.
+    this->Span = 2*level + 1;
+
+    // The total number of bins to process
+    this->NumBins = (level==0 ? 1 : (this->Span * this->Span * this->Span) -
+                     ((2*(level-1)+1) * (2*(level-1)+1) * (2*(level-1)+1)));
+
+    // Determine whether the iteration region is inside of the block. If the iteration
+    // region overlaps the boundary (i.e., is not interior), then bin validity checks
+    // have to be performed.
+    this->Interior = true;
+    if ( (this->Center[0] - level) < 0 || (this->Center[0] + level) >= this->Divs[0] ||
+         (this->Center[1] - level) < 0 || (this->Center[1] + level) >= this->Divs[1] ||
+         (this->Center[2] - level) < 0 || (this->Center[2] + level) >= this->Divs[2] )
+    {
+      this->Interior = false;
+    }
+
+    // Special case for levels 1-3. The bins are traversed in ping-pong order
+    // (-/+ face centers, edges, and then corner points).
+    if ( level == 1 )
+    {
+      // Iteration always begins at the center of the (-i)-face.
+      this->IJK[0] = this->Center[0] + Level1[0][0];
+      this->IJK[1] = this->Center[1] + Level1[0][1];
+      this->IJK[2] = this->Center[2] + Level1[0][2];
+      return;
+    }
+    else if ( level == 2 )
+    {
+      // Iteration always begins at the center of the (-i)-face.
+      this->IJK[0] = this->Center[0] + Level2[0][0];
+      this->IJK[1] = this->Center[1] + Level2[0][1];
+      this->IJK[2] = this->Center[2] + Level2[0][2];
+      return;
+    }
+    else if ( level == 3 )
+    {
+      // Iteration always begins at the center of the (-i)-face.
+      this->IJK[0] = this->Center[0] + Level3[0][0];
+      this->IJK[1] = this->Center[1] + Level3[0][1];
+      this->IJK[2] = this->Center[2] + Level3[0][2];
+      return;
+    }
+
+    // Otherwise general case for level>3. Process the three i, j, k boundary
+    // bins of the current cuboid iteration sublock using ping-pong
+    // traversal.  Begin by setting up some iteration ranges for each of the
+    // i, j, k boundary planes.
+    this->BinNumRange[0] = 0;
+    this->BinNumRange[1] = 2 * (this->Span * this->Span);
+    this->BinNumRange[2] = this->BinNumRange[1] + (2 * this->Span * (this->Span-2));
+    this->BinNumRange[3] = this->BinNumRange[2] + (2 * (this->Span-2) * (this->Span-2));
+    assert(this->BinNumRange[3] == this->NumBins);
+
+    // Initialize the block face iteration process (for the general case).
+    this->IFace.Initialize(level, center);
+    this->JFace.Initialize(level, center);
+    this->KFace.Initialize(level, center);
+
+    // Start in the center of the i-face.
+    this->IFace.Begin(this->IJK);
+  } // _Begin
+
+  // Return false when iteration over the entire block is complete. We do not worry
+  // at this point if the returned IJK is valid, this will be checked by the calling
+  // Next() method.
+  bool _Next()
+  {
+    // Advance the current bin number
+    this->BinNum++;
+
+    // Special case for level 0, or if visited all bins in the current level
+    int level = this->Level;
+    if ( level == 0 || this->BinNum >= this->NumBins || level > this->MaxLevel )
+    {
+      return false;
+    }
+
+    // Special case for levels 1-3
+    if ( level == 1 )
+    {
+      this->IJK[0] = this->Center[0] + Level1[this->BinNum][0];
+      this->IJK[1] = this->Center[1] + Level1[this->BinNum][1];
+      this->IJK[2] = this->Center[2] + Level1[this->BinNum][2];
+      return true;
+    }
+    else if ( level == 2 )
+    {
+      this->IJK[0] = this->Center[0] + Level2[this->BinNum][0];
+      this->IJK[1] = this->Center[1] + Level2[this->BinNum][1];
+      this->IJK[2] = this->Center[2] + Level2[this->BinNum][2];
+      return true;
+    }
+    else if ( level == 3 )
+    {
+      this->IJK[0] = this->Center[0] + Level3[this->BinNum][0];
+      this->IJK[1] = this->Center[1] + Level3[this->BinNum][1];
+      this->IJK[2] = this->Center[2] + Level3[this->BinNum][2];
+      return true;
+    }
+
+    // Otherwise The general case with level>3: process the points on the
+    // boundary of the block.  We visit the -/+i, -/+j, -/+k planes in "round
+    // robin" order, at the same time ping ponging from bins on the "-" plane
+    // to opposite bins on the "+" plane.
+
+    // The total number of bins on i+j+k faces; the i+j faces; and then
+    // the +i faces.
+    vtkIdType nijk = 3 * (this->BinNumRange[3] - this->BinNumRange[2]);
+    vtkIdType nij = 2 * (2*this->BinNumRange[2] - this->BinNumRange[1] - this->BinNumRange[3]);
+    vtkIdType ni = (2*this->BinNumRange[1] - this->BinNumRange[2]);
+
+    // Process the interior face bins on the +/- i,j, and k faces.
+    // These are bins strictly interior to the i,j,k faces.
+    const int binNum = this->BinNum;
+    if ( binNum < nijk )
+    {
+      const int idx = binNum % 6;
+      switch ( idx )
+      {
+        case 0: // The Begin() method has initialized IFace traversal
+          this->IFace.Next(this->IJK);
+          break;
+        case 1:
+          this->IJK[0] = this->Center[0] + level; //i-pong
+          break;
+        case 2:
+          if (binNum == 2)
+          {
+            this->JFace.Begin(this->IJK); // Initialize JFace traversal
+          }
+          else
+          {
+            this->JFace.Next(this->IJK);
+          }
+          break;
+        case 3:
+          this->IJK[1] = this->Center[1] + level; //j-pong
+          break;
+        case 4:
+          if (binNum == 4)
+          {
+            this->KFace.Begin(this->IJK); // Initialize KFace traversal
+          }
+          else
+          {
+            this->KFace.Next(this->IJK);
+          }
+          break;
+        case 5:
+          this->IJK[2] = this->Center[2] + level; //k-pong
+          break;
+      }
+    }
+
+    // Process the remaining bins on +/- i and j faces. These
+    // remaining faces are along i,j face edges.
+    else if ( binNum < (nij+nijk) )
+    {
+      const int idx = binNum % 4;
+      switch ( idx )
+      {
+        case 0:
+          this->IFace.Next(this->IJK);
+          break;
+        case 1:
+          this->IJK[0] = this->Center[0] + level; //i-pong
+          break;
+        case 2:
+          this->JFace.Next(this->IJK);
+          break;
+        case 3:
+          this->IJK[1] = this->Center[1] + level; //j-pong
+          break;
+      }
+    }
+
+    // Process the remaining bins on +/- i faces. These remaining bins
+    // are along i face edges.
+    else // if ( this->BinNum < (ni+nij+nijk) )
+    {
+      if ( ! (binNum % 2) )
+      {
+        this->IFace.Next(this->IJK);
+      }
+      else
+      {
+        this->IJK[0] = this->Center[0] + level; //i-pong
+      }
+    }
+    return true;
+  } // _Next
+
+  // Return a valid binId at the iteration starting point.
+  vtkIdType Begin(int blockLevel, int blockCenter[3])
+  {
+    // Now iterate over this block
+    this->_Begin(blockLevel,blockCenter);
+    while ( !this->IsValid() )
+    {
+      this->_Next();
+    }
+    return this->GetBinId();
+  }
+
+  // Return a valid binId, or a -1 if the iteration for this level is
+  // complete. Note that the iteration occurs in a prescribed order, so
+  // intermediate information is computed incrementally as needed.
+  vtkIdType Next()
+  {
+    // Get the next bin and check whether it is valid. If so,
+    // return it. Otherwise, get the next valid bin.
+    while ( this->BinNum < this->NumBins )
+    {
+      if ( !this->_Next() )
+      {
+        return (-1);
+      }
+      if ( this->IsValid() )
+      {
+        return this->GetBinId();
+      }
+    }
+    return (-1); //end of bins at current level
+  }
+
+}; //BlockIterator
+
+template <typename TIds>
+struct SphericalBinIterator : public vtkStaticPointLocator::vtkSphericalBinIterator
+{
+  // Stuff that doesn't change once the locator is built
+  vtkStaticPointLocator* Locator;
+  BucketList<TIds>* Bins; // the data buckets
+  vtkDataSet* DataSet;    // access dataset points
+  double* FastPoints;     // fast path for points access
+  int Divs[3];            // Locator divisions
+
+  // Stuff that changes over the course of the iteration
+  int Level;       // The current level of iteration
+  double X[3];     // The center of the iterator in physical space
+  int Center[3];   // The center of the iterator in index space
+  vtkIdType NumSpheres; // The number of inclusive spheres
+  double *Spheres; // The spheres, 4 tuples with (x,y,z,r2)
+
+  // Use to enable / disable bin culling - it's not worth it for low levels.
+  int LEVEL_QUERY_THRESHOLD = 3;
+
+  // The core class that performs iteration over blocks of different levels.
+  BlockIterator BIter;
+
+  SphericalBinIterator(vtkStaticPointLocator* locator)
+  {
+    this->Locator = locator;
+    this->Bins = static_cast<BucketList<TIds>*>(locator->GetBuckets());
+    this->DataSet = locator->GetDataSet();
+    this->FastPoints = this->Bins->FastPoints;
+    this->Divs[0] = this->Bins->Divisions[0];
+    this->Divs[1] = this->Bins->Divisions[1];
+    this->Divs[2] = this->Bins->Divisions[2];
+    this->BIter.Initialize(this->Divs,this->Bins->MaxLevel);
+  }
+
+  // Fast path for double points.
+  inline double* GetPoint(vtkIdType ptId, double* pt) { return (this->FastPoints + 3 * ptId); }
+
+  // Get the current bin/bucket id; satisfy virtual API
+  vtkIdType GetBucketId() override {return this->BIter.GetBinId();}
+
+  // Get the current bin/bucket IJK position; satify virtual API.
+  void GetBucket(int ijk[3]) override
+  {
+    ijk[0] = this->BIter.IJK[0];
+    ijk[1] = this->BIter.IJK[1];
+    ijk[2] = this->BIter.IJK[2];
+  }
+
+  // Compute the minimum distance of the block of bins to the center of iteration.
+  void ComputeMinD2(int level)
+  {
+    this->MinD2 = VTK_FLOAT_MAX;
+    double d, d2;
+    for (auto i=0; i<3; ++i)
+    {
+      if ( (this->Center[i] - level) >= 0 )
+      {
+        d = this->X[i] - (this->Bins->Bounds[2*i] + (this->Center[i]-level+1)*this->Bins->H[i]);
+        d2 = d*d;
+        this->MinD2 = std::min(d2,this->MinD2);
+      }
+      if ( (this->Center[i] + level) < this->Divs[i] )
+      {
+        d = (this->Bins->Bounds[2*i] + (this->Center[i]+level)*this->Bins->H[i]) - this->X[i];
+        d2 = d*d;
+        this->MinD2 = std::min(d2,this->MinD2);
+      }
+    }
+  }
+
+  // Begin iterating over bins, starting at level==0.
+  bool Begin(vtkIdType pid, double x[3], vtkDist2TupleArray& results) override
+  {
+    // Clear out any previous results.
+    results.clear();
+
+    // Initialize starting values
+    this->Level = 0;
+    this->X[0] = x[0];
+    this->X[1] = x[1];
+    this->X[2] = x[2];
+    this->MinD2 = 0.0;
+
+    // Find the bucket/bin the point is in. This is the center of the request
+    // footprint.
+    this->Bins->GetBucketIndices(x, this->Center);
+    vtkIdType binIdx = this->BIter.Begin(this->Level, this->Center);
+
+    // Prepare the points for processing. Add all points at level==0.
+    vtkIdType numIds = this->Bins->GetNumberOfIds(binIdx);
+    const LocatorTuple<TIds>* ids = this->Bins->GetIds(binIdx);
+    double *pt, ptTmp[3];
+    for (vtkIdType i = 0; i < numIds; ++i)
+    {
+      vtkIdType ptId = ids[i].PtId;
+      if ( pid != ptId )
+      {
+        pt = this->GetPoint(ptId, ptTmp);
+        double d2 = vtkMath::Distance2BetweenPoints(this->X, pt);
+        results.emplace_back(ptId,d2);
+      }
+    }
+
+    // Initial call at level==0 it's best to sort the points
+    std::sort(results.begin(), results.end());
+
+    return true;
+  }
+
+  bool Next(double rad2, vtkDoubleArray* spheres, vtkDist2TupleArray& results) override
+  {
+    // Grab points in the bin. Make sure there is something useful to
+    // return.
+    vtkIdType binId, numIds;
+    bool foundBin=false;
+    while ( !foundBin )
+    {
+      if ( (binId=this->BIter.Next()) < 0 )
+      {
+        if ( ++this->Level >= this->BIter.MaxLevel )
+        {
+          return false; //completed iteration
+        }
+        // Increasing to the next level
+        this->ComputeMinD2(this->Level);
+        if ( rad2 < this->MinD2 )
+        {
+          return false; //completed iteration
+        }
+
+        // Move on to next level
+        binId = this->BIter.Begin(this->Level,this->Center);
+      } // if have a valid binId
+
+      // Make sure there are some points in the bin. Otherwise skip.
+      if ( (numIds=this->Bins->GetNumberOfIds(binId)) <= 0 )
+      {
+        continue;
+      }
+
+      // See whether the bin can be culled with the Voronoi flower or circumflower.
+      // Culling is most effective at higher levels of block iteration.
+      if ( this->Level >= this->LEVEL_QUERY_THRESHOLD )
+      {
+        // See if the bin is outside of the Circumflower / radius of security
+        double min[3], max[3];
+        this->Bins->GetBucketBounds(BIter.IJK[0], BIter.IJK[1], BIter.IJK[2], min,max);
+        if ( ! vtkBoundingBox::IntersectsSphere(min,max, this->X,rad2) )
+        {
+          continue;
+        }
+        // In Voronoi flower
+        if ( spheres )
+        {
+          vtkIdType sNum, numSpheres = spheres->GetNumberOfTuples();
+          const double* sphere = spheres->GetPointer(0);
+          for ( sNum=0; sNum < numSpheres; ++sNum, sphere+=4 )
+          {
+            if ( vtkBoundingBox::IntersectsSphere(min,max, sphere, sphere[3]) )
+            {
+              break;
+            }
+          } // See if the bin falls into any one of the petals
+          if ( sNum >= numSpheres ) // no intersection
+          {
+            continue;
+          }
+        }
+      } // if level is large enough to warrant in culling.
+
+      // At this point we can load data from the current bin.
+      results.clear();
+      const LocatorTuple<TIds>* ids = this->Bins->GetIds(binId);
+      double *pt, ptTmp[3];
+
+      if ( numIds == 1 )
+      {
+        vtkIdType ptId = ids[0].PtId;
+        pt = this->GetPoint(ptId, ptTmp);
+        double d2 = vtkMath::Distance2BetweenPoints(this->X, pt);
+        if ( d2 <= rad2 )
+        {
+          results.emplace_back(ptId,d2);
+        }
+      } // adding a single point
+
+      // Find the single point closest to the generator point. This will
+      // insert it before the others in the bin, avoiding a few hull clips.
+      else //processing more than one point
+      {
+        double minR2 = VTK_FLOAT_MAX;
+        size_t pos;
+        for (vtkIdType i = 0; i < numIds; ++i)
+        {
+          vtkIdType ptId = ids[i].PtId;
+          pt = this->GetPoint(ptId, ptTmp);
+          double d2 = vtkMath::Distance2BetweenPoints(this->X, pt);
+          if ( d2 <= rad2 )
+          {
+            results.emplace_back(ptId,d2);
+            if (d2 < minR2)
+            {
+              pos = results.size()-1;
+              minR2 = d2;
+            }
+          }
+        }
+        // Swap the closest point in the bin to first position.
+        if ( results.size() > 1 && pos != 0 )
+        {
+          std::swap(results[0],results[pos]);
+        }
+      } //potentially insert more than 1 point
+
+      // Make sure there is something to return
+      if ( results.size() > 0 )
+      {
+        foundBin = true;
+      }
+    } // while haven't found non-culled bin with points
+
+    return true;
+  }
+}; // SphericalBinIterator
+
+} // anonymous namespace
+
+// Create a sphere locator of the correct type.
+vtkStaticPointLocator::vtkSphericalBinIterator*
+vtkStaticPointLocator::NewSphericalBinIterator()
+{
+  if (this->LargeIds)
+  {
+    return new SphericalBinIterator<vtkIdType>(this);
+  }
+  else
+  {
+    return new SphericalBinIterator<int>(this);
+  }
+}
+
+//-----------------------------------------------------------------------------
+// This algorithm works by grabbing the first N points it finds (using an
+// expanding wave across nearby bins so this initial set of points is
+// reasonably close to the query point). This operation also determines a
+// maximum maxR2 defining the radius of the initial nearby set around the query
+// point. Then, resuming the traversal after grabbing this initial initial
+// set / N points, all remaining points whose dist2 <= maxR2 are added to
+// the results list.  A radial sort operation of the points is performed if
+// requested. Optional spheres can be used to that only data within them
+// are processed.
+template <typename TIds>
+double BucketList<TIds>::FindNPointsInShell(
+  int N, const double x[3], vtkDist2TupleArray& results,
+  double minR2, bool sort, vtkDoubleArray* spheres)
+{
+  // Clear out any previous results.
+  results.clear();
+
+  // Find the bucket/bin the point is in. This is the center of the request
+  // footprint.
+  int center[3];
+  this->GetBucketIndices(x, center);
+
+  // Traverse and gather points in the bucket/bins contained in the shell
+  // request (minR,maxR].
+  double minR = sqrt(minR2);
+  double maxR = 0, maxR2 = 0;
+
+  // Determine absolute limits of iteration (based on possible number of points).
+  vtkIdType numPts = this->DataSet->GetNumberOfPoints();
+  N = (numPts < N ? numPts : N);
+
+  // Gather N points if possible and determine maxR2. Make sure all points within maxR2
+  // have been found. We use a shell iterator to grow a "rectangular" shell from the center bin.
+  // Skip over bins inside the inner radius minR2. The bin index is updated during iteration,
+  // a binIdx<0 is returned when the iteration is exhausted.
+  vtkIdType binIdx;
+  int currentLevel = (minR <= 0 ? 0 : static_cast<int>(std::floor(minR / (2.0 * this->BinRadius))));
+  ShellIterator<TIds> siter(this->DataSet, this, this->Divisions, this->BinRadius,
+                            spheres, x, center);
+
+  // Loop across levels, accruing points as we go. This will determine the maxR2. It also
+  // carves out some inner levels (based on current level) that do not have to be revisited.
+  while (results.size() < N && currentLevel < this->MaxLevel)
+  {
+    int i, j, k;
+    binIdx = siter.Initialize(currentLevel, i, j, k);
+    // Basically iterating over a "rectangular" footprint defined from
+    // the current level.
+    while (binIdx >= 0)
+    {
+      maxR2 = siter.GatherPoints(i, j, k, binIdx, currentLevel,
+                                 N, minR2, maxR2, results);
+      binIdx = siter.NextBin(i,j,k);
+    }
+    ++currentLevel;
+  }
+  int level = currentLevel - 1; // reset to the last level processed
+
+  // We have determined maxR2 and ~N points in the request annulus
+  // (minR2 < p_d2 <= maxR2). Now gather any other remaining points
+  // within the request. It's typical that the number of points
+  // returned is >N.
+  maxR = sqrt(maxR2);
+
+  // Determine the range of indices in each direction based on radius maxR.
+  // This block of bins is processed to gather any additional points with
+  // radius <=maxR2.
+  double xMin[3], xMax[3];
+  xMin[0] = x[0] - maxR;
+  xMin[1] = x[1] - maxR;
+  xMin[2] = x[2] - maxR;
+  xMax[0] = x[0] + maxR;
+  xMax[1] = x[1] + maxR;
+  xMax[2] = x[2] + maxR;
+
+  // Find the rectangular footprint in the locator
+  int ijkMin[3], ijkMax[3];
+  this->GetBucketIndices(xMin, ijkMin);
+  this->GetBucketIndices(xMax, ijkMax);
+
+  // Add points within the footprint (defined by (center,level) and the
+  // spherical shell request (minR2,maxR2] possibly cropped by the
+  // Voronoi flower petals.  Points within the (center+level)
+  // footprint have already been processed, so don't add them again.
+  vtkIdType jOffset, kOffset;
+  vtkIdType icmLevel = (center[0] - level), icpLevel = (center[0] + level);
+  vtkIdType jcmLevel = (center[1] - level), jcpLevel = (center[1] + level);
+  vtkIdType kcmLevel = (center[2] - level), kcpLevel = (center[2] + level);
+  for (int k = ijkMin[2]; k <= ijkMax[2]; ++k)
+  {
+    kOffset = k * this->xyD;
+    for (int j = ijkMin[1]; j <= ijkMax[1]; ++j)
+    {
+      jOffset = j * this->xD;
+      for (int i = ijkMin[0]; i <= ijkMax[0]; ++i)
+      {
+        // Any bin outside the level processed earlier should be visited.
+        if ((i > icpLevel || i < icmLevel) || (j > jcpLevel || j < jcmLevel) ||
+            (k > kcpLevel || k < kcmLevel))
+        {
+          binIdx = i + jOffset + kOffset;
+          siter.AddPoints(i, j, k, binIdx, level, minR2, maxR2, results);
+        }
+      } // i-footprint
+    }   // j-footprint
+  }     // k-footprint
+
+  // Sort if requested
+  if (sort)
+  {
+    std::sort(results.begin(), results.end());
+  }
+
+  return maxR2;
+}
+
+//------------------------------------------------------------------------------
+// The radius R defines a block of buckets which the sphere of radius R may
 // touch.
 template <typename TIds>
 void BucketList<TIds>::FindPointsWithinRadius(double R, const double x[3], vtkIdList* result)
@@ -1918,6 +3325,8 @@ vtkStaticPointLocator::vtkStaticPointLocator()
   this->MaxNumberOfBuckets = VTK_INT_MAX;
   this->LargeIds = false;
   this->TraversalOrder = BIN_ORDER;
+  this->Padding = 0.0;
+  this->Static = false;
 }
 
 //------------------------------------------------------------------------------
@@ -1945,6 +3354,11 @@ void vtkStaticPointLocator::FreeSearchStructure()
 //------------------------------------------------------------------------------
 void vtkStaticPointLocator::BuildLocator()
 {
+  // Short circuit mtime query process in tight loops
+  if ( this->Static )
+  {
+    return;
+  }
   // don't rebuild if build time is newer than modified and dataset modified time
   if (this->Buckets && this->BuildTime > this->MTime && this->BuildTime > this->DataSet->GetMTime())
   {
@@ -1999,6 +3413,12 @@ void vtkStaticPointLocator::BuildLocatorInternal()
   numBuckets = (numBuckets > this->MaxNumberOfBuckets ? this->MaxNumberOfBuckets : numBuckets);
 
   vtkBoundingBox bbox(bounds);
+  // If bounds padding is specified, inflate it
+  if ( this->Padding > 0. )
+  {
+    bbox.Inflate(this->Padding);
+  }
+
   if (this->Automatic)
   {
     bbox.ComputeDivisions(numBuckets, this->Bounds, ndivs);
@@ -2016,6 +3436,7 @@ void vtkStaticPointLocator::BuildLocatorInternal()
   this->Divisions[0] = ndivs[0];
   this->Divisions[1] = ndivs[1];
   this->Divisions[2] = ndivs[2];
+
   this->NumberOfBuckets = numBuckets = static_cast<vtkIdType>(ndivs[0]) *
     static_cast<vtkIdType>(ndivs[1]) * static_cast<vtkIdType>(ndivs[2]);
 
@@ -2090,6 +3511,12 @@ void vtkStaticPointLocator::BuildLocator(const double* inBounds)
   numBuckets = (numBuckets > this->MaxNumberOfBuckets ? this->MaxNumberOfBuckets : numBuckets);
 
   vtkBoundingBox bbox(bounds);
+  // If bounds padding is specified, inflate it
+  if ( this->Padding > 0. )
+  {
+    bbox.Inflate(this->Padding);
+  }
+
   if (this->Automatic)
   {
     bbox.ComputeDivisions(numBuckets, this->Bounds, ndivs);
@@ -2218,6 +3645,29 @@ void vtkStaticPointLocator::FindClosestNPoints(int N, const double x[3], vtkIdLi
 }
 
 //------------------------------------------------------------------------------
+double vtkStaticPointLocator::FindNPointsInShell(
+  int N, const double x[3], vtkDist2TupleArray& results,
+  double minDist2, bool sort, vtkDoubleArray* petals)
+{
+  this->BuildLocator(); // will subdivide if modified; otherwise returns
+  if (!this->Buckets)
+  {
+    return 0.0;
+  }
+
+  if (this->LargeIds)
+  {
+    return static_cast<BucketList<vtkIdType>*>(this->Buckets)
+      ->FindNPointsInShell(N, x, results, minDist2, sort, petals);
+  }
+  else
+  {
+    return static_cast<BucketList<int>*>(this->Buckets)
+      ->FindNPointsInShell(N, x, results, minDist2, sort, petals);
+  }
+}
+
+//------------------------------------------------------------------------------
 void vtkStaticPointLocator::FindPointsWithinRadius(double R, const double x[3], vtkIdList* result)
 {
   this->BuildLocator(); // will subdivide if modified; otherwise returns
@@ -2324,6 +3774,20 @@ void vtkStaticPointLocator::GetBucketIds(vtkIdType bNum, vtkIdList* bList)
 }
 
 //------------------------------------------------------------------------------
+// Return the center a specified bucket/bin.
+void vtkStaticPointLocator::GetBucketCenter(int i, int j, int k, double center[3])
+{
+  if (this->LargeIds)
+  {
+    return static_cast<BucketList<vtkIdType>*>(this->Buckets)->GetBucketCenter(i, j, k, center);
+  }
+  else
+  {
+    return static_cast<BucketList<int>*>(this->Buckets)->GetBucketCenter(i, j, k, center);
+  }
+}
+
+//------------------------------------------------------------------------------
 // Merge the points in the locator, return a merge map.
 void vtkStaticPointLocator::MergePoints(double tol, vtkIdType* pointMap)
 {
@@ -2379,5 +3843,9 @@ void vtkStaticPointLocator::PrintSelf(ostream& os, vtkIndent indent)
   os << indent << "Large IDs: " << this->LargeIds << "\n";
 
   os << indent << "Traversal Order: " << (this->TraversalOrder ? "On\n" : "Off\n");
+
+  os << indent << "Padding: " << this->Padding << "\n";
+
+  os << indent  << "Static: " << (this->Static ? "On\n" : "Off\n");
 }
 VTK_ABI_NAMESPACE_END

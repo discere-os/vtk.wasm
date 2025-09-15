@@ -226,18 +226,11 @@ struct vtkFlyingEdgesPlaneCutterAlgorithm
     void operator()(
       CellStateT& state, const unsigned char* edges, int numTris, vtkIdType* eIds, vtkIdType& triId)
     {
-      using ValueType = typename CellStateT::ValueType;
-      auto* offsets = state.GetOffsets();
-      auto* conn = state.GetConnectivity();
-
-      auto offsetRange = vtk::DataArrayValueRange<1>(offsets);
-      auto offsetIter = offsetRange.begin() + triId;
-      auto connRange = vtk::DataArrayValueRange<1>(conn);
+      auto connRange = state.GetConnectivityRange();
       auto connIter = connRange.begin() + (triId * 3);
 
-      for (int i = 0; i < numTris; ++i)
+      for (int i = 0; i < numTris; ++i, ++triId)
       {
-        *offsetIter++ = static_cast<ValueType>(3 * triId++);
         *connIter++ = eIds[*edges++];
         *connIter++ = eIds[*edges++];
         *connIter++ = eIds[*edges++];
@@ -252,8 +245,7 @@ struct vtkFlyingEdgesPlaneCutterAlgorithm
     void operator()(CellStateT& state, vtkIdType numTris)
     {
       using ValueType = typename CellStateT::ValueType;
-      auto* offsets = state.GetOffsets();
-      auto offsetRange = vtk::DataArrayValueRange<1>(offsets);
+      auto offsetRange = state.GetOffsetsRange();
       auto offsetIter = offsetRange.begin() + numTris;
       *offsetIter = static_cast<ValueType>(3 * numTris);
     }
@@ -1441,6 +1433,7 @@ void vtkFlyingEdgesPlaneCutterAlgorithm<T>::Contour(vtkFlyingEdgesPlaneCutter* s
   {
     newPts->GetData()->WriteVoidPointer(0, 3 * totalPts);
     algo.NewPoints = static_cast<float*>(newPts->GetVoidPointer(0));
+    newTris->UseFixedSizeDefaultStorage(3);
     newTris->ResizeExact(numOutTris, 3 * numOutTris);
     newTris->Visit(FinalizeTrisImpl{}, numOutTris);
     algo.NewTris = newTris;

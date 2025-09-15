@@ -1935,13 +1935,14 @@ struct GetPolyhedronNPts
   template <typename CellStateT>
   vtkIdType operator()(CellStateT& state, const vtkIdType cellId, const vtkCellArray* faces)
   {
+    using ValueType = typename CellStateT::ValueType;
+    auto offsets = state.GetOffsetsRange();
+    const ValueType& beginOffset = offsets[cellId];
+    const ValueType& endOffset = offsets[cellId + 1];
+    const vtkIdType NumberOfFaces = static_cast<vtkIdType>(endOffset - beginOffset);
+    const auto cellFaces = state.GetConnectivityRange().begin() + beginOffset;
+
     vtkIdType npts = 0;
-
-    const vtkIdType beginOffset = state.GetBeginOffset(cellId);
-    const vtkIdType endOffset = state.GetEndOffset(cellId);
-    const vtkIdType NumberOfFaces = endOffset - beginOffset;
-    const auto cellFaces = state.GetConnectivity()->GetPointer(beginOffset);
-
     for (vtkIdType faceNum = 0; faceNum < NumberOfFaces; ++faceNum)
     {
       npts += faces->GetCellSize(static_cast<vtkIdType>(cellFaces[faceNum]));
@@ -4010,7 +4011,7 @@ void CloneUnstructuredGrid(
   {
     ::DeepCopyCells(
       ug->GetCells(), clone->GetCells(), redirectionMap, info.InputToOutputPointIdRedirectionMap);
-    ug->GetCellTypesArray()->GetTuples(redirectionMap, clone->GetCellTypesArray());
+    ug->GetCellTypes()->GetTuples(redirectionMap, clone->GetCellTypes());
 
     vtkCellArray* ugFaceLocations = ug->GetPolyhedronFaceLocations();
     if (clone->GetPolyhedronFaceLocations() && ugFaceLocations &&
@@ -4029,7 +4030,7 @@ void CloneUnstructuredGrid(
     ugConnectivity->GetTuples(
       0, ugConnectivity->GetNumberOfTuples() - 1, cloneCellArray->GetConnectivityArray());
     ugOffsets->GetTuples(0, ugOffsets->GetNumberOfTuples() - 1, cloneCellArray->GetOffsetsArray());
-    ug->GetCellTypesArray()->GetTuples(0, ug->GetNumberOfCells() - 1, clone->GetCellTypesArray());
+    ug->GetCellTypes()->GetTuples(0, ug->GetNumberOfCells() - 1, clone->GetCellTypes());
 
     vtkCellArray* ugFaces = ug->GetPolyhedronFaces();
 
@@ -4414,21 +4415,10 @@ void DequeueCellsForUnstructuredData<::UnstructuredGridBlockStructure>(
   buffer.Types =
     vtkSmartPointer<vtkUnsignedCharArray>::Take(vtkArrayDownCast<vtkUnsignedCharArray>(types));
 
-  using ArrayType32 = vtkCellArray::ArrayType32;
-  using ArrayType64 = vtkCellArray::ArrayType64;
-
   if (faces && faces_offsets)
   {
     buffer.Faces = vtkSmartPointer<vtkCellArray>::New();
-    if (ArrayType32* offsets32 = vtkArrayDownCast<ArrayType32>(faces_offsets))
-    {
-      buffer.Faces->SetData(offsets32, vtkArrayDownCast<ArrayType32>(faces));
-    }
-    else
-    {
-      buffer.Faces->SetData(
-        vtkArrayDownCast<ArrayType64>(faces_offsets), vtkArrayDownCast<ArrayType64>(faces));
-    }
+    buffer.Faces->SetData(faces_offsets, faces);
     faces_offsets->FastDelete();
     faces->FastDelete();
   }
@@ -4436,28 +4426,12 @@ void DequeueCellsForUnstructuredData<::UnstructuredGridBlockStructure>(
   if (faceLocations && faceLocations_offsets)
   {
     buffer.FaceLocations = vtkSmartPointer<vtkCellArray>::New();
-    if (ArrayType32* offsets32 = vtkArrayDownCast<ArrayType32>(faceLocations_offsets))
-    {
-      buffer.FaceLocations->SetData(offsets32, vtkArrayDownCast<ArrayType32>(faceLocations));
-    }
-    else
-    {
-      buffer.FaceLocations->SetData(vtkArrayDownCast<ArrayType64>(faceLocations_offsets),
-        vtkArrayDownCast<ArrayType64>(faceLocations));
-    }
+    buffer.FaceLocations->SetData(faceLocations_offsets, faceLocations);
     faceLocations_offsets->FastDelete();
     faceLocations->FastDelete();
   }
 
-  if (ArrayType32* offsets32 = vtkArrayDownCast<ArrayType32>(offsets))
-  {
-    buffer.CellArray->SetData(offsets32, vtkArrayDownCast<ArrayType32>(connectivity));
-  }
-  else
-  {
-    buffer.CellArray->SetData(
-      vtkArrayDownCast<ArrayType64>(offsets), vtkArrayDownCast<ArrayType64>(connectivity));
-  }
+  buffer.CellArray->SetData(offsets, connectivity);
 
   offsets->FastDelete();
   connectivity->FastDelete();
@@ -4484,38 +4458,9 @@ void DequeueCellsForUnstructuredData<::PolyDataBlockStructure>(
   cp.dequeue<vtkDataArray*>(gid, lineOffsets);
   cp.dequeue<vtkDataArray*>(gid, lineConnectivity);
 
-  using ArrayType32 = vtkCellArray::ArrayType32;
-  using ArrayType64 = vtkCellArray::ArrayType64;
-
-  if (ArrayType32* offsets32 = vtkArrayDownCast<ArrayType32>(polyOffsets))
-  {
-    buffer.Polys->SetData(offsets32, vtkArrayDownCast<ArrayType32>(polyConnectivity));
-  }
-  else
-  {
-    buffer.Polys->SetData(
-      vtkArrayDownCast<ArrayType64>(polyOffsets), vtkArrayDownCast<ArrayType64>(polyConnectivity));
-  }
-
-  if (ArrayType32* offsets32 = vtkArrayDownCast<ArrayType32>(stripOffsets))
-  {
-    buffer.Strips->SetData(offsets32, vtkArrayDownCast<ArrayType32>(stripConnectivity));
-  }
-  else
-  {
-    buffer.Strips->SetData(vtkArrayDownCast<ArrayType64>(stripOffsets),
-      vtkArrayDownCast<ArrayType64>(stripConnectivity));
-  }
-
-  if (ArrayType32* offsets32 = vtkArrayDownCast<ArrayType32>(lineOffsets))
-  {
-    buffer.Lines->SetData(offsets32, vtkArrayDownCast<ArrayType32>(lineConnectivity));
-  }
-  else
-  {
-    buffer.Lines->SetData(
-      vtkArrayDownCast<ArrayType64>(lineOffsets), vtkArrayDownCast<ArrayType64>(lineConnectivity));
-  }
+  buffer.Polys->SetData(polyOffsets, polyConnectivity);
+  buffer.Strips->SetData(stripOffsets, stripConnectivity);
+  buffer.Lines->SetData(lineOffsets, lineConnectivity);
 
   polyOffsets->FastDelete();
   polyConnectivity->FastDelete();
@@ -5729,7 +5674,7 @@ void FillReceivedGhosts(::UnstructuredGridBlock* block, int myGid, int gid,
   ::UnstructuredGridBlockStructure& blockStructure = block->BlockStructures.at(gid);
 
   vtkCellArray* outputCellArray = output->GetCells();
-  vtkUnsignedCharArray* outputTypes = output->GetCellTypesArray();
+  vtkDataArray* outputTypes = output->GetCellTypes();
   vtkCellArray* outputFaceLocations = output->GetPolyhedronFaceLocations();
   vtkCellArray* outputFaces = output->GetPolyhedronFaces();
 

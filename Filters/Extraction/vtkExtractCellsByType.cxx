@@ -331,16 +331,16 @@ struct ExtractPolyVisitor
   vtkIdType operator()(CellStateT& state, vtkIdType* ptMap, vtkIdType numNewPts)
   {
     using ValueType = typename CellStateT::ValueType;
-    auto* conn = state.GetConnectivity();
-    const vtkIdType nids = conn->GetNumberOfValues();
+    auto conn = state.GetConnectivityRange();
+    const vtkIdType nids = conn.size();
     for (vtkIdType i = 0; i < nids; ++i)
     {
-      ValueType ptId = conn->GetValue(i);
+      ValueType ptId = conn[i];
       if (ptMap[ptId] < 0)
       {
         ptMap[ptId] = numNewPts++;
       }
-      conn->SetValue(i, ptMap[ptId]);
+      conn[i] = ptMap[ptId];
     }
     return numNewPts;
   }

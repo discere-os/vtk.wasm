@@ -363,17 +363,9 @@ int vtkOctreeImageToPointSetFilter::RequestData(
           connectivityPtr[i] = i;
         }
       });
-    vtkNew<vtkIdTypeArray> offsets;
+    vtkNew<vtkCountingArray<vtkIdType>> offsets;
+    offsets->ConstructBackend(0, 1);
     offsets->SetNumberOfValues(numberOfOutputPoints + 1);
-    vtkSMPTools::For(0, numberOfOutputPoints + 1,
-      [&](vtkIdType begin, vtkIdType end)
-      {
-        auto offsetsPtr = offsets->GetPointer(0);
-        for (vtkIdType i = begin; i < end; ++i)
-        {
-          offsetsPtr[i] = i;
-        }
-      });
     vtkNew<vtkCellArray> cells;
     cells->SetData(offsets, connectivity);
     output->SetVerts(cells);

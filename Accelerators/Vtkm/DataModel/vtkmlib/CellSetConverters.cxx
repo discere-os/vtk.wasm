@@ -7,15 +7,11 @@
 #include "ArrayConverters.hxx"
 #include "DataSetConverters.h"
 
-#include <viskores/cont/openmp/DeviceAdapterOpenMP.h>
-#include <viskores/cont/serial/DeviceAdapterSerial.h>
-#include <viskores/cont/tbb/DeviceAdapterTBB.h>
-
 #include <viskores/cont/Algorithm.h>
-#include <viskores/cont/ArrayCopy.h>
-#include <viskores/cont/ArrayHandleCast.h>
+#include <viskores/cont/ArrayCopyDevice.h>
 #include <viskores/cont/ArrayHandleGroupVec.h>
 #include <viskores/cont/ArrayHandleTransform.h>
+#include <viskores/cont/CellSetExplicit.h>
 #include <viskores/cont/CellSetSingleType.h>
 #include <viskores/cont/TryExecute.h>
 
@@ -29,6 +25,7 @@
 #include "vtkIdTypeArray.h"
 #include "vtkNew.h"
 #include "vtkUnsignedCharArray.h"
+#include "vtkmDataArray.h"
 
 namespace tovtkm
 {
@@ -48,56 +45,162 @@ struct ReorderHex : viskores::worklet::WorkletMapField
   }
 };
 
+bool CanRunOnGPU()
+{
+  auto& tracker = viskores::cont::GetRuntimeDeviceTracker();
+  return tracker.CanRunOn(viskores::cont::DeviceAdapterTagCuda{}) ||
+    tracker.CanRunOn(viskores::cont::DeviceAdapterTagKokkos{});
+}
+
 struct BuildSingleTypeCellSetVisitor
 {
+#define SINGLE_TYPE_CELLSET_FROM_VTK_AOS_DATA_ARRAY(arrayCls, dataType)                            \
+  if (auto connAsAOSArray = arrayCls<dataType>::SafeDownCast(connectivity))                        \
+  {                                                                                                \
+    constexpr bool IsViskoresIdType = std::is_same_v<dataType, viskores::Id>;                      \
+    auto connHandleDirect = tovtkm::vtkAOSDataArrayToFlatArrayHandle(connAsAOSArray);              \
+    if constexpr (IsViskoresIdType)                                                                \
+    {                                                                                              \
+      viskores::cont::CellSetSingleType<> cellSet;                                                 \
+      cellSet.Fill(static_cast<viskores::Id>(numPoints), cellType, cellSize, connHandleDirect);    \
+      return cellSet;                                                                              \
+    }                                                                                              \
+    else if (CanRunOnGPU() || !fallbackToVTK)                                                      \
+    {                                                                                              \
+      viskores::cont::ArrayHandleBasic<viskores::Id> connHandle;                                   \
+      viskores::cont::ArrayCopyDevice(connHandleDirect, connHandle);                               \
+      viskores::cont::CellSetSingleType<> cellSet;                                                 \
+      cellSet.Fill(static_cast<viskores::Id>(numPoints), cellType, cellSize, connHandle);          \
+      return cellSet;                                                                              \
+    }                                                                                              \
+  }
+
   template <typename CellStateT>
   viskores::cont::UnknownCellSet operator()(CellStateT& state, viskores::UInt8 cellType,
-    viskores::IdComponent cellSize, vtkIdType numPoints)
+    viskores::IdComponent cellSize, vtkIdType numPoints, bool fallbackToVTK)
   {
-    using VTKIdT = typename CellStateT::ValueType; // might not be vtkIdType...
-    static constexpr bool IsVtkmIdType = std::is_same<VTKIdT, viskores::Id>::value;
-
-    // Construct an arrayhandle that holds the connectivity array
-    auto connHandleDirect = tovtkm::vtkAOSDataArrayToFlatArrayHandle(state.GetConnectivity());
-
-    // Cast if necessary:
-    auto connHandle = IsVtkmIdType
-      ? connHandleDirect
-      : viskores::cont::make_ArrayHandleCast<viskores::Id>(connHandleDirect);
-
-    using ConnHandleType = typename std::decay<decltype(connHandle)>::type;
-    using ConnStorageTag = typename ConnHandleType::StorageTag;
-    using CellSetType = viskores::cont::CellSetSingleType<ConnStorageTag>;
-
-    CellSetType cellSet;
-    cellSet.Fill(static_cast<viskores::Id>(numPoints), cellType, cellSize, connHandle);
-    return cellSet;
+    auto connectivity = state.GetConnectivity();
+    if (auto connAsVtkmArray = vtkmDataArray<viskores::Id>::SafeDownCast(connectivity))
+    {
+      using ArrayHandle = viskores::cont::ArrayHandleBasic<viskores::Id>;
+      auto conn = connAsVtkmArray->GetVtkmUnknownArrayHandle();
+      if (!conn.template IsType<ArrayHandle>())
+      {
+        throw viskores::cont::ErrorBadType(
+          "Viskores Connectivity array is expected to be of type ArrayHandleBasic<viskores::Id>.");
+      }
+      auto connHandle = conn.template AsArrayHandle<ArrayHandle>();
+      viskores::cont::CellSetSingleType<> cellSet;
+      cellSet.Fill(static_cast<viskores::Id>(numPoints), cellType, cellSize, connHandle);
+      return cellSet;
+    }
+    SINGLE_TYPE_CELLSET_FROM_VTK_AOS_DATA_ARRAY(vtkAOSDataArrayTemplate, viskores::UInt8);
+    SINGLE_TYPE_CELLSET_FROM_VTK_AOS_DATA_ARRAY(vtkAOSDataArrayTemplate, viskores::UInt16);
+    SINGLE_TYPE_CELLSET_FROM_VTK_AOS_DATA_ARRAY(vtkAOSDataArrayTemplate, viskores::UInt32);
+    SINGLE_TYPE_CELLSET_FROM_VTK_AOS_DATA_ARRAY(vtkAOSDataArrayTemplate, viskores::UInt64);
+    SINGLE_TYPE_CELLSET_FROM_VTK_AOS_DATA_ARRAY(vtkAOSDataArrayTemplate, viskores::Int8);
+    SINGLE_TYPE_CELLSET_FROM_VTK_AOS_DATA_ARRAY(vtkAOSDataArrayTemplate, viskores::Int16);
+    SINGLE_TYPE_CELLSET_FROM_VTK_AOS_DATA_ARRAY(vtkAOSDataArrayTemplate, viskores::Int32);
+    SINGLE_TYPE_CELLSET_FROM_VTK_AOS_DATA_ARRAY(vtkAOSDataArrayTemplate, viskores::Int64);
+    if (!fallbackToVTK)
+    {
+      // Fallback if none of the above worked.
+      // Construct an arrayhandle that holds the connectivity array
+      auto connRange = state.GetConnectivityRange();
+      viskores::cont::ArrayHandleBasic<viskores::Id> connHandleDirect;
+      connHandleDirect.Allocate(connRange.size());
+      std::copy(connRange.begin(), connRange.end(),
+        viskores::cont::ArrayPortalToIteratorBegin(connHandleDirect.WritePortal()));
+      viskores::cont::CellSetSingleType<> cellSet;
+      cellSet.Fill(static_cast<viskores::Id>(numPoints), cellType, cellSize, connHandleDirect);
+      return cellSet;
+    }
+    else
+    {
+      throw viskores::cont::ErrorBadType("Unsupported VTK connectivity array type in "
+                                         "CellSetSingleType converter.");
+    }
   }
 };
 
 struct BuildSingleTypeVoxelCellSetVisitor
 {
+#define SINGLE_TYPE_CELLSET_VOXEL_FROM_VTK_AOS_DATA_ARRAY(arrayCls, dataType)                      \
+  if (auto connAsAOSArray = vtkAOSDataArrayTemplate<viskores::Int32>::SafeDownCast(connectivity))  \
+  {                                                                                                \
+    constexpr bool IsViskoresIdType = std::is_same_v<viskores::Int32, viskores::Id>;               \
+    auto connHandleDirect = tovtkm::vtkAOSDataArrayToFlatArrayHandle(connAsAOSArray);              \
+    if constexpr (IsViskoresIdType)                                                                \
+    {                                                                                              \
+      if (CanRunOnGPU())                                                                           \
+      {                                                                                            \
+        viskores::cont::Invoker invoke;                                                            \
+        invoke(ReorderHex{}, viskores::cont::make_ArrayHandleGroupVec<8>(connHandleDirect));       \
+        viskores::cont::CellSetSingleType<> cellSet;                                               \
+        cellSet.Fill(numPoints, viskores::CELL_SHAPE_HEXAHEDRON, 8, connHandleDirect);             \
+        return cellSet;                                                                            \
+      }                                                                                            \
+      else if (!fallbackToVTK)                                                                     \
+      {                                                                                            \
+        viskores::cont::ArrayHandleBasic<viskores::Id> connHandle;                                 \
+        viskores::cont::ArrayCopyDevice(connHandleDirect, connHandle);                             \
+        viskores::cont::Invoker invoke;                                                            \
+        invoke(ReorderHex{}, viskores::cont::make_ArrayHandleGroupVec<8>(connHandle));             \
+        viskores::cont::CellSetSingleType<> cellSet;                                               \
+        cellSet.Fill(numPoints, viskores::CELL_SHAPE_HEXAHEDRON, 8, connHandle);                   \
+        return cellSet;                                                                            \
+      }                                                                                            \
+    }                                                                                              \
+    else if (CanRunOnGPU() || !fallbackToVTK)                                                      \
+    {                                                                                              \
+      viskores::cont::ArrayHandleBasic<viskores::Id> connHandle;                                   \
+      viskores::cont::ArrayCopyDevice(connHandleDirect, connHandle);                               \
+      viskores::cont::Invoker invoke;                                                              \
+      invoke(ReorderHex{}, viskores::cont::make_ArrayHandleGroupVec<8>(connHandle));               \
+      viskores::cont::CellSetSingleType<> cellSet;                                                 \
+      cellSet.Fill(numPoints, viskores::CELL_SHAPE_HEXAHEDRON, 8, connHandle);                     \
+      return cellSet;                                                                              \
+    }                                                                                              \
+  }
+
   template <typename CellStateT>
-  viskores::cont::UnknownCellSet operator()(CellStateT& state, vtkIdType numPoints)
+  viskores::cont::UnknownCellSet operator()(
+    CellStateT& state, vtkIdType numPoints, bool fallbackToVTK)
   {
-    viskores::cont::ArrayHandle<viskores::Id> connHandle;
+    auto connectivity = state.GetConnectivity();
+    if (auto connAsVtkmArray = vtkmDataArray<viskores::Id>::SafeDownCast(connectivity))
     {
-      auto* conn = state.GetConnectivity();
-      const auto* origData = conn->GetPointer(0);
-      const viskores::Id numIds = conn->GetNumberOfValues();
-      viskores::cont::ArrayCopy(
-        viskores::cont::make_ArrayHandle(origData, numIds, viskores::CopyFlag::Off), connHandle);
+      throw viskores::cont::ErrorBadType("Viskores does not export voxel cell types.");
+    }
+    SINGLE_TYPE_CELLSET_VOXEL_FROM_VTK_AOS_DATA_ARRAY(vtkAOSDataArrayTemplate, viskores::UInt8);
+    SINGLE_TYPE_CELLSET_VOXEL_FROM_VTK_AOS_DATA_ARRAY(vtkAOSDataArrayTemplate, viskores::UInt16);
+    SINGLE_TYPE_CELLSET_VOXEL_FROM_VTK_AOS_DATA_ARRAY(vtkAOSDataArrayTemplate, viskores::UInt32);
+    SINGLE_TYPE_CELLSET_VOXEL_FROM_VTK_AOS_DATA_ARRAY(vtkAOSDataArrayTemplate, viskores::UInt64);
+    SINGLE_TYPE_CELLSET_VOXEL_FROM_VTK_AOS_DATA_ARRAY(vtkAOSDataArrayTemplate, viskores::Int8);
+    SINGLE_TYPE_CELLSET_VOXEL_FROM_VTK_AOS_DATA_ARRAY(vtkAOSDataArrayTemplate, viskores::Int16);
+    SINGLE_TYPE_CELLSET_VOXEL_FROM_VTK_AOS_DATA_ARRAY(vtkAOSDataArrayTemplate, viskores::Int32);
+    SINGLE_TYPE_CELLSET_VOXEL_FROM_VTK_AOS_DATA_ARRAY(vtkAOSDataArrayTemplate, viskores::Int64);
+    if (!fallbackToVTK)
+    {
+      viskores::cont::ArrayHandleBasic<viskores::Id> connHandle;
+      auto range = state.GetConnectivityRange();
+      connHandle.Allocate(range.size());
+      std::copy(range.begin(), range.end(),
+        viskores::cont::ArrayPortalToIteratorBegin(connHandle.WritePortal()));
 
       // reorder cells from voxel->hex
       viskores::cont::Invoker invoke;
       invoke(ReorderHex{}, viskores::cont::make_ArrayHandleGroupVec<8>(connHandle));
+
+      viskores::cont::CellSetSingleType<> cellSet;
+      cellSet.Fill(numPoints, viskores::CELL_SHAPE_HEXAHEDRON, 8, connHandle);
+      return cellSet;
     }
-
-    using CellSetType = viskores::cont::CellSetSingleType<>;
-
-    CellSetType cellSet;
-    cellSet.Fill(numPoints, viskores::CELL_SHAPE_HEXAHEDRON, 8, connHandle);
-    return cellSet;
+    else
+    {
+      throw viskores::cont::ErrorBadType("Unsupported VTK connectivity array type in "
+                                         "CellSetSingleType converter.");
+    }
   }
 };
 
@@ -105,45 +208,45 @@ struct BuildSingleTypeVoxelCellSetVisitor
 
 // convert a cell array of a single type to a viskores CellSetSingleType
 viskores::cont::UnknownCellSet ConvertSingleType(
-  vtkCellArray* cells, int cellType, vtkIdType numberOfPoints)
+  vtkCellArray* cells, int cellType, vtkIdType numberOfPoints, bool fallbackToVTK)
 {
   switch (cellType)
   {
     case VTK_LINE:
-      return cells->Visit(
-        BuildSingleTypeCellSetVisitor{}, viskores::CELL_SHAPE_LINE, 2, numberOfPoints);
+      return cells->Visit(BuildSingleTypeCellSetVisitor{}, viskores::CELL_SHAPE_LINE, 2,
+        numberOfPoints, fallbackToVTK);
 
     case VTK_HEXAHEDRON:
-      return cells->Visit(
-        BuildSingleTypeCellSetVisitor{}, viskores::CELL_SHAPE_HEXAHEDRON, 8, numberOfPoints);
+      return cells->Visit(BuildSingleTypeCellSetVisitor{}, viskores::CELL_SHAPE_HEXAHEDRON, 8,
+        numberOfPoints, fallbackToVTK);
 
     case VTK_VOXEL:
       // Note that this is a special case that reorders ids voxel to hex:
-      return cells->Visit(BuildSingleTypeVoxelCellSetVisitor{}, numberOfPoints);
+      return cells->Visit(BuildSingleTypeVoxelCellSetVisitor{}, numberOfPoints, fallbackToVTK);
 
     case VTK_QUAD:
-      return cells->Visit(
-        BuildSingleTypeCellSetVisitor{}, viskores::CELL_SHAPE_QUAD, 4, numberOfPoints);
+      return cells->Visit(BuildSingleTypeCellSetVisitor{}, viskores::CELL_SHAPE_QUAD, 4,
+        numberOfPoints, fallbackToVTK);
 
     case VTK_TETRA:
-      return cells->Visit(
-        BuildSingleTypeCellSetVisitor{}, viskores::CELL_SHAPE_TETRA, 4, numberOfPoints);
+      return cells->Visit(BuildSingleTypeCellSetVisitor{}, viskores::CELL_SHAPE_TETRA, 4,
+        numberOfPoints, fallbackToVTK);
 
     case VTK_TRIANGLE:
-      return cells->Visit(
-        BuildSingleTypeCellSetVisitor{}, viskores::CELL_SHAPE_TRIANGLE, 3, numberOfPoints);
+      return cells->Visit(BuildSingleTypeCellSetVisitor{}, viskores::CELL_SHAPE_TRIANGLE, 3,
+        numberOfPoints, fallbackToVTK);
 
     case VTK_VERTEX:
-      return cells->Visit(
-        BuildSingleTypeCellSetVisitor{}, viskores::CELL_SHAPE_VERTEX, 1, numberOfPoints);
+      return cells->Visit(BuildSingleTypeCellSetVisitor{}, viskores::CELL_SHAPE_VERTEX, 1,
+        numberOfPoints, fallbackToVTK);
 
     case VTK_WEDGE:
-      return cells->Visit(
-        BuildSingleTypeCellSetVisitor{}, viskores::CELL_SHAPE_WEDGE, 6, numberOfPoints);
+      return cells->Visit(BuildSingleTypeCellSetVisitor{}, viskores::CELL_SHAPE_WEDGE, 6,
+        numberOfPoints, fallbackToVTK);
 
     case VTK_PYRAMID:
-      return cells->Visit(
-        BuildSingleTypeCellSetVisitor{}, viskores::CELL_SHAPE_PYRAMID, 5, numberOfPoints);
+      return cells->Visit(BuildSingleTypeCellSetVisitor{}, viskores::CELL_SHAPE_PYRAMID, 5,
+        numberOfPoints, fallbackToVTK);
 
     default:
       break;
@@ -158,34 +261,92 @@ namespace
 
 struct BuildExplicitCellSetVisitor
 {
-  template <typename CellStateT, typename S>
+#define EXPLICIT_CELLSET_FROM_VTK_AOS_DATA_ARRAY(arrayCls, dataType)                               \
+  if (auto connAsAosArray = arrayCls<dataType>::SafeDownCast(connectivity))                        \
+  {                                                                                                \
+    if (auto offsetsAsAosArray = arrayCls<dataType>::SafeDownCast(offsets))                        \
+    {                                                                                              \
+      auto offsetsHandleDirect = tovtkm::vtkAOSDataArrayToFlatArrayHandle(offsetsAsAosArray);      \
+      auto connHandleDirect = tovtkm::vtkAOSDataArrayToFlatArrayHandle(connAsAosArray);            \
+      constexpr bool IsViskoresIdType = std::is_same_v<dataType, viskores::Id>;                    \
+      if constexpr (IsViskoresIdType)                                                              \
+      {                                                                                            \
+        viskores::cont::CellSetExplicit<> cellSet;                                                 \
+        cellSet.Fill(numPoints, shapes, connHandleDirect, offsetsHandleDirect);                    \
+        return cellSet;                                                                            \
+      }                                                                                            \
+      else if (CanRunOnGPU() || !fallbackToVTK)                                                    \
+      {                                                                                            \
+        viskores::cont::ArrayHandleBasic<viskores::Id> connHandle, offsetsHandle;                  \
+        viskores::cont::ArrayCopyDevice(connHandleDirect, connHandle);                             \
+        viskores::cont::ArrayCopyDevice(offsetsHandleDirect, offsetsHandle);                       \
+        viskores::cont::CellSetExplicit<> cellSet;                                                 \
+        cellSet.Fill(numPoints, shapes, connHandle, offsetsHandle);                                \
+        return cellSet;                                                                            \
+      }                                                                                            \
+    }                                                                                              \
+  }
+
+  template <typename CellStateT>
   viskores::cont::UnknownCellSet operator()(CellStateT& state,
-    const viskores::cont::ArrayHandle<viskores::UInt8, S>& shapes, viskores::Id numPoints) const
+    const viskores::cont::ArrayHandleBasic<viskores::UInt8>& shapes, viskores::Id numPoints,
+    bool fallbackToVTK) const
   {
-    using VTKIdT = typename CellStateT::ValueType; // might not be vtkIdType...
-    static constexpr bool IsVtkmIdType = std::is_same<VTKIdT, viskores::Id>::value;
+    auto connectivity = state.GetConnectivity();
+    auto offsets = state.GetOffsets();
+    if (auto connAsVtkmArray = vtkmDataArray<viskores::Id>::SafeDownCast(connectivity))
+    {
+      if (auto offsetsAsVtkmArray = vtkmDataArray<viskores::Id>::SafeDownCast(offsets))
+      {
+        using ArrayHandle = viskores::cont::ArrayHandleBasic<viskores::Id>;
+        auto offsetsHandleDirect = offsetsAsVtkmArray->GetVtkmUnknownArrayHandle();
+        auto connHandleDirect = connAsVtkmArray->GetVtkmUnknownArrayHandle();
+        if (!offsetsHandleDirect.template IsType<ArrayHandle>() ||
+          !connHandleDirect.template IsType<ArrayHandle>())
+        {
+          throw viskores::cont::ErrorBadType(
+            "Viskores Connectivity and Offsets arrays are "
+            "expected to be of type ArrayHandleBasic<viskores::Id>.");
+        }
+        auto offsetsHandle = offsetsHandleDirect.template AsArrayHandle<ArrayHandle>();
+        auto connHandle = connHandleDirect.template AsArrayHandle<ArrayHandle>();
 
-    // Construct arrayhandles to hold the arrays
-    auto offsetsHandleDirect = tovtkm::vtkAOSDataArrayToFlatArrayHandle(state.GetOffsets());
-    auto connHandleDirect = tovtkm::vtkAOSDataArrayToFlatArrayHandle(state.GetConnectivity());
+        viskores::cont::CellSetExplicit<> cellSet;
+        cellSet.Fill(numPoints, shapes, connHandle, offsetsHandle);
+        return cellSet;
+      }
+    }
+    EXPLICIT_CELLSET_FROM_VTK_AOS_DATA_ARRAY(vtkAOSDataArrayTemplate, viskores::UInt8);
+    EXPLICIT_CELLSET_FROM_VTK_AOS_DATA_ARRAY(vtkAOSDataArrayTemplate, viskores::UInt16);
+    EXPLICIT_CELLSET_FROM_VTK_AOS_DATA_ARRAY(vtkAOSDataArrayTemplate, viskores::UInt32);
+    EXPLICIT_CELLSET_FROM_VTK_AOS_DATA_ARRAY(vtkAOSDataArrayTemplate, viskores::UInt64);
+    EXPLICIT_CELLSET_FROM_VTK_AOS_DATA_ARRAY(vtkAOSDataArrayTemplate, viskores::Int8);
+    EXPLICIT_CELLSET_FROM_VTK_AOS_DATA_ARRAY(vtkAOSDataArrayTemplate, viskores::Int16);
+    EXPLICIT_CELLSET_FROM_VTK_AOS_DATA_ARRAY(vtkAOSDataArrayTemplate, viskores::Int32);
+    EXPLICIT_CELLSET_FROM_VTK_AOS_DATA_ARRAY(vtkAOSDataArrayTemplate, viskores::Int64);
+    if (!fallbackToVTK)
+    {
+      // Fallback to vtkDataArray
+      // Construct arrayhandles to hold the arrays
+      auto offsetsRange = state.GetOffsetsRange();
+      auto connRange = state.GetConnectivityRange();
+      viskores::cont::ArrayHandleBasic<viskores::Id> offsetsHandleDirect, connHandleDirect;
+      offsetsHandleDirect.Allocate(offsetsRange.size());
+      std::copy(offsetsRange.begin(), offsetsRange.end(),
+        viskores::cont::ArrayPortalToIteratorBegin(offsetsHandleDirect.WritePortal()));
+      connHandleDirect.Allocate(connRange.size());
+      std::copy(connRange.begin(), connRange.end(),
+        viskores::cont::ArrayPortalToIteratorBegin(connHandleDirect.WritePortal()));
 
-    // Cast if necessary:
-    auto connHandle = IsVtkmIdType
-      ? connHandleDirect
-      : viskores::cont::make_ArrayHandleCast<viskores::Id>(connHandleDirect);
-    auto offsetsHandle = IsVtkmIdType
-      ? offsetsHandleDirect
-      : viskores::cont::make_ArrayHandleCast<viskores::Id>(offsetsHandleDirect);
-
-    using ShapesStorageTag = typename std::decay<decltype(shapes)>::type::StorageTag;
-    using ConnStorageTag = typename decltype(connHandle)::StorageTag;
-    using OffsetsStorageTag = typename decltype(offsetsHandle)::StorageTag;
-    using CellSetType =
-      viskores::cont::CellSetExplicit<ShapesStorageTag, ConnStorageTag, OffsetsStorageTag>;
-
-    CellSetType cellSet;
-    cellSet.Fill(numPoints, shapes, connHandle, offsetsHandle);
-    return cellSet;
+      viskores::cont::CellSetExplicit<> cellSet;
+      cellSet.Fill(numPoints, shapes, connHandleDirect, offsetsHandleDirect);
+      return cellSet;
+    }
+    else
+    {
+      throw viskores::cont::ErrorBadType("Unsupported VTK connectivity or offsets array type in "
+                                         "CellSetExplicit converter.");
+    }
   }
 };
 
@@ -203,17 +364,52 @@ struct SupportedCellShape
 
 // convert a cell array of mixed types to a viskores CellSetExplicit
 viskores::cont::UnknownCellSet Convert(
-  vtkUnsignedCharArray* types, vtkCellArray* cells, vtkIdType numberOfPoints)
+  vtkDataArray* types, vtkCellArray* cells, vtkIdType numberOfPoints, bool fallbackToVTK)
 {
-  auto shapes = tovtkm::vtkAOSDataArrayToFlatArrayHandle(types);
-  if (!viskores::cont::Algorithm::Reduce(
-        viskores::cont::make_ArrayHandleTransform(shapes, SupportedCellShape{}), true,
-        viskores::LogicalAnd()))
+  if (auto shapesAsAOSArray = vtkUnsignedCharArray::FastDownCast(types))
   {
-    throw viskores::cont::ErrorBadType("Unsupported VTK cell type in CellSet converter.");
+    auto shapes = tovtkm::vtkAOSDataArrayToFlatArrayHandle(shapesAsAOSArray);
+    if (!viskores::cont::Algorithm::Reduce(
+          viskores::cont::make_ArrayHandleTransform(shapes, SupportedCellShape{}), true,
+          viskores::LogicalAnd()))
+    {
+      throw viskores::cont::ErrorBadType("Unsupported VTK cell type in CellSet converter.");
+    }
+    return cells->Visit(BuildExplicitCellSetVisitor{}, shapes, numberOfPoints, fallbackToVTK);
   }
-
-  return cells->Visit(BuildExplicitCellSetVisitor{}, shapes, numberOfPoints);
+  if (auto shapesAsVTKmArray = vtkmDataArray<viskores::UInt8>::SafeDownCast(types))
+  {
+    auto shapes = shapesAsVTKmArray->GetVtkmUnknownArrayHandle();
+    using ArrayHandle = viskores::cont::ArrayHandleBasic<viskores::UInt8>;
+    if (!shapes.template IsType<ArrayHandle>())
+    {
+      throw viskores::cont::ErrorBadType(
+        "Viskores Cell types array is expected to be of type ArrayHandleBasic<viskores::UInt8>.");
+    }
+    auto shapesHandle = shapes.template AsArrayHandle<ArrayHandle>();
+    // no check needs because it's a vtkmDataArray
+    return cells->Visit(BuildExplicitCellSetVisitor{}, shapesHandle, numberOfPoints, fallbackToVTK);
+  }
+  if (!fallbackToVTK)
+  {
+    auto typesRange = vtk::DataArrayValueRange<1, unsigned char>(types);
+    viskores::cont::ArrayHandleBasic<viskores::UInt8> shapes;
+    shapes.Allocate(typesRange.size());
+    std::copy(typesRange.begin(), typesRange.end(),
+      viskores::cont::ArrayPortalToIteratorBegin(shapes.WritePortal()));
+    if (!viskores::cont::Algorithm::Reduce(
+          viskores::cont::make_ArrayHandleTransform(shapes, SupportedCellShape{}), true,
+          viskores::LogicalAnd()))
+    {
+      throw viskores::cont::ErrorBadType("Unsupported VTK cell type in CellSet converter.");
+    }
+    return cells->Visit(BuildExplicitCellSetVisitor{}, shapes, numberOfPoints, fallbackToVTK);
+  }
+  else
+  {
+    throw viskores::cont::ErrorBadType("Unsupported VTK cell types array type in "
+                                       "CellSetExplicit converter.");
+  }
 }
 
 VTK_ABI_NAMESPACE_END
@@ -223,23 +419,60 @@ namespace fromvtkm
 {
 VTK_ABI_NAMESPACE_BEGIN
 
+bool Convert(const viskores::cont::UnknownCellSet& toConvert, vtkCellArray* cells)
+{
+  vtkSmartPointer<vtkDataArray> types = nullptr;
+  return Convert(toConvert, cells, types);
+}
+
 bool Convert(const viskores::cont::UnknownCellSet& toConvert, vtkCellArray* cells,
-  vtkUnsignedCharArray* typesArray)
+  vtkSmartPointer<vtkDataArray>& typesDAArray)
 {
   const auto* cellset = toConvert.GetCellSetBase();
-
-  // small hack as we can't compute properly the number of cells
-  // instead we will pre-allocate and than shrink
   const viskores::Id numCells = cellset->GetNumberOfCells();
+
+  if (toConvert.CanConvert<viskores::cont::CellSetSingleType<>>())
+  {
+    viskores::cont::CellSetSingleType<> single;
+    toConvert.AsCellSet(single);
+    auto offsets = vtk::TakeSmartPointer(make_vtkmDataArray(single.GetOffsetsArray(
+      viskores::TopologyElementTagCell(), viskores::TopologyElementTagPoint())));
+    auto connectivity = vtk::TakeSmartPointer(make_vtkmDataArray(single.GetConnectivityArray(
+      viskores::TopologyElementTagCell(), viskores::TopologyElementTagPoint())));
+    cells->SetData(offsets, connectivity);
+    if (typesDAArray != nullptr)
+    {
+      typesDAArray = vtk::TakeSmartPointer(make_vtkmDataArray(
+        viskores::cont::ArrayHandleConstant<viskores::UInt8>(single.GetCellShape(0), numCells)));
+    }
+    return true;
+  }
+  else if (toConvert.CanConvert<viskores::cont::CellSetExplicit<>>())
+  {
+    viskores::cont::CellSetExplicit<> explicitCS;
+    toConvert.AsCellSet(explicitCS);
+    auto connectivity = vtk::TakeSmartPointer(make_vtkmDataArray(explicitCS.GetConnectivityArray(
+      viskores::TopologyElementTagCell(), viskores::TopologyElementTagPoint())));
+    auto offsets = vtk::TakeSmartPointer(make_vtkmDataArray(explicitCS.GetOffsetsArray(
+      viskores::TopologyElementTagCell(), viskores::TopologyElementTagPoint())));
+    cells->SetData(offsets, connectivity);
+    auto shapesArray = explicitCS.GetShapesArray(
+      viskores::TopologyElementTagCell(), viskores::TopologyElementTagPoint());
+    if (typesDAArray != nullptr)
+    {
+      typesDAArray = vtk::TakeSmartPointer(make_vtkmDataArray(shapesArray));
+    }
+    return true;
+  }
+  vtkGenericWarningMacro(<< "Zero copy in fromvtkm::Convert failed!");
   const viskores::Id maxSize = numCells * 8; // largest cell type is hex
 
-  // TODO this could steal the guts out of explicit cellsets as a future
-  // no-copy optimization.
   vtkNew<vtkIdTypeArray> offsetsArray;
   offsetsArray->SetNumberOfTuples(static_cast<vtkIdType>(numCells + 1));
   vtkNew<vtkIdTypeArray> connArray;
   connArray->SetNumberOfTuples(static_cast<vtkIdType>(maxSize));
 
+  vtkNew<vtkUnsignedCharArray> typesArray;
   if (typesArray)
   {
     typesArray->SetNumberOfComponents(1);
@@ -271,6 +504,7 @@ bool Convert(const viskores::cont::UnknownCellSet& toConvert, vtkCellArray* cell
   offsetsArray->SetValue(static_cast<vtkIdType>(numCells), connSize);
   connArray->Resize(connSize);
   cells->SetData(offsetsArray, connArray);
+  typesDAArray = typesArray;
 
   return true;
 }

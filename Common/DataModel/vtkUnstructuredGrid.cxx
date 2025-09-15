@@ -21,9 +21,7 @@
 #include "vtkNew.h"
 #include "vtkObjectFactory.h"
 #include "vtkPointData.h"
-#include "vtkPolyhedron.h"
 #include "vtkStaticCellLinks.h"
-#include "vtkUnsignedCharArray.h"
 #include "vtkUnstructuredGridCellIterator.h"
 
 #include <algorithm>
@@ -47,7 +45,7 @@ struct RemoveGhostCellsWorker
   template <class ArrayT1, class ArrayT2, class ArrayT3>
   void operator()(ArrayT1* inputOffsets, ArrayT2* inputFacesOffsets,
     ArrayT3* inputFaceLocationsOffsets, vtkDataArray* inputConnectivityDA,
-    vtkDataArray* inputFacesDA, vtkDataArray* inputFaceLocationsDA, vtkUnsignedCharArray* types,
+    vtkDataArray* inputFacesDA, vtkDataArray* inputFaceLocationsDA, vtkDataArray* typesDA,
     vtkUnsignedCharArray* ghostCells, vtkIdType numPoints, vtkDataArray* outputOffsetsDA,
     vtkDataArray* outputConnectivityDA, vtkDataArray* outputFacesOffsetsDA,
     vtkDataArray* outputFacesDA, vtkDataArray* outputFaceLocationsOffsetsDA,
@@ -58,6 +56,9 @@ struct RemoveGhostCellsWorker
       return;
     }
 
+    using TCellTypesArray =
+      vtkUnstructuredGrid::CellTypesArray_t<ArrayT1, vtk::GetAPIType<ArrayT1, vtkIdType>>;
+    auto types = vtkArrayDownCast<TCellTypesArray>(typesDA);
     auto outputOffsets = vtkArrayDownCast<ArrayT1>(outputOffsetsDA);
     auto inputConnectivity = vtkArrayDownCast<ArrayT1>(inputConnectivityDA);
     auto outputConnectivity = vtkArrayDownCast<ArrayT1>(outputConnectivityDA);
@@ -72,7 +73,7 @@ struct RemoveGhostCellsWorker
     auto outputOffsetsRange = vtk::DataArrayValueRange<1>(outputOffsets);
     auto outputConnectivityRange = vtk::DataArrayValueRange<1>(outputConnectivity);
 
-    auto typesRange = vtk::DataArrayValueRange<1>(types);
+    auto typesRange = vtk::DataArrayValueRange<1, unsigned char>(types);
     auto ghostCellsRange = vtk::DataArrayValueRange<1>(ghostCells);
 
     //
@@ -332,8 +333,18 @@ void vtkUnstructuredGrid::Initialize()
 //------------------------------------------------------------------------------
 int vtkUnstructuredGrid::GetCellType(vtkIdType cellId)
 {
-  vtkDebugMacro(<< "Returning cell type " << static_cast<int>(this->Types->GetValue(cellId)));
-  return static_cast<int>(this->Types->GetValue(cellId));
+  if (auto aosTypes = this->GetCellTypes<vtkUnsignedCharArray>())
+  {
+    return static_cast<int>(aosTypes->GetValue(cellId));
+  }
+  else if (auto constantTypes = this->GetCellTypes<vtkConstantUnsignedCharArray>())
+  {
+    return static_cast<int>(constantTypes->GetValue(cellId));
+  }
+  else
+  {
+    return static_cast<int>(this->Types->GetComponent(cellId, 0));
+  }
 }
 
 //------------------------------------------------------------------------------
@@ -352,7 +363,7 @@ vtkCell* vtkUnstructuredGrid::GetCell(vtkIdType cellId)
 //------------------------------------------------------------------------------
 void vtkUnstructuredGrid::GetCell(vtkIdType cellId, vtkGenericCell* cell)
 {
-  const int cellType = static_cast<int>(this->Types->GetValue(cellId));
+  const int cellType = this->GetCellType(cellId);
   cell->SetCellType(cellType);
 
   this->Connectivity->GetCellAtId(cellId, cell->PointIds);
@@ -382,11 +393,13 @@ struct ComputeCellBoundsVisitor
   template <typename CellStateT>
   void operator()(CellStateT& state, vtkPoints* points, vtkIdType cellId, double bounds[6]) const
   {
-    const vtkIdType beginOffset = state.GetBeginOffset(cellId);
-    const vtkIdType endOffset = state.GetEndOffset(cellId);
-    const vtkIdType numPts = endOffset - beginOffset;
+    using ValueType = typename CellStateT::ValueType;
+    auto offsets = state.GetOffsetsRange();
+    const ValueType& beginOffset = offsets[cellId];
+    const ValueType& endOffset = offsets[cellId + 1];
+    const vtkIdType numPts = static_cast<vtkIdType>(endOffset - beginOffset);
 
-    const auto pointIds = state.GetConnectivity()->GetPointer(beginOffset);
+    const auto pointIds = state.GetConnectivityRange().begin() + beginOffset;
     vtkBoundingBox::ComputeBounds(points, pointIds, numPts, bounds);
   }
 };
@@ -477,7 +490,20 @@ vtkIdType vtkUnstructuredGrid::InternalInsertNextCell(int type, vtkIdList* ptIds
   }
 
   // insert cell type
-  return this->Types->InsertNextValue(static_cast<unsigned char>(type));
+  if (auto aosTypes = this->GetCellTypes<vtkUnsignedCharArray>())
+  {
+    return aosTypes->InsertNextValue(static_cast<unsigned char>(type));
+  }
+  else if (auto constantTypes = this->GetCellTypes<vtkConstantUnsignedCharArray>())
+  {
+    return constantTypes->InsertNextValue(static_cast<unsigned char>(type));
+  }
+  else
+  {
+    double val = static_cast<double>(type);
+    this->Types->InsertNextTuple(&val);
+    return this->Types->GetNumberOfTuples() - 1;
+  }
 }
 
 //------------------------------------------------------------------------------
@@ -510,9 +536,9 @@ vtkIdType vtkUnstructuredGrid::InternalInsertNextCell(
     if (!this->Faces)
     {
       this->Faces = vtkSmartPointer<vtkCellArray>::New();
-      this->Faces->Allocate(this->Types->GetSize());
+      this->Faces->AllocateEstimate(this->Types->GetSize() * 6, 4); // assume 4 pts/face
       this->FaceLocations = vtkSmartPointer<vtkCellArray>::New();
-      this->FaceLocations->Allocate(this->Types->GetSize());
+      this->FaceLocations->AllocateEstimate(this->Types->GetSize(), 6); // assume 6 faces/cell
       // FaceLocations must be padded until the current position
       for (vtkIdType i = 0; i <= this->Types->GetMaxId(); i++)
       {
@@ -525,7 +551,19 @@ vtkIdType vtkUnstructuredGrid::InternalInsertNextCell(
       npts, ptIds, realnpts, this->Connectivity, this->Faces, this->FaceLocations);
   }
 
-  return this->Types->InsertNextValue(static_cast<unsigned char>(type));
+  if (auto aosTypes = this->GetCellTypes<vtkUnsignedCharArray>())
+  {
+    return aosTypes->InsertNextValue(static_cast<unsigned char>(type));
+  }
+  else if (auto constantTypes = this->GetCellTypes<vtkConstantUnsignedCharArray>())
+  {
+    return constantTypes->InsertNextValue(static_cast<unsigned char>(type));
+  }
+  else
+  {
+    double val = static_cast<double>(type);
+    return this->Types->InsertNextTuple(&val);
+  }
 }
 
 //------------------------------------------------------------------------------
@@ -548,9 +586,9 @@ vtkIdType vtkUnstructuredGrid::InternalInsertNextCell(
   if (!this->Faces)
   {
     this->Faces = vtkSmartPointer<vtkCellArray>::New();
-    this->Faces->Allocate(this->Types->GetSize());
+    this->Faces->AllocateEstimate(this->Types->GetSize() * 6, 4); // assume 4 pts/face
     this->FaceLocations = vtkSmartPointer<vtkCellArray>::New();
-    this->FaceLocations->Allocate(this->Types->GetSize());
+    this->FaceLocations->AllocateEstimate(this->Types->GetSize(), 6); // assume 6 faces/cell
     // FaceLocations must be padded until the current position
     for (vtkIdType i = 0; i <= this->Types->GetMaxId(); i++)
     {
@@ -572,7 +610,19 @@ vtkIdType vtkUnstructuredGrid::InternalInsertNextCell(
     faces += npts + 1;
   } // for all faces
 
-  return this->Types->InsertNextValue(static_cast<unsigned char>(type));
+  if (auto aosTypes = this->GetCellTypes<vtkUnsignedCharArray>())
+  {
+    return aosTypes->InsertNextValue(static_cast<unsigned char>(type));
+  }
+  else if (auto constantTypes = this->GetCellTypes<vtkConstantUnsignedCharArray>())
+  {
+    return constantTypes->InsertNextValue(static_cast<unsigned char>(type));
+  }
+  else
+  {
+    double val = static_cast<double>(type);
+    return this->Types->InsertNextTuple(&val);
+  }
 }
 
 //------------------------------------------------------------------------------
@@ -595,9 +645,9 @@ vtkIdType vtkUnstructuredGrid::InternalInsertNextCell(
   if (!this->Faces)
   {
     this->Faces = vtkSmartPointer<vtkCellArray>::New();
-    this->Faces->Allocate(this->Types->GetSize());
+    this->Faces->AllocateEstimate(this->Types->GetSize() * 6, 4); // assume 4 pts/face
     this->FaceLocations = vtkSmartPointer<vtkCellArray>::New();
-    this->FaceLocations->Allocate(this->Types->GetSize());
+    this->FaceLocations->AllocateEstimate(this->Types->GetSize(), 6); // assume 6 faces/cell
     // FaceLocations must be padded until the current position
     for (vtkIdType i = 0; i <= this->Types->GetMaxId(); i++)
     {
@@ -613,7 +663,19 @@ vtkIdType vtkUnstructuredGrid::InternalInsertNextCell(
   }
   this->Faces->Append(faces); // all faces
 
-  return this->Types->InsertNextValue(static_cast<unsigned char>(type));
+  if (auto aosTypes = this->GetCellTypes<vtkUnsignedCharArray>())
+  {
+    return aosTypes->InsertNextValue(static_cast<unsigned char>(type));
+  }
+  else if (auto constantTypes = this->GetCellTypes<vtkConstantUnsignedCharArray>())
+  {
+    return constantTypes->InsertNextValue(static_cast<unsigned char>(type));
+  }
+  else
+  {
+    double val = static_cast<double>(type);
+    return this->Types->InsertNextTuple(&val);
+  }
 }
 
 //------------------------------------------------------------------------------
@@ -627,10 +689,9 @@ int vtkUnstructuredGrid::InitializeFacesRepresentation(vtkIdType numPrevCells)
   }
 
   this->Faces = vtkSmartPointer<vtkCellArray>::New();
-  this->Faces->Allocate(this->Types->GetSize());
-
+  this->Faces->AllocateEstimate(this->Types->GetSize() * 6, 4); // assume 4 pts/face
   this->FaceLocations = vtkSmartPointer<vtkCellArray>::New();
-  this->FaceLocations->Allocate(this->Types->GetSize());
+  this->FaceLocations->AllocateEstimate(this->Types->GetSize(), 6); // assume 6 faces/cell
 
   // FaceLocations must be padded until the current position
   for (vtkIdType i = 0; i < numPrevCells; i++)
@@ -662,13 +723,14 @@ struct GetPolyhedronNPts
   template <typename CellStateT>
   vtkIdType operator()(CellStateT& state, const vtkIdType cellId, const vtkCellArray* faces)
   {
+    using ValueType = typename CellStateT::ValueType;
+    auto offsets = state.GetOffsetsRange();
+    const ValueType& beginOffset = offsets[cellId];
+    const ValueType& endOffset = offsets[cellId + 1];
+    const vtkIdType NumberOfFaces = static_cast<vtkIdType>(endOffset - beginOffset);
+    const auto cellFaces = state.GetConnectivityRange().begin() + beginOffset;
+
     vtkIdType npts = 0;
-
-    const vtkIdType beginOffset = state.GetBeginOffset(cellId);
-    const vtkIdType endOffset = state.GetEndOffset(cellId);
-    const vtkIdType NumberOfFaces = endOffset - beginOffset;
-    const auto cellFaces = state.GetConnectivity()->GetPointer(beginOffset);
-
     for (vtkIdType faceNum = 0; faceNum < NumberOfFaces; ++faceNum)
     {
       npts += faces->GetCellSize(static_cast<vtkIdType>(cellFaces[faceNum]));
@@ -677,46 +739,52 @@ struct GetPolyhedronNPts
   }
 };
 
-template <typename PointType>
+template <typename PointTypeIter>
 struct InsertNextCellPoints
 {
   // Insert full cell
   template <typename CellStateT>
-  vtkIdType operator()(CellStateT& state, const vtkIdType npts, const PointType pts[])
+  vtkIdType operator()(CellStateT& state, const vtkIdType npts, const PointTypeIter pts)
   {
     using ValueType = typename CellStateT::ValueType;
+    using OffsetsAccessorType = typename CellStateT::OffsetsAccessorType;
+    using ConnectivityAccessorType = typename CellStateT::ConnectivityAccessorType;
     auto* conn = state.GetConnectivity();
     auto* offsets = state.GetOffsets();
+    ConnectivityAccessorType connAccessor(conn);
+    OffsetsAccessorType offsetsAccessor(offsets);
 
     const vtkIdType cellId = offsets->GetNumberOfValues() - 1;
 
-    offsets->InsertNextValue(static_cast<ValueType>(conn->GetNumberOfValues() + npts));
+    offsetsAccessor.InsertNext(static_cast<ValueType>(conn->GetNumberOfValues() + npts));
 
     for (vtkIdType i = 0; i < npts; ++i)
     {
-      conn->InsertNextValue(static_cast<ValueType>(pts[i]));
+      connAccessor.InsertNext(static_cast<ValueType>(pts[i]));
     }
 
     return cellId;
   }
 };
 
-template <typename FaceIdType>
+template <typename FaceIdTypeIter>
 struct CopyPolyhedronFaces
 {
   // Insert full cell
   template <typename CellStateT>
-  void operator()(CellStateT& state, const vtkIdType NumberOfFaces, const FaceIdType* cellFaces,
+  void operator()(CellStateT& state, const vtkIdType NumberOfFaces, const FaceIdTypeIter cellFaces,
     vtkCellArray* faces)
   {
     using ValueType = typename CellStateT::ValueType;
-    using TInsertNextCellPoints = InsertNextCellPoints<ValueType>;
+    auto offsets = state.GetOffsetsRange();
+    auto conn = state.GetConnectivityRange();
     for (vtkIdType faceNum = 0; faceNum < NumberOfFaces; ++faceNum)
     {
-      const vtkIdType beginOffset = state.GetBeginOffset(cellFaces[faceNum]);
-      const vtkIdType endOffset = state.GetEndOffset(cellFaces[faceNum]);
-      const vtkIdType NumberOfPoints = endOffset - beginOffset;
-      const auto cellPoints = state.GetConnectivity()->GetPointer(beginOffset);
+      const ValueType& beginOffset = offsets[cellFaces[faceNum]];
+      const ValueType& endOffset = offsets[cellFaces[faceNum] + 1];
+      const vtkIdType NumberOfPoints = static_cast<vtkIdType>(endOffset - beginOffset);
+      const auto cellPoints = conn.begin() + beginOffset;
+      using TInsertNextCellPoints = InsertNextCellPoints<decltype(cellPoints)>;
 
       faces->Visit(TInsertNextCellPoints{}, NumberOfPoints, cellPoints);
     }
@@ -730,11 +798,12 @@ struct CopyPolyhedronCell
   void operator()(CellStateT& state, const vtkIdType cellId, vtkCellArray* src, vtkCellArray* tgt)
   {
     using ValueType = typename CellStateT::ValueType;
-    using TCopyPolyhedronFaces = CopyPolyhedronFaces<ValueType>;
-    const vtkIdType beginOffset = state.GetBeginOffset(cellId);
-    const vtkIdType endOffset = state.GetEndOffset(cellId);
-    const vtkIdType NumberOfFaces = endOffset - beginOffset;
-    const auto cellFaces = state.GetConnectivity()->GetPointer(beginOffset);
+    auto offsets = state.GetOffsetsRange();
+    const ValueType& beginOffset = offsets[cellId];
+    const ValueType& endOffset = offsets[cellId + 1];
+    const vtkIdType NumberOfFaces = static_cast<vtkIdType>(endOffset - beginOffset);
+    const auto cellFaces = state.GetConnectivityRange().begin() + beginOffset;
+    using TCopyPolyhedronFaces = CopyPolyhedronFaces<decltype(cellFaces)>;
 
     src->Visit(TCopyPolyhedronFaces{}, NumberOfFaces, cellFaces, tgt);
   }
@@ -779,10 +848,10 @@ vtkCellArray* vtkUnstructuredGrid::GetPolyhedronFaceLocations()
 //------------------------------------------------------------------------------
 void vtkUnstructuredGrid::SetCells(int type, vtkCellArray* cells)
 {
-  vtkNew<vtkUnsignedCharArray> types;
+  vtkNew<vtkConstantUnsignedCharArray> types;
+  types->ConstructBackend(static_cast<unsigned char>(type));
   types->SetNumberOfComponents(1);
   types->SetNumberOfValues(cells->GetNumberOfCells());
-  types->FillValue(static_cast<unsigned char>(type));
 
   this->SetCells(types, cells);
 }
@@ -803,17 +872,21 @@ void vtkUnstructuredGrid::SetCells(int* types, vtkCellArray* cells)
 }
 
 //------------------------------------------------------------------------------
-void vtkUnstructuredGrid::SetCells(vtkUnsignedCharArray* cellTypes, vtkCellArray* cells)
+void vtkUnstructuredGrid::SetCells(vtkDataArray* cellTypes, vtkCellArray* cells)
 {
+  this->Types = cellTypes;
   // check if cells contain any polyhedron cell
   const vtkIdType ncells = cells->GetNumberOfCells();
-  const auto typeRange = vtk::DataArrayValueRange<1>(cellTypes);
+  this->GetDistinctCellTypesArray();
+  const auto distinctTypes = vtk::DataArrayValueRange<1>(this->GetDistinctCellTypesArray());
   const bool containPolyhedron =
-    std::find(typeRange.cbegin(), typeRange.cend(), VTK_POLYHEDRON) != typeRange.cend();
+    std::find(distinctTypes.cbegin(), distinctTypes.cend(), VTK_POLYHEDRON) != distinctTypes.cend();
 
   if (!containPolyhedron)
   {
-    this->SetPolyhedralCells(cellTypes, cells, nullptr, nullptr);
+    this->Connectivity = cells;
+    // DistinctCellTypes, DistinctCellTypesUpdateMTime are computed above
+    this->Faces = this->FaceLocations = nullptr;
     return;
   }
 
@@ -832,6 +905,7 @@ void vtkUnstructuredGrid::SetCells(vtkUnsignedCharArray* cellTypes, vtkCellArray
 
   auto cellIter = vtkSmartPointer<vtkCellArrayIterator>::Take(cells->NewIterator());
 
+  auto cellTypesRange = vtk::DataArrayValueRange<1, unsigned char>(cellTypes);
   for (cellIter->GoToFirstCell(); !cellIter->IsDoneWithTraversal(); cellIter->GoToNextCell())
   {
     vtkIdType npts;
@@ -839,7 +913,7 @@ void vtkUnstructuredGrid::SetCells(vtkUnsignedCharArray* cellTypes, vtkCellArray
     cellIter->GetCurrentCell(npts, pts);
     const vtkIdType cellId = cellIter->GetCurrentCellId();
 
-    if (cellTypes->GetValue(cellId) != VTK_POLYHEDRON)
+    if (cellTypesRange[cellId] != VTK_POLYHEDRON)
     {
       newCells->InsertNextCell(npts, pts);
       faceLocations->InsertNextCell(0);
@@ -853,7 +927,10 @@ void vtkUnstructuredGrid::SetCells(vtkUnsignedCharArray* cellTypes, vtkCellArray
     }
   }
 
-  this->SetPolyhedralCells(cellTypes, newCells, faceLocations, faces);
+  this->Connectivity = newCells;
+  // DistinctCellTypes, DistinctCellTypesUpdateMTime are compute above
+  this->Faces = faces;
+  this->FaceLocations = faceLocations;
 }
 
 // VTK_DEPRECATED_IN_9_6_0()
@@ -908,8 +985,8 @@ void vtkUnstructuredGrid::SetCells(vtkUnsignedCharArray* cellTypes, vtkCellArray
 }
 
 //------------------------------------------------------------------------------
-void vtkUnstructuredGrid::SetPolyhedralCells(vtkUnsignedCharArray* cellTypes, vtkCellArray* cells,
-  vtkCellArray* faceLocations, vtkCellArray* faces)
+void vtkUnstructuredGrid::SetPolyhedralCells(
+  vtkDataArray* cellTypes, vtkCellArray* cells, vtkCellArray* faceLocations, vtkCellArray* faces)
 {
   this->Connectivity = cells;
   this->Types = cellTypes;
@@ -975,7 +1052,7 @@ void vtkUnstructuredGrid::GetCellPoints(vtkIdType cellId, vtkIdList* ptIds)
 }
 
 //------------------------------------------------------------------------------
-void vtkUnstructuredGrid::GetCellTypes(vtkCellTypes* types)
+void vtkUnstructuredGrid::GetDistinctCellTypes(vtkCellTypes* types)
 {
   this->GetDistinctCellTypesArray();
   types->DeepCopy(this->DistinctCellTypes);
@@ -1006,7 +1083,15 @@ vtkUnsignedCharArray* vtkUnstructuredGrid::GetDistinctCellTypesArray()
       this->DistinctCellTypes->Register(this);
       this->DistinctCellTypes->Delete();
     }
-    vtkDataSet::GetCellTypes(this->DistinctCellTypes);
+    if (auto constantTypes = this->GetCellTypes<vtkConstantUnsignedCharArray>())
+    {
+      this->DistinctCellTypes->Reset();
+      this->DistinctCellTypes->InsertNextType(constantTypes->GetValue(0));
+    }
+    else
+    {
+      vtkDataSet::GetDistinctCellTypes(this->DistinctCellTypes);
+    }
 
     this->DistinctCellTypesUpdateMTime = this->Types->GetMTime();
   }
@@ -1014,30 +1099,35 @@ vtkUnsignedCharArray* vtkUnstructuredGrid::GetDistinctCellTypesArray()
   return this->DistinctCellTypes->GetCellTypesArray();
 }
 
-//------------------------------------------------------------------------------
-vtkUnsignedCharArray* vtkUnstructuredGrid::GetCellTypesArray()
-{
-  return this->Types;
-}
+//----------------------------------------------------------------------------
+template vtkUnsignedCharArray* vtkUnstructuredGrid::GetCellTypes<vtkUnsignedCharArray>();
+//----------------------------------------------------------------------------
+template vtkConstantUnsignedCharArray*
+vtkUnstructuredGrid::GetCellTypes<vtkConstantUnsignedCharArray>();
+//----------------------------------------------------------------------------
+template vtkDataArray* vtkUnstructuredGrid::GetCellTypes<vtkDataArray>();
 
 //----------------------------------------------------------------------------
 // Supporting functions for GetFaceStream()
 namespace
 {
-template <typename FaceIdType>
+template <typename FaceIdTypeIter>
 struct GetFaceStreamVisitor
 {
   // Insert full cell
   template <typename CellStateT>
-  void operator()(CellStateT& state, const vtkIdType NumberOfFaces, const FaceIdType* cellFaces,
+  void operator()(CellStateT& state, const vtkIdType NumberOfFaces, const FaceIdTypeIter cellFaces,
     vtkIdList* faceStream)
   {
+    using ValueType = typename CellStateT::ValueType;
+    auto offsets = state.GetOffsetsRange();
+    auto conn = state.GetConnectivityRange();
     for (vtkIdType faceNum = 0; faceNum < NumberOfFaces; ++faceNum)
     {
-      const vtkIdType beginOffset = state.GetBeginOffset(cellFaces[faceNum]);
-      const vtkIdType endOffset = state.GetEndOffset(cellFaces[faceNum]);
-      const vtkIdType NumberOfPoints = endOffset - beginOffset;
-      const auto cellPoints = state.GetConnectivity()->GetPointer(beginOffset);
+      const ValueType& beginOffset = offsets[cellFaces[faceNum]];
+      const ValueType& endOffset = offsets[cellFaces[faceNum] + 1];
+      const vtkIdType NumberOfPoints = static_cast<vtkIdType>(endOffset - beginOffset);
+      const auto cellPoints = conn.begin() + beginOffset;
 
       faceStream->InsertNextId(NumberOfPoints);
       for (vtkIdType ptIdx = 0; ptIdx < NumberOfPoints; ++ptIdx)
@@ -1055,19 +1145,18 @@ struct GetPolyFaceStreamVisitor
   void operator()(
     CellStateT& state, const vtkIdType cellId, vtkCellArray* faceArray, vtkIdList* faceStream)
   {
-
     using ValueType = typename CellStateT::ValueType;
-    using TGetFaceStream = GetFaceStreamVisitor<ValueType>;
-
-    const vtkIdType beginOffset = state.GetBeginOffset(cellId);
-    const vtkIdType endOffset = state.GetEndOffset(cellId);
-    const vtkIdType NumberOfFaces = endOffset - beginOffset;
+    auto offsets = state.GetOffsetsRange();
+    const ValueType& beginOffset = offsets[cellId];
+    const ValueType& endOffset = offsets[cellId + 1];
+    const vtkIdType NumberOfFaces = static_cast<vtkIdType>(endOffset - beginOffset);
 
     if (NumberOfFaces == 0)
     {
       return;
     }
-    const auto cellFaces = state.GetConnectivity()->GetPointer(beginOffset);
+    const auto cellFaces = state.GetConnectivityRange().begin() + beginOffset;
+    using TGetFaceStream = GetFaceStreamVisitor<decltype(cellFaces)>;
     faceArray->Visit(TGetFaceStream{}, NumberOfFaces, cellFaces, faceStream);
   }
 };
@@ -1375,7 +1464,7 @@ void vtkUnstructuredGrid::DeepCopy(vtkDataObject* dataObject)
     }
     if (grid->Types)
     {
-      this->Types = vtkSmartPointer<vtkUnsignedCharArray>::New();
+      this->Types = vtk::TakeSmartPointer(grid->Types->NewInstance());
       this->Types->DeepCopy(grid->Types);
     }
     else
@@ -1508,8 +1597,8 @@ struct IsCellBoundaryImpl
 
     // Now for each cell, see if it contains all the face points
     // in the facePts list. If so, then this is not a boundary face.
-    const ValueType* connectivityPtr = state.GetConnectivity()->GetPointer(0);
-    const ValueType* offsetsPtr = state.GetOffsets()->GetPointer(0);
+    const auto connectivity = state.GetConnectivityRange();
+    const auto offsets = state.GetOffsetsRange();
     bool match;
     vtkIdType j;
     ValueType k;
@@ -1519,8 +1608,8 @@ struct IsCellBoundaryImpl
       if (minCellId != cellId) // don't include current cell
       {
         // get cell points
-        const ValueType nCellPts = offsetsPtr[minCellId + 1] - offsetsPtr[minCellId];
-        const ValueType* cellPts = connectivityPtr + offsetsPtr[minCellId];
+        const ValueType nCellPts = offsets[minCellId + 1] - offsets[minCellId];
+        const auto cellPts = connectivity.begin() + offsets[minCellId];
         match = true;
         for (j = 0; j < nPts && match; ++j) // for all pts in input boundary entity
         {
@@ -1530,7 +1619,9 @@ struct IsCellBoundaryImpl
             match = false;
             for (k = 0; k < nCellPts; ++k) // for all points in candidate cell
             {
-              if (ptId == cellPts[k])
+              // 1. cast ptId to ValueType because vtkIdType is always signed whereas
+              //    ValueType may be unsigned
+              if (static_cast<ValueType>(ptId) == cellPts[k])
               {
                 match = true; // a match was found
                 break;
@@ -1579,8 +1670,8 @@ struct GetCellNeighborsImpl
 
     // Now for each cell, see if it contains all the face points
     // in the facePts list. If so, then this is not a boundary face.
-    const ValueType* connectivityPtr = state.GetConnectivity()->GetPointer(0);
-    const ValueType* offsetsPtr = state.GetOffsets()->GetPointer(0);
+    const auto connectivity = state.GetConnectivityRange();
+    const auto offsets = state.GetOffsetsRange();
     bool match;
     vtkIdType j;
     ValueType k;
@@ -1590,8 +1681,8 @@ struct GetCellNeighborsImpl
       if (minCellId != cellId) // don't include current cell
       {
         // get cell points
-        const ValueType nCellPts = offsetsPtr[minCellId + 1] - offsetsPtr[minCellId];
-        const ValueType* cellPts = connectivityPtr + offsetsPtr[minCellId];
+        const ValueType nCellPts = offsets[minCellId + 1] - offsets[minCellId];
+        const auto cellPts = connectivity.begin() + offsets[minCellId];
         match = true;
         for (j = 0; j < nPts && match; ++j) // for all pts in input boundary entity
         {
@@ -1601,7 +1692,9 @@ struct GetCellNeighborsImpl
             match = false;
             for (k = 0; k < nCellPts; ++k) // for all points in candidate cell
             {
-              if (ptId == cellPts[k])
+              // 1. cast ptId to ValueType because vtkIdType is always signed whereas
+              //    ValueType may be unsigned
+              if (static_cast<ValueType>(ptId) == cellPts[k])
               {
                 match = true; // a match was found
                 break;
@@ -1784,19 +1877,13 @@ int vtkUnstructuredGrid::GetCellNumberOfFaces(
 //------------------------------------------------------------------------------
 int vtkUnstructuredGrid::IsHomogeneous()
 {
-  unsigned char type;
   if (this->Types && this->Types->GetMaxId() >= 0)
   {
-    type = Types->GetValue(0);
-    vtkIdType numCells = this->GetNumberOfCells();
-    for (vtkIdType cellId = 0; cellId < numCells; ++cellId)
+    if (this->GetCellTypes<vtkConstantUnsignedCharArray>())
     {
-      if (this->Types->GetValue(cellId) != type)
-      {
-        return 0;
-      }
+      return 1;
     }
-    return 1;
+    return this->GetDistinctCellTypesArray()->GetNumberOfValues() == 1 ? 1 : 0;
   }
   return 0;
 }
@@ -1805,9 +1892,10 @@ int vtkUnstructuredGrid::IsHomogeneous()
 // Fill container with indices of cells which match given type.
 void vtkUnstructuredGrid::GetIdsOfCellsOfType(int type, vtkIdTypeArray* array)
 {
+  const auto cellTypesRange = vtk::DataArrayValueRange<1, int>(this->Types);
   for (int cellId = 0; cellId < this->GetNumberOfCells(); cellId++)
   {
-    if (static_cast<int>(Types->GetValue(cellId)) == type)
+    if (cellTypesRange[cellId] == type)
     {
       array->InsertNextValue(cellId);
     }
@@ -1847,16 +1935,17 @@ void vtkUnstructuredGrid::RemoveGhostCells()
     FaceLocationsOffset = this->FaceLocations->GetOffsetsArray();
     FaceLocationsElements = this->FaceLocations->GetConnectivityArray();
     //
-    newFaces->Allocate(FacesOffset->GetNumberOfValues() - 1, FacesElements->GetNumberOfValues());
-    newFaceLocations->Allocate(
+    newFaces->AllocateEstimate(
+      FacesOffset->GetNumberOfValues() - 1, FacesElements->GetNumberOfValues());
+    newFaceLocations->AllocateEstimate(
       this->GetNumberOfCells(), FaceLocationsElements->GetNumberOfValues());
   }
 
   vtkNew<vtkCellArray> newCells;
   this->Connectivity->IsStorage64Bit() ? newCells->Use64BitStorage() : newCells->Use32BitStorage();
 
-  using Dispatcher = vtkArrayDispatch::Dispatch3ByArray<vtkCellArray::StorageArrayList,
-    vtkCellArray::StorageArrayList, vtkCellArray::StorageArrayList>;
+  using Dispatcher = vtkArrayDispatch::Dispatch3ByArray<vtkCellArray::StorageConnectivityArrays,
+    vtkCellArray::StorageConnectivityArrays, vtkCellArray::StorageConnectivityArrays>;
   ::RemoveGhostCellsWorker worker;
 
   if (!Dispatcher::Execute(this->Connectivity->GetOffsetsArray(), FacesOffset.Get(),
@@ -2122,12 +2211,12 @@ struct ConvertVisitor
   void operator()(CellStateT& state, vtkIdType* idMap)
   {
     using ValueType = typename CellStateT::ValueType;
-    auto* conn = state.GetConnectivity();
-    const vtkIdType nids = conn->GetNumberOfValues();
+    auto conn = state.GetConnectivityRange();
+    const vtkIdType nids = conn.size();
     for (vtkIdType i = 0; i < nids; ++i)
     {
-      ValueType tmp = conn->GetValue(i);
-      conn->SetValue(i, idMap[tmp]);
+      ValueType tmp = conn[i];
+      conn[i] = idMap[tmp];
     }
   }
 };

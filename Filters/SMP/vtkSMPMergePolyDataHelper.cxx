@@ -190,14 +190,10 @@ public:
       using InIndexType = typename InCellStateT::ValueType;
       using OutIndexType = typename OutCellStateT::ValueType;
 
-      const auto inCell =
-        vtk::DataArrayValueRange<1>(inState.GetOffsets(), inCellOffset, inCellOffsetEnd + 1);
-      const auto inConn =
-        vtk::DataArrayValueRange<1>(inState.GetConnectivity(), inConnOffset, inConnOffsetEnd);
-      auto outCell =
-        vtk::DataArrayValueRange<1>(outState.GetOffsets(), outCellOffset + inCellOffset);
-      auto outConn =
-        vtk::DataArrayValueRange<1>(outState.GetConnectivity(), outConnOffset + inConnOffset);
+      const auto inCell = inState.GetOffsetsRange().GetSubRange(inCellOffset, inCellOffsetEnd + 1);
+      const auto inConn = inState.GetConnectivityRange().GetSubRange(inConnOffset, inConnOffsetEnd);
+      auto outCell = outState.GetOffsetsRange().GetSubRange(outCellOffset + inCellOffset);
+      auto outConn = outState.GetConnectivityRange().GetSubRange(outConnOffset + inConnOffset);
 
       // Copy the offsets, adding outConnOffset to adjust for existing
       // connectivity entries:
@@ -304,15 +300,17 @@ struct CopyCellArraysToFront
     using InIndexType = typename InCellArraysT::ValueType;
     using OutIndexType = typename OutCellArraysT::ValueType;
 
-    const auto inCell = vtk::DataArrayValueRange<1>(in.GetOffsets());
-    const auto inConn = vtk::DataArrayValueRange<1>(in.GetConnectivity());
-    auto outCell = vtk::DataArrayValueRange<1>(out.GetOffsets());
-    auto outConn = vtk::DataArrayValueRange<1>(out.GetConnectivity());
+    const auto inCell = in.GetOffsetsRange();
+    const auto inConn = in.GetConnectivityRange();
+    auto outCell = out.GetOffsetsRange();
+    auto outConn = out.GetConnectivityRange();
 
-    auto cast = [](InIndexType i) -> OutIndexType { return static_cast<OutIndexType>(i); };
+    auto offsetsCast = [](InIndexType i) -> OutIndexType { return static_cast<OutIndexType>(i); };
+    auto connectivityCast = [](InIndexType i) -> OutIndexType
+    { return static_cast<OutIndexType>(i); };
 
-    std::transform(inCell.cbegin(), inCell.cend(), outCell.begin(), cast);
-    std::transform(inConn.cbegin(), inConn.cend(), outConn.begin(), cast);
+    std::transform(inCell.cbegin(), inCell.cend(), outCell.begin(), offsetsCast);
+    std::transform(inConn.cbegin(), inConn.cend(), outConn.begin(), connectivityCast);
   }
 };
 

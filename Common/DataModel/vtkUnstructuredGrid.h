@@ -16,21 +16,19 @@
 #ifndef vtkUnstructuredGrid_h
 #define vtkUnstructuredGrid_h
 
-#include "vtkAbstractCellLinks.h"     // For vtkAbstractCellLinks
-#include "vtkCellArray.h"             // inline GetCellPoints()
-#include "vtkCommonDataModelModule.h" // For export macro
-#include "vtkDeprecation.h"           // VTK_DEPRECATED_IN_9_6_0()
-#include "vtkIdTypeArray.h"           // inline GetCellPoints()
-#include "vtkSmartPointer.h"          // for smart pointer
+#include "vtkAbstractCellLinks.h"         // For vtkAbstractCellLinks
+#include "vtkCellArray.h"                 // inline GetCellPoints()
+#include "vtkCommonDataModelModule.h"     // For export macro
+#include "vtkConstantUnsignedCharArray.h" // For vtkConstantUnsignedCharArray
+#include "vtkDeprecation.h"               // VTK_DEPRECATED_IN_9_6_0()
+#include "vtkIdTypeArray.h"               // inline GetCellPoints()
+#include "vtkSmartPointer.h"              // for smart pointer
+#include "vtkUnsignedCharArray.h"         // For vtkUnsignedCharArray
 #include "vtkUnstructuredGridBase.h"
 #include "vtkWrappingHints.h" // For VTK_MARSHALMANUAL
 
 VTK_ABI_NAMESPACE_BEGIN
-class vtkCellArray;
 class vtkIdList;
-class vtkIdTypeArray;
-class vtkUnsignedCharArray;
-class vtkIdTypeArray;
 
 class VTKCOMMONDATAMODEL_EXPORT VTK_MARSHALMANUAL vtkUnstructuredGrid
   : public vtkUnstructuredGridBase
@@ -120,6 +118,7 @@ public:
    */
   vtkIdType GetCellSize(vtkIdType cellId) override;
 
+  ///@{
   /**
    * Get a list of types of cells in a dataset. The list consists of an array
    * of types (not necessarily in any order), with a single entry per type.
@@ -131,7 +130,10 @@ public:
    * THIS METHOD IS THREAD SAFE IF FIRST CALLED FROM A SINGLE THREAD AND
    * THE DATASET IS NOT MODIFIED
    */
-  void GetCellTypes(vtkCellTypes* types) override;
+  void GetDistinctCellTypes(vtkCellTypes* types) override;
+  VTK_DEPRECATED_IN_9_6_0("Use GetDistinctCellTypes(vtkCellTypes* types) instead.")
+  void GetCellTypes(vtkCellTypes* types) override { this->GetDistinctCellTypes(types); }
+  ///@}
 
   /**
    * Get a list of types of cells in a dataset. The list consists of an array
@@ -196,12 +198,36 @@ public:
   ///@}
 
   /**
+   * The possible types of arrays to use for the cell types array.
+   */
+  using CellTypesArrays = vtkTypeList::Create<vtkUnsignedCharArray, vtkConstantUnsignedCharArray>;
+
+  /**
+   * Given a particular offsets array type, determine the appropriate
+   * cell types array type to use.
+   */
+  template <typename OffsetsArrayType, typename OffsetsValueType>
+  using CellTypesArray_t = std::conditional_t<
+    std::is_base_of_v<vtkAOSDataArrayTemplate<OffsetsValueType>, OffsetsArrayType>,
+    vtkUnsignedCharArray,
+    std::conditional_t<std::is_base_of_v<vtkCountingArray<OffsetsValueType>, OffsetsArrayType>,
+      vtkConstantUnsignedCharArray, vtkDataArray>>;
+
+  ///@{
+  /**
    * Get the array of all cell types in the grid. Each single-component
    * tuple in the array at an index that corresponds to the type of the cell
    * with the same index. To get an array of only the distinct cell types in
    * the dataset, use GetCellTypes().
    */
-  vtkUnsignedCharArray* GetCellTypesArray();
+  template <class TCellTypesArray = vtkDataArray>
+  TCellTypesArray* GetCellTypes()
+  {
+    return TCellTypesArray::FastDownCast(this->Types);
+  }
+  VTK_DEPRECATED_IN_9_6_0("Use GetCellTypes() instead")
+  vtkUnsignedCharArray* GetCellTypesArray() { return this->GetCellTypes<vtkUnsignedCharArray>(); }
+  ///@}
 
   /**
    * Squeeze all arrays in the grid to conserve memory.
@@ -263,9 +289,9 @@ public:
    */
   void SetCells(int type, vtkCellArray* cells);
   void SetCells(int* types, vtkCellArray* cells);
-  void SetCells(vtkUnsignedCharArray* cellTypes, vtkCellArray* cells);
-  void SetPolyhedralCells(vtkUnsignedCharArray* cellTypes, vtkCellArray* cells,
-    vtkCellArray* faceLocations, vtkCellArray* faces);
+  void SetCells(vtkDataArray* cellTypes, vtkCellArray* cells);
+  void SetPolyhedralCells(
+    vtkDataArray* cellTypes, vtkCellArray* cells, vtkCellArray* faceLocations, vtkCellArray* faces);
 
   // This was incorrectly deprecated in v9.4, so it should only been fully removed when removing
   // VTK_DEPRECATED_IN_9_6_0
@@ -538,7 +564,7 @@ protected:
   // all the cells that use a point), the cell links array is built.
   vtkSmartPointer<vtkCellArray> Connectivity;
   vtkSmartPointer<vtkAbstractCellLinks> Links;
-  vtkSmartPointer<vtkUnsignedCharArray> Types;
+  vtkSmartPointer<vtkDataArray> Types;
 
   // Set of all cell types present in the grid. All entries are unique.
   vtkSmartPointer<vtkCellTypes> DistinctCellTypes;

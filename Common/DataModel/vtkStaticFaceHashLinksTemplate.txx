@@ -139,10 +139,12 @@ struct vtkStaticFaceHashLinksTemplate<TInputIdType, TFaceIdType>::CreateFacesInf
       CellStateT& state, CreateFacesInformation* This, vtkIdType beginBatchId, vtkIdType endBatchId)
     {
       using ValueType = typename CellStateT::ValueType;
-      const ValueType* connectivityPtr = state.GetConnectivity()->GetPointer(0);
-      const ValueType* offsetsPtr = state.GetOffsets()->GetPointer(0);
-      const unsigned char* cellTypes = This->Input->GetCellTypesArray()->GetPointer(0);
-
+      using OffsetsArrayType = typename CellStateT::OffsetsArrayType;
+      using TCellTypesArray = vtkUnstructuredGrid::CellTypesArray_t<OffsetsArrayType, ValueType>;
+      const auto connectivity = state.GetConnectivityRange();
+      const auto offsets = state.GetOffsetsRange();
+      const auto cellTypes = vtk::DataArrayValueRange<1, unsigned char>(
+        TCellTypesArray::FastDownCast(This->Input->GetCellTypes()));
       auto cell = This->TLCell.Local();
       auto faceIdsList = This->TLFaceIds.Local();
       auto facePointIdsList = This->TLFacePointIds.Local();
@@ -162,7 +164,7 @@ struct vtkStaticFaceHashLinksTemplate<TInputIdType, TFaceIdType>::CreateFacesInf
         {
           const unsigned char& cellType = cellTypes[cellId];
           // get cell points by just accessing the connectivity/offsets array
-          const ValueType* pts = connectivityPtr + offsetsPtr[cellId];
+          const auto pts = connectivity.GetSubRange(offsets[cellId]);
 
           // the hash value of a face from a 3d cell is the minimum point id
           // the hash value of a face from a 0-1-2d cell is this->NumberOfPoints

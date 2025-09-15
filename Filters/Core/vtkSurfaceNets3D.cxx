@@ -789,13 +789,7 @@ struct SurfaceNets
     void operator()(CellStateT& state, vtkIdType i, vtkIdType row, vtkIdType slice,
       struct SurfaceNets* snet, TriadType triad, vtkIdType* pIds, vtkIdType& quadId)
     {
-      using ValueType = typename CellStateT::ValueType;
-      auto* offsets = state.GetOffsets();
-      auto* conn = state.GetConnectivity();
-
-      auto offsetRange = vtk::DataArrayValueRange<1>(offsets);
-      auto offsetIter = offsetRange.begin() + quadId;
-      auto connRange = vtk::DataArrayValueRange<1>(conn);
+      auto connRange = state.GetConnectivityRange();
       auto connIter = connRange.begin() + (quadId * 4);
 
       // Prepare to write scalar data. s0 is the triad origin.
@@ -804,7 +798,6 @@ struct SurfaceNets
 
       if (SurfaceNets::GenerateXYQuad(triad))
       {
-        *offsetIter++ = static_cast<ValueType>(4 * quadId);
         *connIter++ = pIds[4];
         *connIter++ = pIds[4] - 1;
         *connIter++ = pIds[3] - 1;
@@ -816,7 +809,6 @@ struct SurfaceNets
 
       if (SurfaceNets::GenerateXZQuad(triad))
       {
-        *offsetIter++ = static_cast<ValueType>(4 * quadId);
         *connIter++ = pIds[4];
         *connIter++ = pIds[1];
         *connIter++ = pIds[1] - 1;
@@ -828,7 +820,6 @@ struct SurfaceNets
 
       if (SurfaceNets::GenerateYZQuad(triad))
       {
-        *offsetIter++ = static_cast<ValueType>(4 * quadId);
         *connIter++ = pIds[4];
         *connIter++ = pIds[3];
         *connIter++ = pIds[0];
@@ -841,21 +832,6 @@ struct SurfaceNets
     } // operator()
   };  // GenerateQuadsImpl
 
-  // Finalize the quads array: after all the quads are inserted,
-  // the last offset has to be added to complete the offsets array.
-  struct FinalizeQuadsOffsetsImpl
-  {
-    template <typename CellStateT>
-    void operator()(CellStateT& state, vtkIdType numQuads)
-    {
-      using ValueType = typename CellStateT::ValueType;
-      auto* offsets = state.GetOffsets();
-      auto offsetRange = vtk::DataArrayValueRange<1>(offsets);
-      auto offsetIter = offsetRange.begin() + numQuads;
-      *offsetIter = static_cast<ValueType>(4 * numQuads);
-    }
-  };
-
   // Produce the smoothing stencils for this voxel cell.
   struct GenerateStencilImpl
   {
@@ -866,12 +842,9 @@ struct SurfaceNets
       // The point on which the stencil operates
       vtkIdType pId = pIds[4];
 
-      auto* offsets = state.GetOffsets();
-      auto* conn = state.GetConnectivity();
-
-      auto offsetRange = vtk::DataArrayValueRange<1>(offsets);
+      auto offsetRange = state.GetOffsetsRange();
       auto offsetIter = offsetRange.begin() + pId;
-      auto connRange = vtk::DataArrayValueRange<1>(conn);
+      auto connRange = state.GetConnectivityRange();
       auto connIter = connRange.begin() + sOffset;
 
       // Create the stencil. Note that for stencils with just one connection
@@ -937,8 +910,7 @@ struct SurfaceNets
     void operator()(CellStateT& state, vtkIdType numPts, vtkIdType numSEdges)
     {
       using ValueType = typename CellStateT::ValueType;
-      auto* offsets = state.GetOffsets();
-      auto offsetRange = vtk::DataArrayValueRange<1>(offsets);
+      auto offsetRange = state.GetOffsetsRange();
       auto offsetIter = offsetRange.begin() + numPts;
       *offsetIter = static_cast<ValueType>(numSEdges);
     }
@@ -1447,8 +1419,8 @@ void SurfaceNets<T>::ConfigureOutput(
     this->NewPts = fPts->GetPointer(0);
 
     // Boundaries, a set of quads contained in vtkCellArray
+    newQuads->UseFixedSizeDefaultStorage(4);
     newQuads->ResizeExact(numOutQuads, 4 * numOutQuads);
-    newQuads->Visit(FinalizeQuadsOffsetsImpl{}, numOutQuads);
     this->NewQuads = newQuads;
 
     // Scalars, which are of type T and 2-components
@@ -1836,39 +1808,17 @@ struct ConvertToTrisImpl
   template <typename CellStateT>
   void operator()(CellStateT& state, vtkIdType cellId, vtkIdType* ptIds)
   {
-    using ValueType = typename CellStateT::ValueType;
-    auto* offsets = state.GetOffsets();
-    auto* conn = state.GetConnectivity();
-
-    auto offsetRange = vtk::DataArrayValueRange<1>(offsets);
-    auto offsetItr = offsetRange.begin() + 2 * cellId;
-    auto connRange = vtk::DataArrayValueRange<1>(conn);
+    auto connRange = state.GetConnectivityRange();
     auto connItr = connRange.begin() + (cellId * 6);
 
     // Add two triangles
-    *offsetItr++ = static_cast<ValueType>(6 * cellId);
     *connItr++ = ptIds[0];
     *connItr++ = ptIds[1];
     *connItr++ = ptIds[2];
 
-    *offsetItr = static_cast<ValueType>(6 * cellId + 3);
     *connItr++ = ptIds[1];
     *connItr++ = ptIds[0];
     *connItr++ = ptIds[3];
-  }
-};
-
-// Complete the cell array offsets.
-struct FinalizeMeshConversionImpl
-{
-  template <typename CellStateT>
-  void operator()(CellStateT& state, vtkIdType numCells, vtkIdType connSize)
-  {
-    using ValueType = typename CellStateT::ValueType;
-    auto* offsets = state.GetOffsets();
-    auto offsetRange = vtk::DataArrayValueRange<1>(offsets);
-    auto offsetIter = offsetRange.begin() + numCells;
-    *offsetIter = static_cast<ValueType>(connSize);
   }
 };
 
@@ -1935,8 +1885,6 @@ struct TransformMesh
   {
   }
 
-  void Initialize() {}
-
   void operator()(vtkIdType cellId, vtkIdType endCellId)
   {
     auto* idList = this->TLIdList.Local();
@@ -1993,12 +1941,6 @@ struct TransformMesh
       this->OutputMesh->Visit(ConvertToTrisImpl{}, cellId, conn);
     } // over this batch of cells
   }
-
-  void Reduce()
-  {
-    this->OutputMesh->Visit(
-      FinalizeMeshConversionImpl{}, this->NumOutputCells, this->OutputConnSize);
-  }
 }; // TransformMesh
 
 // Transform quad mesh to triangles. Also transform the cell data associated with the
@@ -2013,10 +1955,9 @@ struct TransformMeshToTris : public TransformMesh
     this->OutputConnSize = 6 * qMesh->GetNumberOfCells();
 
     this->OutputMesh = vtkSmartPointer<vtkCellArray>::New();
+    this->OutputMesh->UseFixedSizeDefaultStorage(3);
     this->OutputMesh->ResizeExact(this->NumOutputCells, this->OutputConnSize);
   }
-  void Initialize() { this->TransformMesh::Initialize(); }
-  void Reduce() { this->TransformMesh::Reduce(); }
 }; // TransformMeshToTris
 
 // This function is used to triangulate the output quads produced by the
@@ -2073,12 +2014,10 @@ struct CopyCellsImpl
   void operator()(CellStateT& state, vtkIdType cellId, int cellSize, const vtkIdType* pts)
   {
     using ValueType = typename CellStateT::ValueType;
-    auto* offsets = state.GetOffsets();
-    auto* conn = state.GetConnectivity();
 
-    auto offsetRange = vtk::DataArrayValueRange<1>(offsets);
+    auto offsetRange = state.GetOffsetsRange();
     auto offsetIter = offsetRange.begin() + cellId;
-    auto connRange = vtk::DataArrayValueRange<1>(conn);
+    auto connRange = state.GetConnectivityRange();
     auto connIter = connRange.begin() + (cellId * cellSize);
 
     *offsetIter = static_cast<ValueType>(cellSize * cellId);
@@ -2097,8 +2036,7 @@ struct FinalizeCopyCellsImpl
   void operator()(CellStateT& state, vtkIdType numCells, int cellSize)
   {
     using ValueType = typename CellStateT::ValueType;
-    auto* offsets = state.GetOffsets();
-    auto offsetRange = vtk::DataArrayValueRange<1>(offsets);
+    auto offsetRange = state.GetOffsetsRange();
     auto offsetIter = offsetRange.begin() + numCells;
     *offsetIter = static_cast<ValueType>(cellSize * numCells);
   }

@@ -183,6 +183,7 @@ vtk_add_test_cxx(vtkCommonCoreCxxTests tests
   TestCompositeArray.cxx
   TestCompositeImplicitBackend.cxx
   TestConstantArray.cxx
+  TestCountingArray.cxx
   TestImplicitArraysBase.cxx
   TestImplicitTypedArray.cxx
   TestImplicitArrayTraits.cxx

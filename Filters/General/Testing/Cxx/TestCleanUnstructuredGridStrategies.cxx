@@ -66,13 +66,9 @@ vtkSmartPointer<vtkUnstructuredGrid> MakeTestGrid()
   points->SetData(pointArray);
 
   // connectivity
-  vtkNew<vtkIdTypeArray> offsets;
-  offsets->SetNumberOfComponents(1);
-  offsets->SetNumberOfTuples(NUM_CELLS + 1);
-  for (vtkIdType iC = 0; iC < NUM_CELLS + 1; ++iC)
-  {
-    offsets->SetValue(iC, iC * 4);
-  }
+  vtkNew<vtkCountingArray<vtkIdType>> offsets;
+  offsets->ConstructBackend(0, 4);
+  offsets->SetNumberOfValues(NUM_CELLS + 1);
   vtkNew<vtkIdTypeArray> connectivity;
   connectivity->SetNumberOfComponents(1);
   connectivity->SetNumberOfTuples(NUM_CELLS * 4);

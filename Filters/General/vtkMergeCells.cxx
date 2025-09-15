@@ -309,49 +309,55 @@ struct ProcessCellGIDsUG
 
 //----------------------------------------------------------------------------
 // AddNewCellsUnstructuredGrid helpers for polyhedron
-template <typename PointType>
+template <typename PointTypeIter>
 struct InsertMappedNextCellPoints
 {
   // Insert full cell
   template <typename CellStateT>
-  vtkIdType operator()(CellStateT& state, const vtkIdType npts, const PointType pts[],
+  vtkIdType operator()(CellStateT& state, const vtkIdType npts, const PointTypeIter pts,
     vtkIdType NumberOfIds, vtkIdType* idMap)
   {
     using ValueType = typename CellStateT::ValueType;
+    using OffsetsAccessorType = typename CellStateT::OffsetsAccessorType;
+    using ConnectivityAccessorType = typename CellStateT::ConnectivityAccessorType;
     auto* conn = state.GetConnectivity();
     auto* offsets = state.GetOffsets();
+    ConnectivityAccessorType connAccessor(conn);
+    OffsetsAccessorType offsetsAccessor(offsets);
 
     const vtkIdType cellId = offsets->GetNumberOfValues() - 1;
 
-    offsets->InsertNextValue(static_cast<ValueType>(conn->GetNumberOfValues() + npts));
+    offsetsAccessor.InsertNext(static_cast<ValueType>(conn->GetNumberOfValues() + npts));
 
     for (vtkIdType i = 0; i < npts; ++i)
     {
       vtkIdType oldPtId = static_cast<vtkIdType>(pts[i]);
       vtkIdType finalPtId = idMap ? idMap[oldPtId] : NumberOfIds + oldPtId;
-      conn->InsertNextValue(static_cast<ValueType>(finalPtId));
+      connAccessor.InsertNext(static_cast<ValueType>(finalPtId));
     }
 
     return cellId;
   }
 };
 
-template <typename FaceIdType>
+template <typename FaceIdIter>
 struct CopyMappedPolyhedronFaces
 {
   // Insert full cell
   template <typename CellStateT>
-  void operator()(CellStateT& state, const vtkIdType NumberOfFaces, const FaceIdType* cellFaces,
+  void operator()(CellStateT& state, const vtkIdType NumberOfFaces, const FaceIdIter cellFaces,
     vtkCellArray* faces, vtkIdType NumberOfIds, vtkIdType* idMap)
   {
     using ValueType = typename CellStateT::ValueType;
-    using TInsertNextCellPoints = InsertMappedNextCellPoints<ValueType>;
+    auto offsets = state.GetOffsetsRange();
+    auto conn = state.GetConnectivityRange();
     for (vtkIdType faceNum = 0; faceNum < NumberOfFaces; ++faceNum)
     {
-      const vtkIdType beginOffset = state.GetBeginOffset(cellFaces[faceNum]);
-      const vtkIdType endOffset = state.GetEndOffset(cellFaces[faceNum]);
-      const vtkIdType NumberOfPoints = endOffset - beginOffset;
-      const auto cellPoints = state.GetConnectivity()->GetPointer(beginOffset);
+      const ValueType& beginOffset = offsets[cellFaces[faceNum]];
+      const ValueType& endOffset = offsets[cellFaces[faceNum] + 1];
+      const vtkIdType NumberOfPoints = static_cast<vtkIdType>(endOffset - beginOffset);
+      const auto cellPoints = conn.begin() + beginOffset;
+      using TInsertNextCellPoints = InsertMappedNextCellPoints<decltype(cellPoints)>;
 
       faces->Visit(TInsertNextCellPoints{}, NumberOfPoints, cellPoints, NumberOfIds, idMap);
     }
@@ -366,11 +372,12 @@ struct CopyMappedPolyhedronCell
     vtkCellArray* tgt, vtkIdType NumberOfIds, vtkIdType* idMap)
   {
     using ValueType = typename CellStateT::ValueType;
-    using TCopyPolyhedronFaces = CopyMappedPolyhedronFaces<ValueType>;
-    const vtkIdType beginOffset = state.GetBeginOffset(cellId);
-    const vtkIdType endOffset = state.GetEndOffset(cellId);
-    const vtkIdType NumberOfFaces = endOffset - beginOffset;
-    const auto cellFaces = state.GetConnectivity()->GetPointer(beginOffset);
+    auto offsets = state.GetOffsetsRange();
+    const ValueType& beginOffset = offsets[cellId];
+    const ValueType& endOffset = offsets[cellId + 1];
+    const vtkIdType NumberOfFaces = static_cast<vtkIdType>(endOffset - beginOffset);
+    const auto cellFaces = state.GetConnectivityRange().begin() + beginOffset;
+    using TCopyPolyhedronFaces = CopyMappedPolyhedronFaces<decltype(cellFaces)>;
 
     src->Visit(TCopyPolyhedronFaces{}, NumberOfFaces, cellFaces, tgt, NumberOfIds, idMap);
     return NumberOfFaces;
@@ -428,7 +435,7 @@ vtkIdType vtkMergeCells::AddNewCellsUnstructuredGrid(vtkDataSet* set, vtkIdType*
   if (!firstSet)
   {
     cellArray = grid->GetCells();
-    types = grid->GetCellTypesArray()->GetPointer(0);
+    types = grid->GetCellTypes<vtkUnsignedCharArray>()->GetPointer(0);
     flocs = grid->GetPolyhedronFaceLocations() ? grid->GetPolyhedronFaceLocations() : nullptr;
     faces = grid->GetPolyhedronFaces() ? grid->GetPolyhedronFaces() : nullptr;
 
@@ -463,7 +470,7 @@ vtkIdType vtkMergeCells::AddNewCellsUnstructuredGrid(vtkDataSet* set, vtkIdType*
 
   // FACES LOCATION ARRAY
   vtkNew<vtkCellArray> facesLocationArray;
-  facesLocationArray->Allocate(totalNumCells);
+  facesLocationArray->AllocateEstimate(totalNumCells, 4); // assume 4 faces/cell
   facesLocationArray->GetOffsetsArray()->SetNumberOfValues(totalNumCells + 1);
   if (!firstSet && flocs)
   {
@@ -480,7 +487,7 @@ vtkIdType vtkMergeCells::AddNewCellsUnstructuredGrid(vtkDataSet* set, vtkIdType*
 
   // FACES ARRAY
   vtkNew<vtkCellArray> facesArray;
-  facesArray->Allocate(numFaces, numFacesConnections);
+  facesArray->AllocateExact(numFaces, numFacesConnections);
   if (!firstSet && faces)
   {
     havePolyhedron = true;

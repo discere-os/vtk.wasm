@@ -22,6 +22,9 @@
 # - VTK_DISPATCH_CONSTANT_ARRAYS (default: OFF)
 #   Include vtkConstantArray<ValueType> for the basic types supported
 #   by VTK.
+# - VTK_DISPATCH_COUNTING_ARRAYS (default: OFF)
+#   Include vtkCountingArray<ValueType> for the basic types supported
+#   by VTK.
 # - VTK_DISPATCH_STD_FUNCTION_ARRAYS (default: OFF)
 #   Include vtkStdFunctionArray<ValueType> for the basic types supported
 #   by VTK.
@@ -177,6 +180,9 @@ _vtkCreateArrayDispatchImplicit(VTK_DISPATCH_AFFINE_ARRAYS "vtkAffineArray"
   "${vtk_numeric_types}")
 
 _vtkCreateArrayDispatchImplicit(VTK_DISPATCH_CONSTANT_ARRAYS "vtkConstantArray"
+  "${vtk_numeric_types}")
+
+_vtkCreateArrayDispatchImplicit(VTK_DISPATCH_COUNTING_ARRAYS "vtkCountingArray"
   "${vtk_numeric_types}")
 
 _vtkCreateArrayDispatchImplicit(VTK_DISPATCH_STD_FUNCTION_ARRAYS "vtkStdFunctionArray"

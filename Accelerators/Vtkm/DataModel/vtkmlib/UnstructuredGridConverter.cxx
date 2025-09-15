@@ -55,7 +55,7 @@ viskores::cont::DataSet Convert(vtkUnstructuredGrid* input, FieldsFlag fields)
   }
   else
   {
-    auto cells = Convert(input->GetCellTypesArray(), input->GetCells(), numPoints);
+    auto cells = Convert(input->GetCellTypes(), input->GetCells(), numPoints);
     dataset.SetCellSet(cells);
   }
 
@@ -86,10 +86,10 @@ bool Convert(const viskores::cont::DataSet& voutput, vtkUnstructuredGrid* output
   // With unstructured grids we need to actually convert 3 arrays from
   // viskores to vtk
   vtkNew<vtkCellArray> cells;
-  vtkNew<vtkUnsignedCharArray> types;
+  vtkSmartPointer<vtkDataArray> types = vtk::TakeSmartPointer(vtkUnsignedCharArray::New());
   auto const& outCells = voutput.GetCellSet();
 
-  const bool cellsConverted = fromvtkm::Convert(outCells, cells.GetPointer(), types.GetPointer());
+  const bool cellsConverted = fromvtkm::Convert(outCells, cells.GetPointer(), types);
 
   if (!cellsConverted)
   {

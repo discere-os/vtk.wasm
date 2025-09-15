@@ -150,9 +150,11 @@ void vtkOSPRayUnstructuredVolumeMapperNode::Render(bool prepass)
       if (isShareable)
       {
         bool is32bit = !cellArray->IsStorage64Bit();
-        auto ctypes = dataSet->GetCellTypesArray();
+        auto ctypes = dataSet->GetCellTypes();
+        vtkNew<vtkUnsignedCharArray> copyCtypes;
+        copyCtypes->ShallowCopy(ctypes);
         OSPData cellTypeData =
-          ospNewSharedData1D(ctypes->GetVoidPointer(0), OSP_UCHAR, numberOfCells);
+          ospNewSharedData1D(copyCtypes->GetPointer(0), OSP_UCHAR, numberOfCells);
         ospCommit(cellTypeData);
         ospSetObject(this->OSPRayVolume, "cell.type", cellTypeData);
         auto off = cellArray->GetOffsetsArray();

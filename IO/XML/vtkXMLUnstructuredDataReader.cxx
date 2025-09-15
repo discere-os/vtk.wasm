@@ -761,7 +761,7 @@ int vtkXMLUnstructuredDataReader::ReadCellArray(vtkIdType numberOfCells,
 
   // Validate the offsets
   ValidateOffsets offsetValidator;
-  using SupportedArrays = vtkCellArray::InputArrayList;
+  using SupportedArrays = vtkCellArray::InputOffsetsArrays;
 
   // Convert array to supported type if necessary
   using Dispatch = vtkArrayDispatch::DispatchByArray<SupportedArrays>;
@@ -769,8 +769,7 @@ int vtkXMLUnstructuredDataReader::ReadCellArray(vtkIdType numberOfCells,
   if (offsetsNeedConversion)
   {
     // Use a vtkCellArray::ArrayType64 to ensure we can represent the incoming offset array type.
-    vtkSmartPointer<vtkCellArray::ArrayType64> newArray =
-      vtkSmartPointer<vtkCellArray::ArrayType64>::New();
+    auto newArray = vtkSmartPointer<vtkCellArray::ArrayType64>::New();
 
     // DeepCopy takes care of the type conversion.
     newArray->DeepCopy(cellOffsets);
@@ -1001,7 +1000,7 @@ int vtkXMLUnstructuredDataReader::ReadPolyhedronCellArray(vtkIdType numberOfCell
 
   // Validate the offsets
   ValidateOffsets offsetValidator;
-  using SupportedArrays = vtkCellArray::InputArrayList;
+  using SupportedArrays = vtkCellArray::InputOffsetsArrays;
 
   // Convert array to supported type if necessary
   using Dispatch = vtkArrayDispatch::DispatchByArray<SupportedArrays>;

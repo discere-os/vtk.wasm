@@ -17,7 +17,9 @@
 #ifndef vtkStructuredData_h
 #define vtkStructuredData_h
 
-#include "vtkCommonDataModelModule.h" // For export macro
+#include "vtkCommonDataModelModule.h"     // For export macro
+#include "vtkConstantUnsignedCharArray.h" // For vtkConstantUnsignedCharArray
+#include "vtkDeprecation.h"               // For VTK_DEPRECATED_IN_9_6_0
 #include "vtkObject.h"
 #include "vtkSmartPointer.h" // For vtkSmartPointer
 
@@ -27,13 +29,6 @@ class vtkIdList;
 class vtkPoints;
 class vtkStructuredCellArray;
 class vtkUnsignedCharArray;
-
-template <typename T>
-class vtkImplicitArray;
-template <typename Type>
-struct vtkConstantImplicitBackend;
-template <typename Type>
-using vtkConstantArray = vtkImplicitArray<vtkConstantImplicitBackend<Type>>;
 
 enum vtkStructuredDataType
 {
@@ -293,11 +288,17 @@ public:
   static vtkSmartPointer<vtkPoints> GetPoints(vtkDataArray* xCoords, vtkDataArray* yCoords,
     vtkDataArray* zCoords, int extent[6], double dirMatrix[9]);
 
+  ///@{
   /**
    * Get the implicit cell array types for structured data.
    */
+  VTK_WRAPEXCLUDE static vtkSmartPointer<vtkConstantUnsignedCharArray> GetCellTypes(
+    int extent[6], bool usePixelVoxelOrientation);
+  VTK_DEPRECATED_IN_9_6_0("Use vtkSmartPointer<vtkConstantUnsignedCharArray> GetCellTypes(extent, "
+                          "usePixelVoxelOrientation) instead")
   VTK_WRAPEXCLUDE static vtkSmartPointer<vtkConstantArray<int>> GetCellTypesArray(
     int extent[6], bool usePixelVoxelOrientation);
+  ///@}
 
 protected:
   vtkStructuredData() = default;

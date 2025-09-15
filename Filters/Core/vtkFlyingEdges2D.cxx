@@ -138,35 +138,14 @@ public:
     void operator()(CellStateT& state, const unsigned char* edges, int numLines, vtkIdType* eIds,
       vtkIdType& lineId)
     {
-      using ValueType = typename CellStateT::ValueType;
-      auto* offsets = state.GetOffsets();
-      auto* conn = state.GetConnectivity();
-
-      auto offsetRange = vtk::DataArrayValueRange<1>(offsets);
-      auto offsetIter = offsetRange.begin() + lineId;
-      auto connRange = vtk::DataArrayValueRange<1>(conn);
+      auto connRange = state.GetConnectivityRange();
       auto connIter = connRange.begin() + (lineId * 2);
 
-      for (int i = 0; i < numLines; ++i)
+      for (int i = 0; i < numLines; ++i, ++lineId)
       {
-        *offsetIter++ = static_cast<ValueType>(2 * lineId++);
         *connIter++ = eIds[*edges++];
         *connIter++ = eIds[*edges++];
       }
-    }
-  };
-  // Finalize the lines cell array: after all the lines are inserted,
-  // the last offset has to be added to complete the offsets array.
-  struct FinalizeLinesImpl
-  {
-    template <typename CellStateT>
-    void operator()(CellStateT& state, vtkIdType numLines)
-    {
-      using ValueType = typename CellStateT::ValueType;
-      auto* offsets = state.GetOffsets();
-      auto offsetRange = vtk::DataArrayValueRange<1>(offsets);
-      auto offsetIter = offsetRange.begin() + numLines;
-      *offsetIter = static_cast<ValueType>(2 * numLines);
     }
   };
   void GenerateLines(
@@ -883,8 +862,8 @@ void vtkFlyingEdges2DAlgorithm<T>::ContourImage(vtkFlyingEdges2D* self, T* scala
     {
       newPts->GetData()->WriteVoidPointer(0, 3 * totalPts);
       algo.NewPoints = static_cast<float*>(newPts->GetVoidPointer(0));
+      newLines->UseFixedSizeDefaultStorage(2);
       newLines->ResizeExact(numOutLines, 2 * numOutLines);
-      newLines->Visit(FinalizeLinesImpl{}, numOutLines);
       algo.NewLines = newLines;
       if (newScalars)
       {

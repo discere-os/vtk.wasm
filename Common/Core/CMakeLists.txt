@@ -143,6 +143,7 @@ option(VTK_DISPATCH_TYPED_ARRAYS "Include vtkTypedDataArray subclasses (e.g. old
 
 option(VTK_DISPATCH_AFFINE_ARRAYS "Include implicit vtkDataArray subclasses based on an affine function backend in dispatcher" OFF)
 option(VTK_DISPATCH_CONSTANT_ARRAYS "Include implicit vtkDataArray subclasses based on a constant backend in dispatcher" OFF)
+option(VTK_DISPATCH_COUNTING_ARRAYS "Include implicit vtkDataArray subclasses based on a counting backend in dispatcher" OFF)
 option(VTK_DISPATCH_STD_FUNCTION_ARRAYS "Include implicit vtkDataArray subclasses based on std::function in dispatcher" OFF)
 option(VTK_DISPATCH_STRUCTURED_POINT_ARRAYS "Include implicit vtkDataArray subclasses based on structured point backend dispatcher" ON)
 
@@ -155,6 +156,7 @@ mark_as_advanced(
 
   VTK_DISPATCH_AFFINE_ARRAYS
   VTK_DISPATCH_CONSTANT_ARRAYS
+  VTK_DISPATCH_COUNTING_ARRAYS
   VTK_DISPATCH_STD_FUNCTION_ARRAYS
   VTK_DISPATCH_STRUCTURED_POINT_ARRAYS
 
@@ -213,12 +215,14 @@ foreach (INSTANTIATION_VALUE_TYPE IN LISTS vtk_numeric_types)
     vtkAffineImplicitBackendInstantiate
     vtkCompositeImplicitBackendInstantiate
     vtkConstantImplicitBackendInstantiate
+    vtkCountingImplicitBackendInstantiate
     vtkIndexedImplicitBackendInstantiate
     vtkStridedImplicitBackendInstantiate
     vtkStructuredPointBackendInstantiate
     vtkAffineArrayInstantiate
     vtkCompositeArrayInstantiate
     vtkConstantArrayInstantiate
+    vtkCountingArrayInstantiate
     vtkIndexedArrayInstantiate
     vtkStridedArrayInstantiate
     vtkSOADataArrayTemplateInstantiate
@@ -389,6 +393,7 @@ set(template_classes
   vtkTypedDataArray)
 
 set(nowrap_template_classes
+  vtkAffineImplicitBackend
   vtkCompositeImplicitBackend
   vtkImplicitArray
   vtkIndexedImplicitBackend
@@ -527,7 +532,6 @@ set(templates
   ${vtk_smp_templates})
 
 set(private_templates
-  vtkAffineImplicitBackend.txx
   vtkDataArrayPrivate.txx)
 
 set(vtk_include_dirs)
@@ -618,11 +622,12 @@ endif ()
 
 set(nowrap_headers
   vtkAffineArray.h
-  vtkAffineImplicitBackend.h
   vtkCollectionRange.h
   vtkCompositeArray.h
   vtkConstantArray.h
+  vtkCountingArray.h
   vtkConstantImplicitBackend.h
+  vtkCountingImplicitBackend.h
   vtkDataArrayAccessor.h
   vtkDataArrayTupleRange_AOS.h
   vtkDataArrayTupleRange_Generic.h

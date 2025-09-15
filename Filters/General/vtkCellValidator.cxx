@@ -324,14 +324,13 @@ struct MappingFunctor
   template <typename CellStateT>
   void operator()(CellStateT& state, std::unordered_map<int, int>& node_mapping)
   {
-
     using ValueType = typename CellStateT::ValueType;
-    auto* conn = state.GetConnectivity();
-    const vtkIdType nids = conn->GetNumberOfValues();
+    auto conn = state.GetConnectivityRange();
+    const vtkIdType nids = conn.size();
     for (vtkIdType i = 0; i < nids; ++i)
     {
-      ValueType tmp = conn->GetValue(i);
-      conn->SetValue(i, node_mapping.at(tmp));
+      ValueType tmp = conn[i];
+      conn[i] = node_mapping.at(tmp);
     }
   }
 };

@@ -1,0 +1,7 @@
+// SPDX-FileCopyrightText: Copyright (c) Ken Martin, Will Schroeder, Bill Lorensen
+// SPDX-License-Identifier: BSD-3-Clause
+
+#define VTK_COUNTING_BACKEND_INSTANTIATING
+#include "vtkCountingImplicitBackend.h"
+
+VTK_INSTANTIATE_COUNTING_BACKEND(@INSTANTIATION_VALUE_TYPE@)

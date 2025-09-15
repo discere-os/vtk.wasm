@@ -165,10 +165,12 @@ public:
     const unsigned char* ghostIt = this->Ghosts ? this->Ghosts + begin : nullptr;
     for (const auto tuple : tuples)
     {
-      if (ghostIt && (*(ghostIt++) & this->GhostsToSkip))
+      if (ghostIt && *ghostIt & this->GhostsToSkip)
       {
+        ++ghostIt;
         continue;
       }
+      ++ghostIt;
       size_t j = 0;
       for (const APIType value : tuple)
       {
@@ -206,10 +208,12 @@ public:
     const unsigned char* ghostIt = this->Ghosts ? this->Ghosts + begin : nullptr;
     for (const auto tuple : tuples)
     {
-      if (ghostIt && (*(ghostIt++) & this->GhostsToSkip))
+      if (ghostIt && *ghostIt & this->GhostsToSkip)
       {
+        ++ghostIt;
         continue;
       }
+      ++ghostIt;
       size_t j = 0;
       for (const APIType value : tuple)
       {
@@ -260,10 +264,12 @@ public:
     const unsigned char* ghostIt = this->Ghosts ? this->Ghosts + begin : nullptr;
     for (const auto tuple : tuples)
     {
-      if (ghostIt && (*(ghostIt++) & this->GhostsToSkip))
+      if (ghostIt && *ghostIt & this->GhostsToSkip)
       {
+        ++ghostIt;
         continue;
       }
+      ++ghostIt;
       APIType squaredSum = 0.0;
       for (const APIType value : tuple)
       {
@@ -312,10 +318,12 @@ public:
     const unsigned char* ghostIt = this->Ghosts ? this->Ghosts + begin : nullptr;
     for (const auto tuple : tuples)
     {
-      if (ghostIt && (*(ghostIt++) & this->GhostsToSkip))
+      if (ghostIt && *ghostIt & this->GhostsToSkip)
       {
+        ++ghostIt;
         continue;
       }
+      ++ghostIt;
       APIType squaredSum = 0.0;
       for (const APIType value : tuple)
       {
@@ -433,10 +441,12 @@ public:
     const unsigned char* ghostIt = this->Ghosts ? this->Ghosts + begin : nullptr;
     for (const auto tuple : tuples)
     {
-      if (ghostIt && (*(ghostIt++) & this->GhostsToSkip))
+      if (ghostIt && *ghostIt & this->GhostsToSkip)
       {
+        ++ghostIt;
         continue;
       }
+      ++ghostIt;
       size_t j = 0;
       for (const APIType value : tuple)
       {
@@ -469,10 +479,12 @@ public:
     const unsigned char* ghostIt = this->Ghosts ? this->Ghosts + begin : nullptr;
     for (const auto tuple : tuples)
     {
-      if (ghostIt && (*(ghostIt++) & this->GhostsToSkip))
+      if (ghostIt && *ghostIt & this->GhostsToSkip)
       {
+        ++ghostIt;
         continue;
       }
+      ++ghostIt;
       size_t j = 0;
       for (const APIType value : tuple)
       {
